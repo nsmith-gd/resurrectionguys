@@ -25,6 +25,7 @@ write "none" if something genuinely does not apply.
 | **Night phase** | When it can play: early / mid / late / dawn. |
 | **Carry distance** | How far away a player can still pick it out, in metres. |
 | **Ducks / ducked by** | What it pushes down in the mix while it plays, and what pushes it down. |
+| **File** | The sound file(s) in `assets/audio/` for this cue, linked. Sources and licences for each file are in [sources.md](sources.md). |
 
 Tiers group ranks by threat type. Tier 1 is the restless dead; tier 2 is the night watch; tier 3 is survival feedback (the noise the crew makes and how the night is going); tier 4 is the churchyard ambience everything else sits on.
 Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rules** at the end.
@@ -68,6 +69,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **Night phase** | Mid, late (not early: nothing rises in the first minutes; not at dawn: the dead go back down). |
 | **Carry distance** | 30 m (heard well before it reaches you; louder and faster within 10 m). |
 | **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient wind and all lower-rank cues by about half. Ducked by nothing. |
+| **File** | [`creature_hunting_loop.ogg`](../../assets/audio/tier1/creature_hunting_loop.ogg) (loop) |
 
 ### Rank 3: Creature rising
 
@@ -82,6 +84,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **Night phase** | Mid, late. |
 | **Carry distance** | 40 m (the whole crew should hear it from anywhere in a corner of the churchyard, so the ones away from the grave know to keep clear). |
 | **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient and Coffin stirring by about half for its 2 seconds. Ducked by Creature hunting and Spotted alarm. |
+| **File** | [`creature_rising.ogg`](../../assets/audio/tier1/creature_rising.ogg) |
 
 ### Rank 4: Coffin stirring
 
@@ -96,6 +99,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **Night phase** | Early, mid, late (not dawn). |
 | **Carry distance** | 8 m (only the diggers and whoever stands at the graveside hear it; the digger has to tell the crew). |
 | **Ducks / ducked by** | Ducks ambient wind slightly so the knocks read. Ducked by Creature hunting, Spotted alarm and Creature rising. Not ducked by Watchman approaching (one comes up through the ground, the other from along the path, so both stay readable). Never ducked by digging: the shovel sound ducks itself under the knocks when both play. |
+| **File** | [`coffin_stirring.ogg`](../../assets/audio/tier1/coffin_stirring.ogg) |
 
 ---
 
@@ -119,6 +123,7 @@ and a human voice; the dead are wood, soil and wheezing.**
 | **Night phase** | Mid, late, dawn (the watch wakes after the first graves; at dawn he is at his most alert). |
 | **Carry distance** | 60 m (the whole churchyard: every player hears it wherever they are). |
 | **Ducks / ducked by** | Ducks everything except Creature hunting, by about half, for its 3 seconds: digging, shovel, cart, ambient, Creature rising, Coffin stirring, Watchman approaching. Ducked by Creature hunting only. |
+| **File** | [`spotted_alarm.ogg`](../../assets/audio/tier2/spotted_alarm.ogg) (whistle + bark); parts: [`spotted_whistle.ogg`](../../assets/audio/tier2/spotted_whistle.ogg) · [`spotted_shout.ogg`](../../assets/audio/tier2/spotted_shout.ogg) |
 
 ### Rank 5: Watchman approaching
 
@@ -133,6 +138,7 @@ and a human voice; the dead are wood, soil and wheezing.**
 | **Night phase** | Mid, late, dawn. |
 | **Carry distance** | 35 m: footsteps and creak carry about three times further than his lantern cone (about 12 m), so players always hear him before he can see them. The humming carries only 15 m, so hearing the hymn means he's close. |
 | **Ducks / ducked by** | Ducks ambient wind slightly so the footsteps read. Ducked by Creature hunting, Spotted alarm and Creature rising. Does not duck Coffin stirring and is not ducked by it. |
+| **File** | [`watchman_footsteps_loop.ogg`](../../assets/audio/tier2/watchman_footsteps_loop.ogg) (loop) · close layer [`watchman_humming.ogg`](../../assets/audio/tier2/watchman_humming.ogg) |
 
 ---
 
@@ -159,6 +165,7 @@ Covers: Man down.
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | Thud and groan 50 m (findable from anywhere in the churchyard; louder as you close in). The UI sting has no distance: everyone hears it. Hearing radius for others: none (a downed player draws no extra attention; the dead and the watch are already busy). |
 | **Ducks / ducked by** | Ducks dig noise, rising night and ambient for the 1 second of the sting. Ducked by Creature hunting, Spotted alarm and Creature rising. The repeating groan is never fully pushed down, so the downed player can always be found. |
+| **File** | [`crewmate_down_thud.ogg`](../../assets/audio/tier3/crewmate_down_thud.ogg) · [`crewmate_down_groan_loop.ogg`](../../assets/audio/tier3/crewmate_down_groan_loop.ogg) · [`crewmate_down_sting_ui.ogg`](../../assets/audio/tier3/crewmate_down_sting_ui.ogg) (UI sting) |
 
 ### Rank 7: Lid crack
 
@@ -175,6 +182,7 @@ Covers: Crack the lid.
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | 30 m for players. Who else hears it: **the dead**: always wakes a stirring occupant in this coffin, and has a 1 in 3 chance to start stirring in any restless grave within 6 m; **the watch**: hears it from 25 m and turns toward it. |
 | **Ducks / ducked by** | Ducks dig noise and ambient briefly on the pop. Ducked by Creature hunting, Spotted alarm and Creature rising (which plays on top if the occupant wakes). |
+| **File** | [`lid_pry_squeal.ogg`](../../assets/audio/tier3/lid_pry_squeal.ogg) · [`lid_crack_pop_clatter.ogg`](../../assets/audio/tier3/lid_crack_pop_clatter.ogg) · both in one: [`lid_crack_full.ogg`](../../assets/audio/tier3/lid_crack_full.ogg) |
 
 ### Rank 8: Dig noise
 
@@ -189,6 +197,7 @@ Covers: Crack the lid.
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | 20 m for players. Who else hears it: **the watch**: 15 m for one digger, +8 m for each extra digger (2 = 23 m, 3 = 31 m, cap 40 m); **the dead**: 8 m for one digger, +4 m per extra digger; a restless occupant within that radius may start stirring. |
 | **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. Ducks itself under Coffin stirring so the knocks always read. |
+| **File** | [`dig_stroke_1.ogg`](../../assets/audio/tier3/dig_stroke_1.ogg) · [`dig_stroke_2.ogg`](../../assets/audio/tier3/dig_stroke_2.ogg) · [`dig_stroke_3.ogg`](../../assets/audio/tier3/dig_stroke_3.ogg) · [`dig_breathing_loop.ogg`](../../assets/audio/tier3/dig_breathing_loop.ogg) |
 
 ### Rank 9: Rising night
 
@@ -205,6 +214,7 @@ Covers: The rising night.
 | **Night phase** | Early, mid, late, dawn (one stage each). |
 | **Carry distance** | Everywhere (no distance). Who else hears it: no one; it is for the crew only. |
 | **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. The stage change itself plays at full level for 2 seconds so it's never missed. |
+| **File** | [`night_early_loop.ogg`](../../assets/audio/tier3/night_early_loop.ogg) · [`night_mid_loop.ogg`](../../assets/audio/tier3/night_mid_loop.ogg) · [`night_late_loop.ogg`](../../assets/audio/tier3/night_late_loop.ogg) · [`night_dawn_loop.ogg`](../../assets/audio/tier3/night_dawn_loop.ogg) |
 
 ---
 
@@ -227,6 +237,7 @@ the way of everything above it. It carries no threat; two parts of it are landma
 | **Night phase** | Early, mid, late, dawn. The bell tolls the hour (and once at each phase change); the horse is there all night. |
 | **Carry distance** | Bed: everywhere. Church bell: 80 m (the whole churchyard and beyond). Wagon horse: 25 m (you hear it as you get near the wagon, not from the far graves). Hearing radius for the dead and the watch: none; the night itself draws no attention. |
 | **Ducks / ducked by** | Ducks nothing. Ducked by everything in tiers 1-3 (see the headroom rules below). |
+| **File** | wind [`wind_loop.ogg`](../../assets/audio/tier4/wind_loop.ogg) · [`wind_thin_loop.ogg`](../../assets/audio/tier4/wind_thin_loop.ogg) · owl [`owl_hoot_1.ogg`](../../assets/audio/tier4/owl_hoot_1.ogg) · [`owl_hoot_2.ogg`](../../assets/audio/tier4/owl_hoot_2.ogg) · [`owl_hoot_3.ogg`](../../assets/audio/tier4/owl_hoot_3.ogg) · [`owl_hoot_4.ogg`](../../assets/audio/tier4/owl_hoot_4.ogg) · bell [`bell_toll.ogg`](../../assets/audio/tier4/bell_toll.ogg) · horse [`horse_snort_1.ogg`](../../assets/audio/tier4/horse_snort_1.ogg) · [`horse_snort_2.ogg`](../../assets/audio/tier4/horse_snort_2.ogg) · [`horse_snort_3.ogg`](../../assets/audio/tier4/horse_snort_3.ogg) · [`horse_harness_1.ogg`](../../assets/audio/tier4/horse_harness_1.ogg) · [`horse_harness_2.ogg`](../../assets/audio/tier4/horse_harness_2.ogg) · [`horse_sigh.ogg`](../../assets/audio/tier4/horse_sigh.ogg) · [`horse_hoof_shift.ogg`](../../assets/audio/tier4/horse_hoof_shift.ogg) |
 
 ### Headroom rules for the bed
 
@@ -286,6 +297,14 @@ Voice is not a ranked cue. It is the crew themselves, and it plays two roles at 
 Rank 2, Spotted alarm, doesn't get a row because it doesn't share a listener problem
 with voice: the rule above covers it (neither ducks the other). The other entries
 (ranks 3, 6, 7, 9) are short one-off events or UI, and the ranking handles them on its own.
+
+---
+
+## Credits
+
+Every file above is CC0 or CC-BY from free libraries. Which recording each file was made from, its licence, and the exact credit
+line the game's credits must carry for the CC-BY ones are in **[sources.md](sources.md)** (credits list at the top).
+The placed cues can be heard in the night plot scene: open `index.html?audio`, click, and walk around (keys 1–3 trigger rising, alarm and down).
 
 ---
 
