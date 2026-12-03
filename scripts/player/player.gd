@@ -17,6 +17,7 @@ const EYE_HEIGHT := 1.65
 @export var jump_speed := 5.0
 @export var gravity := 20.0  # heavier than real for a snappier feel
 @export var look_sensitivity := 0.0022
+@export var mantle_max := 1.65  # highest ledge (above your feet) you can jump and pull yourself onto
 @export var push_strength := 1.2  # how hard you shoulder-barge loose props
 
 @export var stamina_max := 100.0
@@ -41,6 +42,10 @@ var body_mesh: MeshInstance3D
 var carry: Carry
 
 var _since_stamina_use := 0.0
+var _mantle_from := Vector3.INF
+var _mantle_to := Vector3.INF
+var _mantle_t := 0.0
+const MANTLE_TIME := 0.38
 var _air_peak_y := 0.0
 var _was_on_floor := true
 var _last_fall_speed := 0.0
@@ -128,6 +133,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_local() or not controls_enabled:
 		return
+	if _mantle_to != Vector3.INF: # pulling yourself up onto a ledge: up first, then over
+		_mantle_t = minf(1.0, _mantle_t + delta / MANTLE_TIME)
+		var up := minf(1.0, _mantle_t / 0.6)
+		var over := clampf((_mantle_t - 0.45) / 0.55, 0.0, 1.0)
+		global_position = Vector3(lerpf(_mantle_from.x, _mantle_to.x, over), lerpf(_mantle_from.y, _mantle_to.y + 0.05, up),
+			lerpf(_mantle_from.z, _mantle_to.z, over))
+		velocity = Vector3.ZERO
+		if _mantle_t >= 1.0:
+			_mantle_to = Vector3.INF
+			_air_peak_y = global_position.y
+		return
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var wish := (transform.basis * Vector3(input.x, 0, input.y))
@@ -159,6 +175,8 @@ func _physics_process(delta: float) -> void:
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 
+	if is_on_floor() and Input.is_action_just_pressed("jump") and try_mantle():
+		return
 	if is_on_floor() and Input.is_action_just_pressed("jump") and stamina >= jump_cost * 0.5:
 		velocity.y = jump_speed * (0.6 + 0.4 * load_factor)
 		stamina = maxf(0.0, stamina - jump_cost)
@@ -171,6 +189,49 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_push_props()
 	_track_fall()
+
+
+## Jumping while facing a ledge too high to jump onto (e.g. the side of an open grave) pulls
+## you up and over it, if there's room to stand on top. Returns true if a mantle started.
+func try_mantle() -> bool:
+	var space := get_world_3d().direct_space_state
+	var fwd := -global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var from := global_position + Vector3(0, 0.45, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (RADIUS + 0.5))
+	q.exclude = [get_rid()]
+	var wall := space.intersect_ray(q)
+	if wall.is_empty() or absf(wall.normal.y) > 0.3:
+		return false
+	var spot: Vector3 = wall.position + fwd * (RADIUS + 0.1)
+	var q2 := PhysicsRayQueryParameters3D.create(Vector3(spot.x, global_position.y + mantle_max + 0.4, spot.z),
+		Vector3(spot.x, global_position.y + 0.3, spot.z))
+	q2.exclude = [get_rid()]
+	var top := space.intersect_ray(q2)
+	if top.is_empty() or top.normal.y < 0.7:
+		return false
+	var h: float = top.position.y - global_position.y
+	if h < 0.7 or h > mantle_max: # low ledges you just jump onto
+		return false
+	# Room to stand up there?
+	var cap := CapsuleShape3D.new()
+	cap.radius = RADIUS * 0.9
+	cap.height = HEIGHT * 0.9
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = cap
+	sq.transform = Transform3D(Basis(), top.position + Vector3(0, HEIGHT * 0.5 + 0.08, 0))
+	sq.exclude = [get_rid()]
+	if not space.intersect_shape(sq, 1).is_empty():
+		return false
+	_mantle_from = global_position
+	_mantle_to = top.position
+	_mantle_t = 0.0
+	return true
+
+
+func is_mantling() -> bool:
+	return _mantle_to != Vector3.INF
 
 
 ## CharacterBody3D doesn't push rigid bodies by itself; shoulder-barge them.

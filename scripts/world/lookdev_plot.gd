@@ -1,0 +1,237 @@
+extends Node3D
+## Look-dev night plot (solo, blockout shapes only): one open grave sized to the crew body
+## (1.9 m long, 1.45 m deep: shoulder-deep on the 1.8 m crew), its dirt pile with a shovel stuck
+## in it, four headstones, a lantern on a post, an 11 m stretch of churchyard wall, and the
+## wagon at the plot edge about 4 m of open ground from the grave's foot.
+## The crew is the FirstPersonPlayer (WASD, Shift, Space, mouse look). Jump while facing the
+## grave side to pull yourself out. Esc frees the mouse, Backspace returns to the main menu.
+## Reach it from the main menu ("Look-dev: night plot") or with --lookdev.
+## With --boot-check it checks itself and quits: "LOOKDEV CHECK PASS" (exit 0) or FAIL (exit 1).
+
+# Layout (metres). Ground top is y = 0; the grave is centred on the origin, long along Z,
+# headstone at the north (-Z) end, the wagon to the south.
+const GRAVE_LEN := 1.9
+const GRAVE_WIDTH := 0.9
+const GRAVE_DEPTH := 1.45
+const WAGON_GAP := 4.0  # open ground from the grave's foot to the wagon's near side
+const WAGON_SIZE := Vector3(1.6, 1.0, 3.4) # x across, bed height, z along
+const WALL_LEN := 11.0
+const WALL_Z := -4.2
+const PLOT_HALF := 15.0
+const GROUND_THICK := 3.0
+
+var player: FirstPersonPlayer
+var _mats := {}
+
+
+func wagon_centre() -> Vector3:
+	return Vector3(0.4, 0, GRAVE_LEN * 0.5 + WAGON_GAP + WAGON_SIZE.z * 0.5)
+
+
+func spawn_point() -> Vector3:
+	return Vector3(-3.2, 0, 3.0)
+
+
+func _ready() -> void:
+	_env()
+	_build()
+	player = FirstPersonPlayer.new()
+	player.name = "Player"
+	add_child(player)
+	player.global_position = spawn_point()
+	player.set_look(deg_to_rad(-38.0), deg_to_rad(-12.0)) # looking at the grave and its lantern
+	var hud := PlayerHud.new()
+	hud.player = player
+	add_child(hud)
+	var tag := Label.new()
+	tag.text = "Look-dev: night plot  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	tag.position = Vector2(16, -36)
+	tag.modulate = Color(1, 1, 1, 0.55)
+	hud.add_child(tag)
+	if OS.get_cmdline_user_args().has("--boot-check"):
+		_boot_check.call_deferred()
+	elif DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_BACKSPACE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+
+
+## Packaged-build smoke: the scene loaded, the crew stands on the ground, and dropping them into
+## the grave lands them on its floor with head and shoulders above the rim.
+func _boot_check() -> void:
+	for i in 30:
+		await get_tree().physics_frame
+	var fails: Array[String] = []
+	for n in ["Grave", "DirtPile", "Shovel", "Lantern", "Wall", "Wagon"]:
+		if not has_node(n):
+			fails.append("missing " + n)
+	if not player.is_on_floor() or absf(player.global_position.y) > 0.05:
+		fails.append("crew not standing on the ground (y=%.2f)" % player.global_position.y)
+	player.global_position = Vector3(0, 0.2, 0.3)
+	for i in 60:
+		await get_tree().physics_frame
+	var floor_y := player.global_position.y
+	if not player.is_on_floor() or absf(floor_y + GRAVE_DEPTH) > 0.05:
+		fails.append("crew didn't land on the grave floor (y=%.2f)" % floor_y)
+	var head_above := floor_y + FirstPersonPlayer.HEIGHT
+	print("LOOKDEV CHECK %s scene=night_plot grave=%.2fx%.2f m deep=%.2f m crew_floor_y=%.2f head_above_rim=%.2f m wagon_gap=%.1f m%s" % [
+		"PASS" if fails.is_empty() else "FAIL", GRAVE_LEN, GRAVE_WIDTH, GRAVE_DEPTH, floor_y, head_above, WAGON_GAP,
+		"" if fails.is_empty() else " problems=" + ", ".join(fails)])
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+func _env() -> void:
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.035, 0.045, 0.085)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.3, 0.34, 0.5)
+	e.ambient_light_energy = 0.5
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.05, 0.06, 0.1)
+	e.fog_density = 0.04
+	we.environment = e
+	add_child(we)
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-50, 35, 0)
+	moon.light_color = Color(0.7, 0.75, 1.0)
+	moon.light_energy = 0.45
+	moon.shadow_enabled = true
+	add_child(moon)
+
+
+func _mat(key: String, color: Color) -> StandardMaterial3D:
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 1.0
+		_mats[key] = m
+	return _mats[key]
+
+
+func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO) -> Node3D:
+	var n: Node3D = StaticBody3D.new() if solid else Node3D.new()
+	n.position = center
+	n.rotation = rot
+	if solid:
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		col.shape = shape
+		n.add_child(col)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	n.add_child(mi)
+	parent.add_child(n)
+	return n
+
+
+func _group(n: String) -> Node3D:
+	var g := Node3D.new()
+	g.name = n
+	add_child(g)
+	return g
+
+
+func _build() -> void:
+	var grass := _mat("grass", Color(0.2, 0.26, 0.18))
+	var dirt := _mat("dirt", Color(0.29, 0.21, 0.14))
+	var dark := _mat("pit", Color(0.16, 0.11, 0.08))
+	var stone := _mat("stone", Color(0.5, 0.5, 0.53))
+	var wallm := _mat("wall", Color(0.34, 0.33, 0.32))
+	var wood := _mat("wood", Color(0.3, 0.2, 0.12))
+	var iron := _mat("iron", Color(0.12, 0.12, 0.13))
+
+	# Ground: four slabs around the grave's hole, so the grave is a real pit you can stand in.
+	var gx := GRAVE_WIDTH * 0.5
+	var gz := GRAVE_LEN * 0.5
+	var ground := _group("Ground")
+	var h := GROUND_THICK
+	_box(ground, Vector3(0, -h * 0.5, (-PLOT_HALF - gz) * 0.5), Vector3(PLOT_HALF * 2, h, PLOT_HALF - gz), grass)
+	_box(ground, Vector3(0, -h * 0.5, (PLOT_HALF + gz) * 0.5), Vector3(PLOT_HALF * 2, h, PLOT_HALF - gz), grass)
+	_box(ground, Vector3((-PLOT_HALF - gx) * 0.5, -h * 0.5, 0), Vector3(PLOT_HALF - gx, h, GRAVE_LEN), grass)
+	_box(ground, Vector3((PLOT_HALF + gx) * 0.5, -h * 0.5, 0), Vector3(PLOT_HALF - gx, h, GRAVE_LEN), grass)
+
+	# The open grave: floor at -GRAVE_DEPTH; the slab sides are its walls (darker inner liner).
+	var grave := _group("Grave")
+	_box(grave, Vector3(0, -GRAVE_DEPTH - (h - GRAVE_DEPTH) * 0.5, 0), Vector3(GRAVE_WIDTH, h - GRAVE_DEPTH, GRAVE_LEN), dark)
+	for side in [-1, 1]:
+		_box(grave, Vector3(side * (gx + 0.005), -GRAVE_DEPTH * 0.5, 0), Vector3(0.01, GRAVE_DEPTH, GRAVE_LEN), dirt, false)
+		_box(grave, Vector3(0, -GRAVE_DEPTH * 0.5, side * (gz + 0.005)), Vector3(GRAVE_WIDTH, GRAVE_DEPTH, 0.01), dirt, false)
+
+	# Dirt pile beside the grave (east), stepped so it reads as a heap; the shovel stuck in it.
+	var pile := _group("DirtPile")
+	_box(pile, Vector3(gx + 0.95, 0.22, 0), Vector3(1.2, 0.44, 2.0), dirt)
+	_box(pile, Vector3(gx + 0.95, 0.55, 0.05), Vector3(0.8, 0.3, 1.3), dirt)
+	_box(pile, Vector3(gx + 0.95, 0.78, 0.1), Vector3(0.45, 0.2, 0.7), dirt)
+	var shovel := _group("Shovel")
+	shovel.position = Vector3(gx + 1.0, 0.75, 0.25)
+	shovel.rotation = Vector3(deg_to_rad(12), 0, deg_to_rad(-18))
+	_box(shovel, Vector3(0, 0.55, 0), Vector3(0.04, 1.1, 0.04), wood, false)       # shaft
+	_box(shovel, Vector3(0, 1.12, 0), Vector3(0.16, 0.04, 0.04), wood, false)      # D-grip
+	_box(shovel, Vector3(0, -0.12, 0), Vector3(0.22, 0.28, 0.02), iron, false)     # blade, half buried
+
+	# Four headstones: the open grave's own, and three on filled graves along the plot.
+	var stones := _group("Headstones")
+	_box(stones, Vector3(0, 0.5, -gz - 0.15), Vector3(0.7, 1.0, 0.16), stone)
+	var lean := [3.0, -4.0, 2.0]
+	var spots := [Vector3(-2.2, 0, 0.0), Vector3(-4.4, 0, 0.2), Vector3(2.9, 0, -0.1)]
+	for k in spots.size():
+		var spot: Vector3 = spots[k]
+		_box(stones, spot + Vector3(0, 0.42, -gz - 0.15), Vector3(0.6, 0.84, 0.15), stone, true, Vector3(0, 0, deg_to_rad(lean[k])))
+		_box(stones, spot + Vector3(0, 0.08, 0), Vector3(0.8, 0.16, GRAVE_LEN), dirt) # filled grave mound
+
+	# Lantern on a post at the grave's head corner.
+	var lant := _group("Lantern")
+	lant.position = Vector3(-gx - 0.45, 0, -gz + 0.2)
+	_box(lant, Vector3(0, 0.9, 0), Vector3(0.08, 1.8, 0.08), wood)
+	_box(lant, Vector3(0.18, 1.78, 0), Vector3(0.36, 0.05, 0.05), wood, false)
+	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.16, 0.24, 0.16), _mat("glass", Color(1.0, 0.75, 0.4)), false)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0.32, 1.6, 0)
+	light.light_color = Color(1.0, 0.68, 0.36)
+	light.light_energy = 2.4
+	light.omni_range = 7.0
+	light.shadow_enabled = true
+	lant.add_child(light)
+
+	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course.
+	var wall := _group("Wall")
+	_box(wall, Vector3(0, 0.7, WALL_Z), Vector3(WALL_LEN, 1.4, 0.45), wallm)
+	_box(wall, Vector3(0, 1.45, WALL_Z), Vector3(WALL_LEN + 0.1, 0.1, 0.6), stone, false)
+
+	# The wagon at the plot edge: bed, side boards, four wheels, shafts.
+	var wagon := _group("Wagon")
+	wagon.position = wagon_centre()
+	var wsz := WAGON_SIZE
+	_box(wagon, Vector3(0, 0.55, 0), Vector3(wsz.x - 0.2, 0.7, wsz.z - 0.4), wood)                    # body under the bed
+	_box(wagon, Vector3(0, wsz.y, 0), Vector3(wsz.x, 0.12, wsz.z), wood, false)                      # bed
+	for sx in [-1, 1]:
+		_box(wagon, Vector3(sx * (wsz.x * 0.5 - 0.04), wsz.y + 0.25, 0), Vector3(0.08, 0.45, wsz.z), wood, false)
+		for sz in [-1, 1]:
+			var wh := MeshInstance3D.new()
+			var cy := CylinderMesh.new()
+			cy.top_radius = 0.55
+			cy.bottom_radius = 0.55
+			cy.height = 0.08
+			cy.material = iron
+			wh.mesh = cy
+			wh.rotation.z = PI * 0.5
+			wh.position = Vector3(sx * (wsz.x * 0.5 + 0.06), 0.55, sz * 1.1)
+			wagon.add_child(wh)
+	for sx in [-0.45, 0.45]:
+		_box(wagon, Vector3(sx, 0.4, wsz.z * 0.5 + 1.2), Vector3(0.07, 0.07, 2.6), wood, false, Vector3(deg_to_rad(12), 0, 0))
