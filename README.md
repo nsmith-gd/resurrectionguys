@@ -22,6 +22,23 @@ tools/get_godot.sh --templates   # one-off, ~1 GB of export templates
 tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build/windows/ResurrectionGuys.exe
 ```
 
+## One-step Windows package build
+
+```powershell
+.\build.ps1                       # Shipping build  -> builds\ResurrectionGuys-<version>-<gitsha>.zip
+.\build.ps1 -Config Development   # debug build     -> builds\ResurrectionGuys-<version>-<gitsha>-dev.zip
+.\build.ps1 -Release              # also upload the zip as a GitHub release (needs gh, logged in)
+```
+
+Linux/macOS/CI: `./build.sh [Shipping|Development]` (same output). Needs only git and an internet connection on
+the first run: the script fetches the pinned Godot 4.3 editor and export templates (~1 GB) itself, so any teammate
+gets the same build from the same commit. `builds/latest.txt` names the newest zip.
+
+The zip is self-contained: unzip and run `ResurrectionGuys.exe`, which opens straight to the main menu.
+The version (from `VERSION`) and git sha are stamped into the build and shown in the menu's bottom-right corner;
+a `-dirty` suffix means the build had uncommitted changes. Steam runtime: files placed in `third_party/steam/win64/`
+(GodotSteam + `steam_api64.dll`) are copied next to the exe, with `steam_appid.txt` = 480 (Spacewar dev App ID).
+
 ## Playing together (L0: direct connect)
 
 - One player clicks **Host** (UDP port `24680`; on the internet the host must forward it, on a LAN it just works).
