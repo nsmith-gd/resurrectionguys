@@ -48,3 +48,5 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `tests/*_check.tscn` | Scripted gameplay checks, run by `tools/check.sh` |
 | `tools/` | Godot download, check, export scripts |
 | `docs/netcode.md` | Netcode stack and decisions |
+| `gyms/ragdoll.html` | Browser ragdoll gym: drag/drop/re-grab a jointed body (three.js + Rapier, host-side sim in `web/ragdoll/`). Serve the repo root (`python3 -m http.server`) and open `/gyms/ragdoll.html` |
+| `tests/ragdoll-gym.test.cjs` | Headless 24-cycle drag/drop check of the ragdoll gym (`node tests/ragdoll-gym.test.cjs`) |
