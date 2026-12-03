@@ -27,6 +27,16 @@ const PRY_TIME := 1.5          # seconds of holding E to crack a lid
 const POSE_SEND_TICKS := 2     # stream a moving body's pose every N physics ticks (30 Hz)
 
 const CoffinBody := preload("res://scripts/game/coffin_body.gd")
+const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
+## The first night's forced grave ("the boss's grave"): the one by the gate, a short haul.
+const BOSS_GRAVE := 0
+const WAGON_HALF := Vector2(1.7, 0.8) # the wagon's footprint (half size, x by z)
+const WAGON_MARGIN := 1.6      # a body (or whoever drags it) this close to the wagon's sides is loaded
+const DRAG_REACH := 1.8        # how close you must be to a body's torso to grab it
+const DRAG_GAP := 1.1          # the body trails this far behind whoever drags it
+const DRAG_SPEED_MAX := 7.0
+## pry[i] == BANKED: the body from grave i reached the wagon (lid off, coffin empty).
+const BANKED := 2.0
 
 var depths := PackedFloat32Array()
 var pry := PackedFloat32Array() # 0..1 per grave; 1 = lid off, body inside
@@ -40,6 +50,10 @@ var _send_t := 0.0
 var dig_seconds := DIG_SECONDS
 var _dig_now := {} # grave -> diggers counted this physics tick (host)
 var _dig_last := {} # grave -> diggers last tick (host)
+## First night: only the boss's grave can be dug until one body is banked (set by main for real play).
+var first_night := false
+var _drag_now := {} # holder instance id -> grave being dragged this tick (host)
+var _drag_last := {}
 
 ## Host only: a shovel-load came out (the fill dropped a step). Noisy moment, for
 ## the watch / the dead to hear later.
@@ -81,7 +95,7 @@ func dig_near(pos: Vector3, reach: float, delta: float) -> void:
 	if i < 0 or depths[i] >= 1.0:
 		return
 	var flat := Vector2(pos.x, pos.z).distance_to(Vector2(_graves[i].global_position.x, _graves[i].global_position.z))
-	if flat > reach:
+	if flat > reach or not may_dig(i):
 		return
 	# More hands dig faster, with diminishing returns: 2 diggers ~1.6x, 4 ~2.6x.
 	_dig_now[i] = int(_dig_now.get(i, 0)) + 1
@@ -92,6 +106,95 @@ func dig_near(pos: Vector3, reach: float, delta: float) -> void:
 		dig_step.emit(i, _step_of(depths[i]))
 	_dirty[i] = true
 	_apply(i)
+
+
+## First night: the boss's grave comes first; the rest open once a body is banked.
+func may_dig(i: int) -> bool:
+	return not first_night or i == BOSS_GRAVE or banked_count() > 0
+
+
+## Bodies delivered to the wagon so far (derived from the replicated lid state).
+func banked_count() -> int:
+	var n := 0
+	for v in pry:
+		if v >= BANKED:
+			n += 1
+	return n
+
+
+## The grave whose body lies within grab reach of pos, or -1.
+func body_near(pos: Vector3, reach: float = DRAG_REACH) -> int:
+	var best := -1
+	var best_d := reach
+	for i in bodies:
+		var torso: RigidBody3D = bodies[i].parts[0]
+		var tp := torso.global_position
+		var d := Vector2(pos.x, pos.z).distance_to(Vector2(tp.x, tp.z))
+		if d <= best_d and absf(tp.y - pos.y) < 2.5:
+			best = i
+			best_d = d
+	return best
+
+
+## World position of grave i's body (its torso), or Vector3.INF if there is none.
+func body_position(i: int) -> Vector3:
+	if not bodies.has(i):
+		return Vector3.INF
+	return (bodies[i].parts[0] as RigidBody3D).global_position
+
+
+## Host only. Called by a player's simulation while they hold E away from a closed coffin:
+## grab the nearest body (or keep the one already held) and pull it along behind them.
+## Returns true while dragging.
+func drag_near(holder: Node3D, delta: float) -> bool:
+	var key := holder.get_instance_id()
+	var i: int = _drag_last.get(key, -1)
+	if not bodies.has(i):
+		i = body_near(holder.global_position)
+	if i < 0 or not bodies.has(i):
+		return false
+	_drag_now[key] = i
+	var torso: RigidBody3D = bodies[i].parts[0]
+	var back := holder.global_transform.basis.z # player faces -Z
+	back.y = 0.0
+	var target := holder.global_position + back.normalized() * DRAG_GAP + Vector3(0, 0.45, 0)
+	var want := (target - torso.global_position) * 9.0
+	if want.length() > DRAG_SPEED_MAX:
+		want = want.normalized() * DRAG_SPEED_MAX
+	torso.sleeping = false
+	torso.linear_velocity = torso.linear_velocity.lerp(want, minf(1.0, delta * 20.0))
+	if at_wagon(holder.global_position): # walked it up to the wagon: heave it in
+		_bank(i)
+	return true
+
+
+## True if pos is at the wagon: within WAGON_MARGIN of its footprint.
+func at_wagon(pos: Vector3) -> bool:
+	var w := ChurchyardMap.WAGON
+	return absf(pos.x - w.x) <= WAGON_HALF.x + WAGON_MARGIN and absf(pos.z - w.z) <= WAGON_HALF.y + WAGON_MARGIN
+
+
+## A sacked body lying in the wagon bed for each one banked.
+func _show_sack(i: int) -> void:
+	if has_node("Sack_%02d" % i):
+		return
+	var n := get_tree().get_nodes_in_group("wagon_sack").size()
+	var sack := MeshInstance3D.new()
+	sack.name = "Sack_%02d" % i
+	sack.add_to_group("wagon_sack")
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.6, 0.3, 0.5)
+	bm.material = _mat(Color(0.42, 0.36, 0.26))
+	sack.mesh = bm
+	sack.position = ChurchyardMap.WAGON + Vector3(0.6, 1.17 + 0.3 * (n / 2), -0.3 + 0.6 * (n % 2))
+	add_child(sack)
+
+
+func _bank(i: int) -> void:
+	pry[i] = BANKED
+	_pry_dirty[i] = true
+	_apply_lid(i, true)
+	print("[Churchyard] body from grave %d banked at the wagon (%d banked)" % [i, banked_count()])
 
 
 ## The not-yet-dug grave within reach of pos, or -1.
@@ -140,6 +243,10 @@ func pry_near(pos: Vector3, reach: float, delta: float) -> bool:
 func _physics_process(_delta: float) -> void:
 	_dig_last = _dig_now
 	_dig_now = {}
+	_drag_last = _drag_now
+	_drag_now = {}
+	if multiplayer.is_server():
+		_bank_arrivals()
 	if not multiplayer.is_server() or bodies.is_empty() or not _online():
 		return
 	_pose_tick += 1
@@ -153,6 +260,13 @@ func _physics_process(_delta: float) -> void:
 		elif body.get_meta("was_moving", true):
 			_recv_pose_reliable.rpc(i, body.get_pose()) # exact resting pose
 		body.set_meta("was_moving", moving)
+
+
+## Host: any body whose torso has reached the wagon is banked (it goes into the wagon).
+func _bank_arrivals() -> void:
+	for i in bodies.keys():
+		if at_wagon(body_position(i)):
+			_bank(i)
 
 
 func _online() -> bool:
@@ -220,6 +334,8 @@ func _recv_pose_reliable(i: int, pose: PackedFloat32Array) -> void:
 
 
 func reset() -> void:
+	for sack in get_tree().get_nodes_in_group("wagon_sack"):
+		sack.queue_free()
 	for i in depths.size():
 		depths[i] = 0.0
 		pry[i] = 0.0
@@ -244,6 +360,11 @@ func _apply_lid(i: int, animate: bool) -> void:
 		hinge.rotation.z = deg_to_rad(6.0) * p
 		return
 	if hinge.get_meta("flipped", false):
+		if p >= BANKED:
+			if bodies.has(i):
+				bodies[i].queue_free()
+				bodies.erase(i)
+			_show_sack(i)
 		return
 	hinge.set_meta("flipped", true)
 	var open_angle := deg_to_rad(172.0)
@@ -252,6 +373,9 @@ func _apply_lid(i: int, animate: bool) -> void:
 		t.tween_property(hinge, "rotation:z", open_angle, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		hinge.rotation.z = open_angle
+	if p >= BANKED:
+		_show_sack(i)
+		return
 	var body := CoffinBody.new()
 	body.name = "Body"
 	g.add_child(body)
