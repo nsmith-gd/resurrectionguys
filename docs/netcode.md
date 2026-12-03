@@ -46,11 +46,35 @@ timeout, seat reuse, host leave. The Steam lobby layer itself needs real Steam c
 | State | Owner | How | Rate |
 |---|---|---|---|
 | Player spawn/despawn | host | `MultiplayerSpawner` (`Main/PlayerSpawner`, spawn data `[peer_id, slot, map, spawn_pos]`, spawn_pos = first free spawn point); late joiners get existing players at their current positions | on change |
-| Player input command (`seq, mx, mz, yaw, pitch, sprint, jumps, dig`; see `scripts/game/crew_motor.gd`) | owning peer | `Player._rpc_command` to host, unreliable-ordered; host checks sender == owner, drops stale `seq`, queues (max 4) and consumes one per tick; jumps are a running press count so a lost packet never drops a jump | every physics tick (60 Hz) |
-| Player position, yaw, pitch, grounded, speed, shovel swing, digging | host | `MultiplayerSynchronizer` per player (the snapshot every peer, host included, draws from) | every physics tick |
+| Player input command (`seq, mx, mz, yaw, pitch, sprint, jumps, dig, use`; see `scripts/game/crew_motor.gd`) | owning peer | `Player._rpc_commands` to host, unreliable-ordered, each packet carrying the last 3 commands (loss can't drop one); host checks sender == owner, drops stale `seq`, queues (max 60) and applies exactly one per tick in order (a backlog drains at 2–4 per tick); with nothing queued it waits up to 0.5 s for late inputs before guessing (repeating the last); jumps are a running press count | every physics tick (60 Hz) |
+| Player movement snapshot `snap` = `[ack_seq, pos, vel, yaw, motor state (grounded, coyote, jump buffer, last jump count), guesses]`, plus pitch, grounded, speed, shovel swing, digging | host | `MultiplayerSynchronizer` per player; `snap` is a spawn property too, so a late joiner starts with everyone where they really are | every physics tick |
 | Grave dig depth (0..1 per grave) | host | `Churchyard._recv_depths` reliable RPC, changed graves only; full snapshot to each new peer | 20 Hz while digging |
 | Coffin lid pry progress (0..1 per grave; 1 = open) | host | `Churchyard._recv_pry` reliable RPC on change; full snapshot to each new peer. Every peer flips the lid and builds the body from it | on change |
 | Coffin body ragdoll pose (6 parts) | host (simulates) | `Churchyard._recv_pose` unreliable-ordered while moving, one reliable exact pose when it settles and for new peers; client parts are frozen and follow | 30 Hz while moving |
 
-Only the host simulates movement (`CrewMotor`: walk, sprint, jump, shove props); the first-person camera takes its look straight from local input. No client-side movement prediction yet; on LAN input→visible is one round trip (~15 ms measured on loopback).
-`tools/check.sh` asserts: both peers see both players move, both dug graves, and client input→visible ≤ 100 ms.
+### Movement (#43)
+
+- **Host authoritative.** Only the host's simulation decides where a crewman is. `CrewMotor` (walk, sprint, jump,
+  coyote time, jump buffer) is a plain function of (state, input), and the host applies each owner's inputs one per tick
+  in `seq` order.
+- **Your crewman: client prediction + reconciliation.** Your input moves your capsule at once (same `CrewMotor`), and
+  every predicted tick is kept as `[seq, input, result]`. Each snapshot names the last input the host applied
+  (`ack_seq`). If the host's state differs from the prediction for that input by more than 2 cm, the body is reset to the
+  host's state (position, velocity, motor state) and the newer inputs are replayed. The drawn capsule and the camera keep
+  their place and blend into the corrected one over ~0.1 s (`CORRECTION_SMOOTH`), so small errors never snap. Only an
+  error over 3 m (respawn) snaps. Replays run inside the physics tick: `move_and_slide()` uses the frame time when called
+  from the network poll, which made replays run at the wrong speed.
+- **Everyone else: snapshot interpolation.** Snapshots are buffered on that player's own input timeline (`ack_seq`, one
+  step per their tick), so the uneven arrival of their inputs at the host and of snapshots at you never shows. They are
+  drawn a jitter-adaptive delay behind the newest (2–24 ticks; ~2–3 ticks on a clean line), with position lerp and yaw
+  `lerp_angle`. If snapshots stop, the capsule carries on along its last velocity for up to 0.1 s, then holds. Jump
+  takeoff, arc and landing are simply positions on that timeline. The host draws its clients the same way.
+- **Bodies vs drawings.** A crewman's body (collision, the F3 ghost) is at the newest host state. Only the capsule you
+  see is smoothed. Crewmen walk through each other (physics layer 2, colliding only with the world and props on layer 1):
+  two can share a grave, nobody body-blocks a mate, and the host and a prediction never disagree about who bumped whom.
+  On clients, other crewmen have no collision at all.
+- **Tests.** `tests/t43_check.tscn` runs Net Test with both crewmen running circles and hopping, at +50 ms and +150 ms
+  (±20 ms jitter, 2 % loss). It requires no visible snap of either capsule, no stall of the mate, your prediction within
+  1 m of the host, visible jumps, and a run-and-jump onto a raised grave at 150 ms that ends on top. Measured: prediction
+  error 0.00 m, 0 corrections, 0 snaps, 0 stalls at both settings, and the same on a ~9 fps software renderer.
+`tools/check.sh` asserts: both peers see both players move, both dug graves, and client input→visible ≤ 100 ms (with prediction it is one tick).
