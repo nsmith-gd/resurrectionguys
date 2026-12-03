@@ -1,6 +1,8 @@
 // Plot scene: one open grave plot at night + a placeholder crew body.
 // WASD walk, Shift sprint, Space jump, mouse look, V toggles first person / over-the-shoulder.
 // ?cam=ots starts in the over-the-shoulder view.
+// Photo mode: P saves a PNG of the gameplay camera (debug text hidden); 1-4 jump to the look-dev
+// still presets; ?still=1..4 opens on a preset with the HUD hidden; ?grey=1 renders greyscale.
 import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
@@ -368,6 +370,9 @@ const keys = new Set();
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
+  if (e.code === 'KeyP' && !e.repeat) photo();
+  const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
+  if (n && !e.repeat) goStill(n);
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -475,6 +480,45 @@ if (VIEW === 'top') {
   viewCam.position.set(-9.5, 2.0, 6.5); viewCam.lookAt(0.5, 0.5, -0.8);
 }
 if (viewCam) { document.getElementById('hud').style.display = 'none'; bodyGroup.visible = true; }
+// ---------- photo mode: look-dev still presets ----------
+// Each preset places the crew body and picks a real gameplay camera (first person or over the
+// shoulder), so the director can press 1-4, look around and walk off from the same spot.
+// [x, y, z, yaw, pitch, cam]. yaw 0 looks -Z (at the wall), -PI/2 looks +X (toward the wagon).
+const STILLS = {
+  1: { name: 'wide from the wall corner', at: [-3.6, 0, -HZ + 0.95, -2.42, -0.12], cam: 'fp' }, // along the north wall: the NW corner itself is behind the obelisk
+  2: { name: 'over the shoulder at the grave mouth', at: [PIT.cx + 0.1, -PIT.depth, PIT.cz, Math.PI / 2 + 0.25, -0.38], cam: 'ots' },
+  3: { name: 'lantern close-up at the rim', at: [LANT.x + 0.15, 0, LANT.z - 0.75, Math.PI - 0.1, -1.0], cam: 'fp' },
+  4: { name: 'at the wagon looking back at the grave', at: [WAGON.cx - WAGON.bedW / 2 - 3.0, 0, WAGON.cz + 0.9, Math.PI / 2 - 0.12, -0.14], cam: 'ots' },
+};
+let stillN = 0;
+function goStill(n) {
+  const s = STILLS[n]; if (!s) return;
+  const [x, y, z, yaw, pitch] = s.at;
+  player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
+  player.mantle = null; player.grounded = true; player.jumped = false;
+  setCam(s.cam); stillN = n;
+  updateCamera();
+}
+// P: hide the debug text, render a clean frame from the gameplay camera, save it as a PNG.
+function photo() {
+  const hidden = ['hud', 'cross'].map((id) => document.getElementById(id)).filter(Boolean);
+  const prev = hidden.map((el) => el.style.visibility);
+  hidden.forEach((el) => (el.style.visibility = 'hidden'));
+  updateCamera(); render();
+  const url = renderer.domElement.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = url; a.download = `resurrection-guys-${stillN ? `still${stillN}-` : ''}${LIGHT.valueCheck ? 'grey-' : ''}${Date.now()}.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+  hidden.forEach((el, i) => (el.style.visibility = prev[i]));
+  return url;
+}
+const STILL_PARAM = parseInt(params.get('still'), 10);
+if (STILLS[STILL_PARAM]) {
+  goStill(STILL_PARAM);
+  for (const id of ['hud', 'cross']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
+}
+if (params.get('grey') === '1') applyLight({ valueCheck: true });
+
 const readout = document.getElementById('readout');
 function updateReadout() {
   if (!readout) return;
@@ -514,15 +558,18 @@ function frame(now) {
   lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
   haul.tick(frameDt, eyeRay()); updateHaulHud();
+  render();
+  requestAnimationFrame(frame);
+}
+function render() {
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
     renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
     renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
   }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, LANT: LANT.toArray() } };
