@@ -1,0 +1,108 @@
+// Bodies in the plot scene: a host-simulated ragdoll in the open grave, hold-left-mouse to drag
+// it, and the wagon's load bed that counts deliveries. Physics mirrors the plot's layout.
+import * as THREE from 'three';
+import { initRapier, addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
+import { Ragdoll } from '../ragdoll/ragdoll.js';
+import { RagdollView } from '../ragdoll/ragdollView.js';
+import { BodySystem } from '../ragdoll/bodySystem.js';
+import { WagonDelivery } from './wagonDelivery.js';
+
+const DT = 1 / 60;
+
+/**
+ * @param opts.scene three scene
+ * @param opts.layout { PIT, MOUND, WAGON }
+ * @param opts.blockers [{x0,x1,z0,z1,top}] static obstacles (stones, wall) — not the wagon
+ * @param opts.materials { body, head }
+ * @param opts.dom canvas (pointer lock target)
+ */
+export async function setupBodies({ scene, layout, blockers, materials, dom }) {
+  const RAPIER = await initRapier();
+  const { PIT, MOUND, WAGON } = layout;
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = DT;
+  world.numSolverIterations = 8;
+
+  // --- static world: ground with the grave hole, grave floor, stones, wall, spoil heap, wagon ---
+  const S = 30, TH = 1.5; // half-size and half-thickness of the ground slabs
+  const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
+  const slab = (x0, x1, z0, z1, top, bottom) => addStaticBox(world,
+    { x: (x0 + x1) / 2, y: (top + bottom) / 2, z: (z0 + z1) / 2 }, { x: (x1 - x0) / 2, y: (top - bottom) / 2, z: (z1 - z0) / 2 });
+  slab(-S, px0, -S, S, 0, -2 * TH);
+  slab(px1, S, -S, S, 0, -2 * TH);
+  slab(px0, px1, -S, pz0, 0, -2 * TH);
+  slab(px0, px1, pz1, S, 0, -2 * TH);
+  slab(px0, px1, pz0, pz1, -PIT.depth, -PIT.depth - 2 * TH);
+  for (const b of blockers) slab(b.x0, b.x1, b.z0, b.z1, b.top, 0);
+  { // spoil heap: half-ellipsoid hull
+    const pts = [];
+    for (let i = 0; i <= 6; i++) for (let j = 0; j < 12; j++) {
+      const v = (i / 6) * Math.PI / 2, u = (j / 12) * Math.PI * 2;
+      pts.push(MOUND.cx + Math.cos(u) * Math.cos(v) * MOUND.rx, Math.sin(v) * MOUND.h, MOUND.cz + Math.sin(u) * Math.cos(v) * MOUND.rz);
+    }
+    const rb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.8).setCollisionGroups(STATIC_GROUPS), rb);
+  }
+  // Wagon: solid under the deck, deck, side boards, head and tail boards.
+  const { bedW: bw, bedL: bl, bedH: h } = WAGON;
+  const W = (x, y, z, hx, hy, hz) => addStaticBox(world, { x: WAGON.cx + x, y, z: WAGON.cz + z }, { x: hx, y: hy, z: hz });
+  W(0, (h - 0.04) / 2, 0, bw / 2 - 0.1, (h - 0.04) / 2, bl / 2 - 0.25);
+  W(0, h, 0, bw / 2, 0.04, bl / 2);
+  for (const sx of [-1, 1]) W(sx * (bw / 2 - 0.025), h + 0.24, 0, 0.025, 0.2, bl / 2);
+  W(0, h + 0.31, bl / 2 - 0.025, bw / 2, 0.275, 0.025);
+  W(0, h + 0.24, -bl / 2 + 0.025, bw / 2, 0.2, 0.025);
+
+  // --- the body, lying face up on the coffin lid, head at the headstone (west) end ---
+  const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
+  const spawn = { pos: new THREE.Vector3(PIT.cx + 0.86, -PIT.depth + 0.13, PIT.cz), rot: lying };
+  const system = new BodySystem(world);
+  const body = system.add(new Ragdoll(world, { id: 'body1', position: spawn.pos, rotation: spawn.rot }));
+  const view = new RagdollView(scene, { material: materials.body, headMaterial: materials.head });
+  for (const m of view.meshes) { m.castShadow = true; m.receiveShadow = true; }
+
+  // --- wagon load bed (inside the boards, above the deck) ---
+  const delivery = new WagonDelivery(system, {
+    cx: WAGON.cx, cz: WAGON.cz, floorY: h + 0.04, hx: bw / 2 - 0.05, hz: bl / 2 - 0.05, height: 0.6,
+  });
+
+  // --- input: hold left mouse to grab what you're looking at ---
+  let wantGrab = false;
+  dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) wantGrab = true; });
+  addEventListener('mouseup', (e) => { if (e.button === 0) wantGrab = false; });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== dom) wantGrab = false; });
+
+  const ME = 'local';
+  const hand = new THREE.Vector3();
+  let acc = 0;
+  const api = {
+    world, system, body, delivery, spawn, dragPenalty: 0.45,
+    get state() { return delivery.state; },
+    isDragging: () => system.isDragging(ME),
+    setGrab(v) { wantGrab = v; },
+    /** Host step(s) for real time dt. eye: { origin, dir, vel } of the local player. */
+    tick(dt, eye) {
+      acc = Math.min(acc + Math.max(0, dt), 0.25);
+      while (acc >= DT - 1e-6) { api.step(eye); acc -= DT; }
+      view.apply(body.snapshot());
+    },
+    step(eye) {
+      const dragging = system.isDragging(ME);
+      if (wantGrab && !dragging) system.tryGrab(ME, eye.origin, eye.dir);
+      else if (!wantGrab && dragging) system.release(ME);
+      if (system.isDragging(ME)) system.setHand(ME, eye.origin, eye.dir, eye.vel);
+      system.preStep(DT);
+      world.step();
+      system.postStep(DT);
+      delivery.step();
+    },
+    /** Is the crosshair on something grabbable? */
+    canGrab(eye) {
+      if (system.isDragging(ME)) return false;
+      const hit = world.castRay(new RAPIER.Ray(eye.origin, eye.dir), system.grab.reach, true);
+      return !!(hit && hit.collider.userData?.ragdoll && !hit.collider.userData.ragdoll.locked);
+    },
+    resetBody() { system.release(ME); body.reset(spawn.pos, spawn.rot); },
+  };
+  return api;
+}

@@ -12,6 +12,7 @@ extends Node3D
 
 const Player := preload("res://scripts/game/player.gd")
 const Churchyard := preload("res://scripts/game/churchyard.gd")
+const YardFence := preload("res://scripts/world/yard_fence.gd")
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
@@ -22,7 +23,13 @@ var _players: Node3D
 var _spawner: MultiplayerSpawner
 var _yard: Node3D
 var _overview: Camera3D
-var _follow: Camera3D
+var _follow: Camera3D # local first-person camera
+var _hud: Label
+var _pry_box: VBoxContainer # "Hold E to pry" prompt + progress bar
+var _pry_bar: ProgressBar
+var _pry_label: Label
+var _eye_prev := Vector3.INF
+var _eye_cur := Vector3.INF
 var _slots := {}  # peer id -> slot index (host only)
 
 var _smoke := false
@@ -36,6 +43,8 @@ var _spawn_pos := Vector3.INF
 
 
 func _ready() -> void:
+	# Run our physics tick after the players simulate, so the camera reads this tick.
+	process_physics_priority = 100
 	_setup_input()
 	_build_world()
 	_build_menu()
@@ -52,7 +61,7 @@ func _setup_input() -> void:
 	var binds := {
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-		"dig": [KEY_SPACE],
+		"dig": [], # left mouse (Space is jump)
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -103,6 +112,8 @@ func _build_world() -> void:
 	ground.add_child(col)
 	add_child(ground)
 
+	YardFence.build(self)
+
 	_yard = Churchyard.new()
 	_yard.name = "Churchyard"
 	add_child(_yard)
@@ -123,7 +134,10 @@ func _build_world() -> void:
 	add_child(_overview)
 	_overview.make_current()
 	_follow = Camera3D.new()
-	_follow.name = "FollowCamera"
+	_follow.name = "FirstPersonCamera"
+	_follow.fov = 75
+	_follow.near = 0.05
+	_follow.rotation_order = EULER_ORDER_YXZ
 	add_child(_follow)
 
 
@@ -154,19 +168,56 @@ func _build_menu() -> void:
 	join_btn.pressed.connect(func(): _report(Net.join(_addr.text)))
 	_menu.add_child(join_btn)
 
+	var solo_btn := Button.new()
+	solo_btn.text = "Play solo (mates can still join)"
+	solo_btn.pressed.connect(func(): _report(Net.host()))
+	_menu.add_child(solo_btn)
+
 	var yard_btn := Button.new()
 	yard_btn.text = "Physics test yard (solo)"
 	yard_btn.pressed.connect(_open_test_yard)
 	_menu.add_child(yard_btn)
 
 	var help := Label.new()
-	help.text = "WASD move  ·  hold Space / left mouse to dig"
+	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift sprint  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc frees the mouse"
 	_menu.add_child(help)
 
 	_status = Label.new()
 	_status.text = "Not connected."
 	layer.add_child(_status)
 	_status.position = Vector2(24, 680)
+
+	var dot := ColorRect.new()
+	dot.color = Color(0.9, 0.88, 0.82, 0.8)
+	dot.size = Vector2(4, 4)
+	dot.set_anchors_preset(Control.PRESET_CENTER)
+	dot.position -= Vector2(2, 2)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(dot)
+	_hud = Label.new()
+	_hud.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_hud.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hud.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hud.position -= Vector2(12, 8)
+	_hud.modulate = Color(1, 1, 1, 0.6)
+	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_hud)
+
+	_pry_box = VBoxContainer.new()
+	_pry_box.set_anchors_preset(Control.PRESET_CENTER)
+	_pry_box.custom_minimum_size = Vector2(220, 0)
+	_pry_box.position = Vector2(-110, 40)
+	_pry_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pry_box.visible = false
+	layer.add_child(_pry_box)
+	_pry_label = Label.new()
+	_pry_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pry_box.add_child(_pry_label)
+	_pry_bar = ProgressBar.new()
+	_pry_bar.max_value = 1.0
+	_pry_bar.show_percentage = false
+	_pry_bar.custom_minimum_size = Vector2(220, 10)
+	_pry_box.add_child(_pry_bar)
 
 
 func _open_test_yard() -> void:
@@ -232,13 +283,38 @@ func _local_player() -> Node3D:
 	return _players.get_node_or_null("Player_%d" % multiplayer.get_unique_id())
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	var me := _local_player()
 	if me:
-		_follow.position = me.position + Vector3(0, 9, 7.5)
-		_follow.look_at(me.position + Vector3(0, 1, 0))
+		_eye_prev = _eye_cur if _eye_cur != Vector3.INF else me.eye_position()
+		_eye_cur = me.eye_position()
+	else:
+		_eye_prev = Vector3.INF
+		_eye_cur = Vector3.INF
+
+
+func _process(_delta: float) -> void:
+	var me := _local_player()
+	_hud.text = ""
+	_pry_box.visible = false
+	if me:
+		# First person: position smoothed between physics ticks, look straight from input.
+		if _eye_cur != Vector3.INF:
+			_follow.position = _eye_prev.lerp(_eye_cur, Engine.get_physics_interpolation_fraction())
+		else:
+			_follow.position = me.eye_position()
+		_follow.rotation = Vector3(me.look_pitch, me.look_yaw, 0)
 		if not _follow.current:
 			_follow.make_current()
+		_hud.text = "%.1f m/s  %s" % [me.speed, "grounded" if me.grounded else "airborne"]
+		# Standing at an exposed, unopened coffin: prompt + pry progress (host-owned).
+		var coffin: int = _yard.coffin_near(me.global_position, Player.DIG_REACH)
+		_pry_box.visible = coffin >= 0
+		if coffin >= 0:
+			_pry_bar.value = _yard.pry[coffin]
+			_pry_label.text = "Prying the lid..." if me.prying else "Hold E to pry the lid"
+		if not me.mouse_captured():
+			_hud.text += "\nClick to look around: WASD walk, Shift sprint, Space jump, hold left mouse to dig"
 		# Input -> replicated-state latency probe (client): first time our own body
 		# moves after we started sending movement.
 		if _input_latency_ms < 0 and _input_t0 >= 0 and _spawn_pos != Vector3.INF \
@@ -296,6 +372,7 @@ func _on_player_left(id: int) -> void:
 
 
 func _on_session_ended(reason: String) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for p in _players.get_children():
 		p.queue_free()
 	_menu.visible = true

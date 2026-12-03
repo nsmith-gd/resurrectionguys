@@ -3,6 +3,7 @@
 // ?cam=ots starts in the over-the-shoulder view.
 import * as THREE from 'three';
 import { hex } from './palette.js';
+import { setupBodies } from './game/plotBodies.js';
 
 // ---------- tunables ----------
 const BODY = { radius: 0.28, height: 1.8, eye: 1.64, shoulder: 1.45 };
@@ -300,6 +301,13 @@ const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 21
 
 applyLight();
 
+// ---------- the body in the grave + the wagon's load bed (host-simulated physics) ----------
+const haul = await setupBodies({
+  scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
+  blockers: blockers.filter((b) => b.x0 < WAGON.cx - WAGON.bedW), // stones and wall; the wagon has its own colliders
+  materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
+});
+
 // ---------- placeholder crew body ----------
 const bodyGroup = new THREE.Group();
 {
@@ -394,7 +402,7 @@ function step(dt) {
   const fwd = tmp.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const wish = new THREE.Vector3(fwd.x * f + -fwd.z * r, 0, fwd.z * f + fwd.x * r);
   if (wish.lengthSq() > 1) wish.normalize();
-  wish.multiplyScalar(sprint ? MOVE.sprint : MOVE.walk);
+  wish.multiplyScalar((sprint ? MOVE.sprint : MOVE.walk) * (haul.isDragging() ? 1 - haul.dragPenalty : 1));
   const a = (player.grounded ? MOVE.accelGround : MOVE.accelAir) * dt;
   const dvx = wish.x - v.x, dvz = wish.z - v.z, dl = Math.hypot(dvx, dvz);
   if (dl > 0) { const s = Math.min(1, a / dl); v.x += dvx * s; v.z += dvz * s; }
@@ -484,12 +492,28 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 let last = performance.now();
+// Grab ray: along the view line, starting level with the crew member's eyes (so reach is the
+// same in first person and over the shoulder).
+function eyeRay() {
+  const p = player.pos;
+  const dir = new THREE.Vector3(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
+  const head = new THREE.Vector3(p.x, p.y + BODY.eye, p.z);
+  const origin = camera.position.clone().addScaledVector(dir, Math.max(0, head.sub(camera.position).dot(dir)));
+  return { origin, dir, vel: player.vel };
+}
+const deliveredEl = document.getElementById('delivered'), crossEl = document.getElementById('cross');
+function updateHaulHud() {
+  if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
+  if (crossEl) crossEl.className = haul.isDragging() ? 'hold' : haul.canGrab(eyeRay()) ? 'can' : '';
+}
 function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const frameDt = dt;
   while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
   flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
+  haul.tick(frameDt, eyeRay()); updateHaulHud();
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
     renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
@@ -500,5 +524,5 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, get camMode() { return camMode; }, groundHeight,
+window.rg = { LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, LANT: LANT.toArray() } };

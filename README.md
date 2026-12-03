@@ -27,7 +27,8 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 - One player clicks **Host** (UDP port `24680`; on the internet the host must forward it, on a LAN it just works).
 - The other types the host's IP (or `ip:port`) and clicks **Join**.
 - If the host quits, the session ends for everyone.
-- Controls: **WASD** move, hold **Space** / **left mouse** to dig the grave you're standing at.
+- Controls (first person): click to lock the mouse, **WASD** walk, **Shift** sprint, **Space** jump, mouse look, hold **left mouse** to dig the grave you're standing at, hold **E** at the uncovered coffin to pry the lid, **Esc** frees the mouse.
+- **Play solo** hosts a game with nobody else in it (the same host-authoritative path; mates can still join).
 
 Command-line shortcuts (after `--`): `--yard` (solo physics test yard), `--host`, `--join=192.168.1.20`, `--bot`, `--smoke`, `--screenshot=out.png`.
 Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for two windows on one machine.
@@ -47,3 +48,7 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `tests/*_check.tscn` | Scripted gameplay checks, run by `tools/check.sh` |
 | `tools/` | Godot download, check, export scripts |
 | `docs/netcode.md` | Netcode stack and decisions |
+| `gyms/ragdoll.html` | Browser ragdoll gym: drag/drop/re-grab a jointed body (three.js + Rapier, host-side sim in `web/ragdoll/`). Serve the repo root (`python3 -m http.server`) and open `/gyms/ragdoll.html` |
+| `web/game/plotBodies.js`, `web/game/wagonDelivery.js` | `index.html`: the body in the open grave (drag with left mouse) and the wagon load bed that counts "Bodies delivered" |
+| `tests/wagon-delivery.test.cjs` | Headless check: drop beside the wagon (no count), into the bed (1), re-grab/nudge (still 1) |
+| `tests/ragdoll-gym.test.cjs` | Headless 24-cycle drag/drop check of the ragdoll gym (`node tests/ragdoll-gym.test.cjs`) |
