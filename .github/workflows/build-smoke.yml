@@ -50,6 +50,20 @@ jobs:
           }
           Write-Host "SMOKE PASS: $zip boots into the plot"
           "### Windows build smoke: PASS`n``$zip`` boots into the greybox plot." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Build like a build server (plain copy without git, no console input, end-of-build wait reached)
+        shell: powershell
+        run: |
+          $snap = Join-Path $env:RUNNER_TEMP 'snapshot'
+          robocopy . $snap /E /XD .git builds .godot /NFL /NDL /NJH /NJS | Out-Null   # (robocopy exits 1 on success)
+          $empty = Join-Path $env:RUNNER_TEMP 'empty.txt'; Set-Content $empty '' -NoNewline
+          $want = "ResurrectionGuys-$((Get-Content VERSION -Raw).Trim())-nogit.zip"
+          Remove-Item Env:CI                                   # so build.cmd reaches its end-of-build wait
+          $p = Start-Process cmd -ArgumentList '/c', 'build.cmd' -WorkingDirectory $snap -RedirectStandardInput $empty -NoNewWindow -PassThru -Wait -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'snap.out')
+          Get-Content (Join-Path $env:RUNNER_TEMP 'snap.out') -Tail 8
+          if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $snap "builds\$want"))) { Write-Host 'SMOKE FAIL: build.cmd failed on a plain copy without git'; exit 1 }
+          Write-Host "SMOKE PASS: build.cmd builds a plain copy without git ($want) and returns on its own"
+          exit 0
+        timeout-minutes: 15
       - name: Build log
         if: always()
         shell: powershell

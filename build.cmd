@@ -6,6 +6,7 @@ if "%CFG%"=="" set CFG=Shipping
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1" -Config %CFG%
 set RC=%ERRORLEVEL%
 if "%RC%"=="0" (echo Build finished OK.) else (echo Build FAILED - see builds\build.log)
-rem Keep the window open so a double-click shows the result (skipped on CI servers).
-if not defined CI pause
+rem Keep the window open so a double-click shows the result. "timeout /t -1" waits for a key in a
+rem console window but returns at once when run by a build server (no console input), unlike pause.
+if not defined CI timeout /t -1 2>nul
 exit /b %RC%

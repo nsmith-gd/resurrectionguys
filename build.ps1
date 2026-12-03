@@ -61,19 +61,27 @@ function Run($exe, [string[]]$argv) {
 }
 
 # (Not named "Git": PowerShell names are case-insensitive, so that would shadow git itself.)
+# Never fatal: git may be missing, the folder may be a plain copy rather than a checkout, or git may
+# refuse a folder owned by another Windows user ("dubious ownership"; safe.directory=* allows it).
 function Invoke-GitQuiet([string[]]$argv) {
-  $exe = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+  $cmd = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $cmd) { return $null }
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  try { $r = & $exe -C $Root @argv 2>$null } finally { $ErrorActionPreference = $prev }
+  try { $r = & $cmd.Source -c safe.directory=* -C $Root @argv 2>$null; if ($LASTEXITCODE -ne 0) { $r = $null } }
+  catch { $r = $null } finally { $ErrorActionPreference = $prev }
   return $r
 }
 
 # --- version + git sha --------------------------------------------------------
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'git is not installed or not on PATH (the git sha is part of the build name).' }
 $Version = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
 $Sha = "$(Invoke-GitQuiet @('rev-parse', '--short=7', 'HEAD'))".Trim()
-if (-not $Sha) { Fail 'Not a git checkout: the git sha is part of the build name.' }
-if (Invoke-GitQuiet @('status', '--porcelain', '--untracked-files=no')) { $Sha = "$Sha-dirty" }
+if ($Sha) {
+  if (Invoke-GitQuiet @('status', '--porcelain', '--untracked-files=no')) { $Sha = "$Sha-dirty" }
+} else {
+  # Not fatal: the sha only labels the build. RG_BUILD_SHA lets a build server pass the commit it checked out.
+  $Sha = if ($env:RG_BUILD_SHA) { $env:RG_BUILD_SHA.Substring(0, [Math]::Min(7, $env:RG_BUILD_SHA.Length)) } else { 'nogit' }
+  Write-Host "Note: no git checkout or git not on PATH; labelling this build '$Sha'." -ForegroundColor Yellow
+}
 $Name = "ResurrectionGuys-$Version-$Sha" + $(if ($Config -eq 'Development') { '-dev' } else { '' })
 Step "Building $Name ($Config)"
 
