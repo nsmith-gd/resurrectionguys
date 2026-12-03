@@ -673,7 +673,16 @@ func _smoke_check() -> void:
 
 
 func _boot_check() -> void:
-	print("BOOT CHECK start %s" % BuildInfo.text())
+	var label := find_child("VersionLabel", true, false) as Label
+	var shown := label.text if label else "<no version label>"
+	# GodotSteam only registers the Steam singleton; nothing initialises Steam yet (#42), so this
+	# works the same with or without the Steam client running.
+	var steam := "loaded" if Engine.has_singleton("Steam") else "absent"
+	print("BOOT CHECK start menu=\"%s\" steam=%s" % [shown, steam])
+	if shown != BuildInfo.text():
+		print("BOOT CHECK FAIL: menu shows \"%s\", expected \"%s\"" % [shown, BuildInfo.text()])
+		get_tree().quit(1)
+		return
 	get_tree().create_timer(20.0).timeout.connect(func():
 		print("BOOT CHECK FAIL: timed out")
 		get_tree().quit(1))
@@ -697,7 +706,7 @@ func _boot_check() -> void:
 		print("BOOT CHECK FAIL: crew member fell through the ground (%s)" % me.global_position)
 		get_tree().quit(1)
 		return
-	print("BOOT CHECK PASS map=%s pos=%s version=%s" % [MAP_NAMES[_map], me.global_position.snapped(Vector3.ONE * 0.01), BuildInfo.text()])
+	print("BOOT CHECK PASS map=%s pos=%s steam=%s version=%s" % [MAP_NAMES[_map], me.global_position.snapped(Vector3.ONE * 0.01), steam, shown])
 	get_tree().quit(0)
 
 

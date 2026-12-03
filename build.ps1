@@ -2,8 +2,10 @@
 .SYNOPSIS
   One-step packaged Windows build of Resurrection Guys.
 .DESCRIPTION
-  Fetches the pinned Godot 4.3 editor + export templates (first run only, ~1 GB),
-  stamps the version and git sha into the game, exports the Windows build and zips it as
+  Fetches the pinned Godot 4.3 editor + export templates (first run only, ~1 GB) and the pinned
+  GodotSteam GDExtension, stamps the version and git sha into the game, exports the Windows build
+  to build\windows\, boots it headless to check it reaches the menu+plot showing that version,
+  and zips it as
     builds\ResurrectionGuys-<version>-<gitsha>.zip
   (Development builds get a "-dev" suffix). builds\latest.txt names the newest zip and
   builds\build.log holds the full engine output of the last run.
@@ -53,11 +55,18 @@ function Run($exe, [string[]]$argv) {
   $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
   $quoted = $argv | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
   Add-Content $Log "> $exe $($quoted -join ' ')"
-  $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
+  $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -PassThru `
        -RedirectStandardOutput $out -RedirectStandardError $err
+  $null = $p.Handle   # Windows PowerShell 5 only keeps ExitCode if the handle is opened while the process runs
+  if (-not $p.WaitForExit(900000)) {   # 15 min: never hang forever
+    try { $p.Kill() } catch {}
+    Add-Content $Log "(timed out after 15 minutes)"; $p.WaitForExit(); Remove-Item $out, $err -ErrorAction SilentlyContinue; return 124
+  }
+  $p.WaitForExit()
   Get-Content $out, $err | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null|savepack: ' } | Add-Content $Log
   Remove-Item $out, $err -ErrorAction SilentlyContinue
-  return $p.ExitCode
+  $code = $p.ExitCode; if ($null -eq $code) { $code = -1 }
+  return $code
 }
 
 # (Not named "Git": PowerShell names are case-insensitive, so that would shadow git itself.)
@@ -119,9 +128,56 @@ try {
 } catch { Fail "Could not fetch Godot or its export templates: $($_.Exception.Message)" }
 if (-not (Test-Path $Godot)) { Fail "Godot not found at $Godot" }
 
-# --- stamp, import, export ----------------------------------------------------
+# --- GodotSteam (Steam runtime), pinned + sha256-checked (same as tools/get_steam.sh) ---
+Step 'Fetching GodotSteam (Steam runtime)'
+$GsVer = '4.15'
+$GsUrl = 'https://codeberg.org/godotsteam/godotsteam/releases/download/v4.15-gde/godotsteam-4.15-gdextension-plugin-4.1-4.3.zip'
+$GsSha = '678f67e68b9c4b732c1b6c69b1a9f362b74e80f0a103dc63953583a5de6ee173'
+$GsDest = Join-Path $Root 'addons/godotsteam'
+$GsStamp = Join-Path $GsDest '.version'
+$GsExt = Join-Path $GsDest 'godotsteam.gdextension'
+try {
+  $have = (Test-Path $GsStamp) -and (Test-Path $GsExt) -and ((Get-Content $GsStamp -Raw).Trim() -eq $GsSha)
+  if (-not $have) {
+    $gsZip = Join-Path $BinDir "godotsteam-$GsVer.zip"
+    if (-not ((Test-Path $gsZip) -and ((Get-FileHash $gsZip -Algorithm SHA256).Hash -eq $GsSha))) {
+      Invoke-WebRequest $GsUrl -OutFile $gsZip -UseBasicParsing
+      if ((Get-FileHash $gsZip -Algorithm SHA256).Hash -ne $GsSha) { Remove-Item $gsZip -Force; throw 'GodotSteam zip checksum mismatch' }
+    }
+    $tmp = Join-Path $BinDir 'gs'
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    Expand-Archive -Path $gsZip -DestinationPath $tmp -Force
+    $src = Join-Path $tmp 'addons/godotsteam'
+    New-Item -ItemType Directory -Force $GsDest | Out-Null
+    foreach ($d in 'win64', 'linux64') {
+      $dd = Join-Path $GsDest $d
+      if (Test-Path $dd) { Remove-Item $dd -Recurse -Force }
+      Copy-Item (Join-Path $src $d) $GsDest -Recurse -Force
+    }
+    Copy-Item (Join-Path $src 'godotsteam.gdextension') $GsDest -Force
+    Copy-Item (Join-Path $src 'license.txt') (Join-Path $GsDest 'GODOTSTEAM_LICENSE.txt') -Force
+    Set-Content $GsStamp $GsSha -NoNewline
+    Remove-Item $tmp -Recurse -Force
+  }
+} catch {
+  if ($env:RG_REQUIRE_STEAM -eq '1') { Fail "Could not fetch GodotSteam (RG_REQUIRE_STEAM=1): $($_.Exception.Message)" }
+  Write-Host "Note: could not fetch GodotSteam ($($_.Exception.Message)); packaging without the Steam runtime (direct-connect play still works)." -ForegroundColor Yellow
+  if (Test-Path $GsExt) { Remove-Item $GsExt -Force }   # a .gdextension without its libraries would log load errors
+}
+
+# Register the extension with the editor up front. Godot 4.3's headless --import hangs when it discovers a
+# brand-new GDExtension mid-scan (it never quits); with it already in .godot/extension_list.cfg it just loads.
+$ExtList = Join-Path $Root '.godot/extension_list.cfg'
+$GsRes = 'res://addons/godotsteam/godotsteam.gdextension'
+New-Item -ItemType Directory -Force (Join-Path $Root '.godot') | Out-Null
+$lines = @(if (Test-Path $ExtList) { Get-Content $ExtList | Where-Object { $_ -and $_ -ne $GsRes } })
+if (Test-Path $GsExt) { $lines += $GsRes }
+[IO.File]::WriteAllText($ExtList, (($lines | ForEach-Object { "$_`n" }) -join ''), (New-Object Text.UTF8Encoding $false))
+
+# --- stamp, import, export to build\windows -----------------------------------
 $Info = Join-Path $Root 'build_info.json'
-$Out = Join-Path $Builds $Name
+$Out = Join-Path $Root 'build/windows'
+$Exe = Join-Path $Out 'ResurrectionGuys.exe'
 $ZipPath = Join-Path $Builds "$Name.zip"
 try {
   $json = '{"version":"' + $Version + '","sha":"' + $Sha + '","config":"' + $Config + '","built":"' + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + '"}'
@@ -130,21 +186,41 @@ try {
   New-Item -ItemType Directory -Force $Out | Out-Null
 
   Step 'Importing project'
-  Run $Godot @('--headless', '--path', $Root, '--import') | Out-Null   # exit code is unreliable on first import; export checks below
-  Step 'Exporting Windows build'
+  if ((Run $Godot @('--headless', '--path', $Root, '--import')) -eq 124) { Fail 'Importing the project hung for 15 minutes.' }   # other exit codes are unreliable on first import; export checks below
+  Step 'Exporting Windows build to build\windows'
   $mode = if ($Config -eq 'Development') { '--export-debug' } else { '--export-release' }
-  $code = Run $Godot @('--headless', '--path', $Root, $mode, 'Windows', (Join-Path $Out 'ResurrectionGuys.exe'))
+  $code = Run $Godot @('--headless', '--path', $Root, $mode, 'Windows', $Exe)
   if (Select-String -Path $Log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script' -Quiet) { Fail 'A game script failed to compile (see SCRIPT ERROR / Parse Error above).' }
-  if ($code -ne 0 -or -not (Test-Path (Join-Path $Out 'ResurrectionGuys.exe'))) { Fail "Godot export failed (exit code $code)." }
-
-  # P2P SDK runtime: Steam (dev App ID 480 "Spacewar" until we have our own).
-  Set-Content (Join-Path $Out 'steam_appid.txt') '480' -NoNewline
-  $steam = Join-Path $Root 'third_party/steam/win64'
-  if (Test-Path $steam) { Copy-Item (Join-Path $steam '*') $Out -Recurse -Force }
-  else { Write-Host 'Note: Steam runtime not in third_party/steam/win64; packaging without it (direct-connect play still works).' -ForegroundColor Yellow }
+  if (-not (Test-Path $Exe)) { Fail "Godot export failed: no exe was written (exit code $code)." }
+  if ($code -ne 0 -and $code -ne -1) { Fail "Godot export failed (exit code $code)." }  # -1 = exit code unavailable; the exe exists
+  Set-Content (Join-Path $Out 'steam_appid.txt') '480' -NoNewline   # Valve's Spacewar dev App ID until we have our own
   Copy-Item (Join-Path $Root 'VERSION') $Out
+  $steam = if (Test-Path (Join-Path $Out 'steam_api64.dll')) { 'bundled' } else { 'not bundled' }
 
-  Step 'Zipping'
+  # Boot the exported game headless: it must reach the menu+plot and show this version.
+  Step 'Boot check: running the exported game headless'
+  $bootLog = Join-Path $Builds 'boot.log'
+  if (Test-Path $bootLog) { Remove-Item $bootLog -Force }
+  if ($OnWindows) {
+    $p = Start-Process -FilePath $Exe -ArgumentList '--headless', '--log-file', "`"$bootLog`"", '--', '--boot-check' -WorkingDirectory $Out -NoNewWindow -Wait -PassThru `
+         -RedirectStandardOutput "$bootLog.out" -RedirectStandardError "$bootLog.err"
+    $code = $p.ExitCode
+    if (-not (Test-Path $bootLog)) { Get-Content "$bootLog.out", "$bootLog.err" | Set-Content $bootLog }
+    Remove-Item "$bootLog.out", "$bootLog.err" -ErrorAction SilentlyContinue
+  } else {
+    # Can't run a Windows exe here: boot its embedded data with the pinned editor (as build.sh does).
+    $code = Run $Godot @('--headless', '--main-pack', $Exe, '--', '--boot-check')
+    Get-Content $Log -Tail 60 | Set-Content $bootLog
+  }
+  $boot = (Get-Content $bootLog | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null' }) -join "`n"
+  Add-Content $Log $boot
+  $want = "v$Version ($Sha)"
+  if ($boot -match 'SCRIPT ERROR|Parse Error') { Fail 'Script errors while booting the exported game.' }
+  if ($code -ne 0 -or $boot -notmatch 'BOOT CHECK PASS') { Fail "The exported game did not boot to the menu and plot (exit $code)." }
+  if (-not ($boot -split "`n" | Where-Object { $_ -match 'BOOT CHECK PASS' -and $_.Contains("version=$want") })) { Fail "The exported game shows the wrong version (wanted `"$want`")." }
+  Write-Host "   boots to the menu and plot, menu shows `"$want`"; Steam runtime $steam"
+
+  Step "Zipping builds\$Name.zip"
   if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
   Compress-Archive -Path (Join-Path $Out '*') -DestinationPath $ZipPath
   Set-Content (Join-Path $Builds 'latest.txt') "$Name.zip" -NoNewline
@@ -159,4 +235,4 @@ if ($Release) {
   $tag = "build-$Version-$Sha"
   & gh release create $tag $ZipPath --title $Name --notes "Packaged Windows $Config build $Name." --target "$(Invoke-GitQuiet @('rev-parse', 'HEAD'))"
 }
-Write-Host "BUILD OK: builds/$Name.zip" -ForegroundColor Green
+Write-Host "BUILD OK: builds/$Name.zip ($((Get-ChildItem $Out | ForEach-Object Name) -join ' '))" -ForegroundColor Green
