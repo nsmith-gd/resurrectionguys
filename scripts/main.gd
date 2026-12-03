@@ -13,6 +13,10 @@ extends Node3D
 ##   --smoke           headless self-test (see _smoke_check). Exit 0 on pass, 1 on fail.
 ##   --screenshot=PATH save a PNG of the window after a delay and quit (captures).
 ##   --shot-delay=SEC  delay before the screenshot (default 1.5)
+##   --capture-code=XXXXXX  captures only: show the online join-code panel with this code
+##                     (Steam can't run on the capture machine)
+##   --net=udp         dev/CI: Host/Join use the online transport over localhost UDP
+##   +connect_lobby ID Steam passes this when you accept an invite with the game closed
 ##   --net-test        start Net Test straight away (same as the menu button)
 ##   --port=N          host on port N instead of the default
 ##   --wander          drive your own player round in circles (Net Test's stand-in mate)
@@ -42,6 +46,11 @@ var _map_pick: OptionButton
 var _view_cam: Camera3D # capture-only fixed camera (--view=...)
 var _status: Label
 var _addr: LineEdit
+var _code_in: LineEdit
+var _code_panel: PanelContainer
+var _code_label: Label
+var _copy_btn: Button
+var _invite_btn: Button
 var _players: Node3D
 var _spawner: MultiplayerSpawner
 var _yard: Node3D
@@ -58,6 +67,9 @@ var _eye_cur := Vector3.INF
 var _slots := {}  # peer id -> slot index (host only)
 
 var _smoke := false
+var _smoke_after := 10.0 # seconds in the session before the smoke check
+var _smoke_linger := -1.0 # seconds to stay up after passing (others still checking); default host 3, client 0.5
+var _smoke_players := 2 # players every peer must see
 var _bot := false
 var _wander := false
 var _port: int = Net.DEFAULT_PORT
@@ -200,6 +212,37 @@ func _build_menu() -> void:
 	ver.grow_vertical = Control.GROW_DIRECTION_END
 	layer.add_child(ver)
 
+	# Online play (Steam relay: works across home networks, no port forwarding).
+	var host_btn := Button.new()
+	host_btn.text = "Host"
+	host_btn.custom_minimum_size = Vector2(0, 36)
+	host_btn.pressed.connect(func(): Net.host_online())
+	_menu.add_child(host_btn)
+
+	var code_row := HBoxContainer.new()
+	_code_in = LineEdit.new()
+	_code_in.placeholder_text = "Join code, e.g. K7QF3M"
+	_code_in.max_length = 8
+	_code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_in.text_changed.connect(func(t: String):
+		var up := t.to_upper()
+		if up != t:
+			var c := _code_in.caret_column
+			_code_in.text = up
+			_code_in.caret_column = c)
+	_code_in.text_submitted.connect(func(t: String): Net.join_code_text(t))
+	code_row.add_child(_code_in)
+	var code_btn := Button.new()
+	code_btn.text = "Join by Code"
+	code_btn.pressed.connect(func(): Net.join_code_text(_code_in.text))
+	code_row.add_child(code_btn)
+	_menu.add_child(code_row)
+
+	var quit_btn := Button.new()
+	quit_btn.text = "Quit"
+	quit_btn.pressed.connect(func(): get_tree().quit())
+	_menu.add_child(quit_btn)
+
 	_map_pick = OptionButton.new()
 	for i in MAP_NAMES.size():
 		_map_pick.add_item("Map: " + MAP_NAMES[i], i)
@@ -207,44 +250,61 @@ func _build_menu() -> void:
 	_map_pick.item_selected.connect(func(i: int): _map = i)
 	_menu.add_child(_map_pick)
 
-	var host_btn := Button.new()
-	host_btn.text = "Host (port %d)" % Net.DEFAULT_PORT
-	host_btn.pressed.connect(func(): _report(Net.host()))
-	_menu.add_child(host_btn)
+	# Direct connect by IP (LAN / port-forwarded) and solo tools, folded away.
+	var more := Button.new()
+	more.text = "Direct connect (LAN) and tools  \u25b8"
+	more.flat = true
+	more.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_menu.add_child(more)
+	var lan := VBoxContainer.new()
+	lan.visible = false
+	_menu.add_child(lan)
+	more.pressed.connect(func():
+		lan.visible = not lan.visible
+		more.text = "Direct connect (LAN) and tools  " + ("\u25be" if lan.visible else "\u25b8"))
+
+	var lan_host := Button.new()
+	lan_host.text = "Host direct (port %d)" % Net.DEFAULT_PORT
+	lan_host.pressed.connect(func(): _report(Net.host()))
+	lan.add_child(lan_host)
 
 	_addr = LineEdit.new()
 	_addr.placeholder_text = "Host address, e.g. 192.168.1.20"
 	_addr.text = "127.0.0.1"
-	_menu.add_child(_addr)
+	lan.add_child(_addr)
 
 	var join_btn := Button.new()
-	join_btn.text = "Join"
+	join_btn.text = "Join direct"
 	join_btn.pressed.connect(func(): _report(Net.join(_addr.text)))
-	_menu.add_child(join_btn)
+	lan.add_child(join_btn)
 
 	var solo_btn := Button.new()
-	solo_btn.text = "Play solo (mates can still join)"
+	solo_btn.text = "Play solo (offline)"
 	solo_btn.pressed.connect(func(): _report(Net.host()))
-	_menu.add_child(solo_btn)
+	lan.add_child(solo_btn)
 
 	var nt_btn := Button.new()
 	nt_btn.text = "Net Test (lag sim + overlay, F3 / F4)"
 	nt_btn.pressed.connect(start_net_test)
-	_menu.add_child(nt_btn)
+	lan.add_child(nt_btn)
 
 	var yard_btn := Button.new()
 	yard_btn.text = "Physics test yard (solo)"
 	yard_btn.pressed.connect(_open_test_yard)
-	_menu.add_child(yard_btn)
+	lan.add_child(yard_btn)
 
 	var help := Label.new()
 	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift jog  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc: pause menu (leave session, quit)"
 	_menu.add_child(help)
 
 	_status = Label.new()
-	_status.text = "Not connected."
+	_status.text = "Not connected." if Net.steam_ready() else "Not connected. " + Net.steam_error
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size = Vector2(520, 0)
 	layer.add_child(_status)
-	_status.position = Vector2(24, 680)
+	_status.position = Vector2(24, 640)
+	Net.status_changed.connect(func(t: String): _status.text = t)
+	_build_code_panel(layer)
 
 	var dot := ColorRect.new()
 	dot.color = Color(0.9, 0.88, 0.82, 0.8)
@@ -305,6 +365,43 @@ func _build_pause(layer: CanvasLayer) -> void:
 	_pause = panel
 
 
+## Top-centre in an online session: the join code, Copy, and Invite (Steam overlay).
+## Press Esc to free the mouse, then click.
+func _build_code_panel(layer: CanvasLayer) -> void:
+	_code_panel = PanelContainer.new()
+	_code_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 10)
+	_code_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_code_panel.visible = false
+	layer.add_child(_code_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_code_panel.add_child(row)
+	_code_label = Label.new()
+	_code_label.add_theme_font_size_override("font_size", 22)
+	row.add_child(_code_label)
+	_copy_btn = Button.new()
+	_copy_btn.text = "Copy"
+	_copy_btn.focus_mode = Control.FOCUS_NONE
+	_copy_btn.pressed.connect(func():
+		DisplayServer.clipboard_set(Net.join_code)
+		_copy_btn.text = "Copied!"
+		get_tree().create_timer(1.5).timeout.connect(func(): _copy_btn.text = "Copy"))
+	row.add_child(_copy_btn)
+	_invite_btn = Button.new()
+	_invite_btn.text = "Invite (Steam)"
+	_invite_btn.focus_mode = Control.FOCUS_NONE
+	_invite_btn.pressed.connect(func(): Net.open_invite_dialog())
+	row.add_child(_invite_btn)
+	Net.join_code_changed.connect(func(_c: String): _refresh_code_panel())
+
+
+func _refresh_code_panel() -> void:
+	var online := Net.in_session and Net.join_code != ""
+	_code_panel.visible = online
+	if online:
+		_code_label.text = "Join code: %s    Crew %d/%d" % [Net.join_code, multiplayer.get_peers().size() + 1, Net.MAX_PLAYERS]
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 		if _local_player() == null:
@@ -343,6 +440,12 @@ func _handle_cmdline() -> void:
 			_smoke = true
 		elif a == "--bot":
 			_bot = true
+		elif a.begins_with("--smoke-after="):
+			_smoke_after = float(a.get_slice("=", 1))
+		elif a.begins_with("--smoke-linger="):
+			_smoke_linger = float(a.get_slice("=", 1))
+		elif a.begins_with("--smoke-players="):
+			_smoke_players = int(a.get_slice("=", 1))
 		elif a.begins_with("--shot-delay="):
 			_shot_delay = float(a.trim_prefix("--shot-delay="))
 		elif a == "--wander":
@@ -359,6 +462,10 @@ func _handle_cmdline() -> void:
 		elif a == "--map=churchyard":
 			_map = MapId.CHURCHYARD
 	_map_pick.select(_map)
+	for a in args:
+		if a.begins_with("--capture-code="):
+			var code := a.get_slice("=", 1)
+			Net.session_started.connect(func(_h): Net.join_code = code; _refresh_code_panel.call_deferred(), CONNECT_DEFERRED)
 	if args.has("--boot-check"):
 		_boot_check.call_deferred()
 	for a in args:
@@ -378,7 +485,7 @@ func _handle_cmdline() -> void:
 			add_child(_view_cam)
 			_view_cam.look_at_from_position(TestPlot.ORIGIN + Vector3(17, 15, 24), TestPlot.ORIGIN + Vector3(0, 0, -2))
 	if _smoke:
-		get_tree().create_timer(20.0).timeout.connect(func(): _smoke_fail("timed out"))
+		get_tree().create_timer(_smoke_after + maxf(_smoke_linger, 3.0) + 12.0).timeout.connect(func(): _smoke_fail("timed out"))
 
 
 # --- players -----------------------------------------------------------------
@@ -389,10 +496,13 @@ func _spawn_player(data: Variant) -> Node:
 	var map: int = data[2] if data.size() > 2 else MapId.CHURCHYARD
 	var p := Player.new()
 	p.setup(id, COLORS[slot % COLORS.size()], "Player %d" % (slot + 1))
-	if map == MapId.PLOT:
+	if data.size() > 3:
+		p.position = data[3]
+	elif map == MapId.PLOT:
 		p.position = TestPlot.spawn_point(slot)
 	else:
 		p.position = ChurchyardMap.SPAWN + Vector3(-2.5 + slot * 1.0, 0.0, 0.0)
+	p.set_meta("spawn_pos", p.position)
 	if id == multiplayer.get_unique_id():
 		p.tree_entered.connect(_on_local_player_spawned.bind(p), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 	return p
@@ -404,7 +514,29 @@ func _host_spawn(id: int) -> void:
 	while slot in used:
 		slot += 1
 	_slots[id] = slot
-	_spawner.spawn([id, slot, _map])
+	_spawner.spawn([id, slot, _map, _free_spawn_point(slot)])
+
+
+## Host: where a (possibly late) joiner appears: the first spawn point nobody is standing
+## on, starting from their own slot's point. Everyone already in keeps their real place
+## (the spawner replays them to the joiner with their current synced position).
+func _free_spawn_point(slot: int) -> Vector3:
+	var points: Array[Vector3] = []
+	if _map == MapId.PLOT:
+		for i in TestPlot.SPAWNS.size():
+			points.append(TestPlot.spawn_point(slot + i))
+	else:
+		for i in Net.MAX_PLAYERS:
+			points.append(ChurchyardMap.SPAWN + Vector3(-2.5 + ((slot + i) % Net.MAX_PLAYERS) * 1.0, 0.0, 0.0))
+	for pt in points:
+		var taken := false
+		for p in _players.get_children():
+			if Vector2(p.position.x - pt.x, p.position.z - pt.z).length() < 0.9:
+				taken = true
+				break
+		if not taken:
+			return pt
+	return points[0] + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1))
 
 
 func _on_local_player_spawned(p: Node3D) -> void:
@@ -583,14 +715,16 @@ func _on_session_started(is_host: bool) -> void:
 	else:
 		_status.text = "Joined the host."
 		_ping_loop()
+	_refresh_code_panel()
 	if _smoke:
-		get_tree().create_timer(10.0).timeout.connect(_smoke_check)
+		get_tree().create_timer(_smoke_after).timeout.connect(_smoke_check)
 
 
 func _on_player_joined(id: int) -> void:
 	if Net.is_host():
 		_host_spawn(id)
 		_status.text = "Crew: %d" % (multiplayer.get_peers().size() + 1)
+	_refresh_code_panel()
 
 
 func _on_player_left(id: int) -> void:
@@ -600,6 +734,7 @@ func _on_player_left(id: int) -> void:
 		if p:
 			p.queue_free()
 		_status.text = "Crew: %d" % (multiplayer.get_peers().size() + 1)
+	_refresh_code_panel()
 
 
 func _on_session_ended(reason: String) -> void:
@@ -614,6 +749,7 @@ func _on_session_ended(reason: String) -> void:
 		_stop_net_test_host()
 	_menu.visible = true
 	_status.text = reason
+	_refresh_code_panel()
 
 
 # --- latency probe -------------------------------------------------------------
@@ -643,7 +779,7 @@ func _smoke_check() -> void:
 	for p in _players.get_children():
 		if p.name != "Player_%d" % multiplayer.get_unique_id():
 			others += 1
-		var start := ChurchyardMap.SPAWN + Vector3(-2.5 + (0 if p.peer_id == 1 else 1) * 1.0, 0, 0)
+		var start: Vector3 = p.get_meta("spawn_pos", p.position)
 		if Vector2(p.position.x, p.position.z).distance_to(Vector2(start.x, start.z)) < 1.0:
 			all_moved = false
 	var dug := 0
@@ -664,12 +800,13 @@ func _smoke_check() -> void:
 		if _input_latency_ms < 0 or _input_latency_ms > 100.0:
 			_smoke_fail("input-to-visible latency %.1f ms" % _input_latency_ms)
 			return
-	if others < 1 or not all_moved or dug < 2:
+	if _players.get_child_count() < _smoke_players or not all_moved or dug < 2:
 		_smoke_fail("state not in sync")
 		return
 	print("SMOKE PASS (%s)" % role)
 	# Client leaves first; host lingers so the client's last frames arrive.
-	get_tree().create_timer(0.5 if not Net.is_host() else 3.0).timeout.connect(func(): get_tree().quit(0))
+	var linger := _smoke_linger if _smoke_linger >= 0.0 else (3.0 if Net.is_host() else 0.5)
+	get_tree().create_timer(linger).timeout.connect(func(): get_tree().quit(0))
 
 
 func _boot_check() -> void:
