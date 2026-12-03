@@ -1,0 +1,27 @@
+# TEMPORARY (#39): list GodotSteam GDExtension release assets and their Godot compatibility. Removed before merge.
+name: Probe GodotSteam
+on: pull_request
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List releases and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for page in 1 2 3; do
+            gh api "repos/GodotSteam/GodotSteam/releases?per_page=100&page=$page" --jq '.[] | "\(.tag_name)\t\(.name)\t\([.assets[].name] | join(","))"'
+          done | grep -i -E "gdext|4\.[0-9]" | head -80
+      - name: Inspect candidate GDExtension zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir z && cd z
+          for page in 1 2 3; do gh api "repos/GodotSteam/GodotSteam/releases?per_page=100&page=$page" --jq '.[] | .assets[] | select(.name|test("gdextension";"i")) | .browser_download_url'; done > urls.txt
+          cat urls.txt
+          for u in $(cat urls.txt | head -40); do
+            f=$(basename "$u"); curl -sfL -o "$f" "$u" || continue
+            echo "=== $u ($(stat -c %s "$f") bytes) sha256=$(sha256sum "$f" | cut -c1-64)"
+            unzip -l "$f" | grep -E "gdextension|steam_api|\.dll|\.so" | head -12
+            unzip -p "$f" '*.gdextension' 2>/dev/null | grep -E "compatibility|windows|linux" | head -12
+          done
