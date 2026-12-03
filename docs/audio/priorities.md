@@ -26,7 +26,7 @@ write "none" if something genuinely does not apply.
 | **Carry distance** | How far away a player can still pick it out, in metres. |
 | **Ducks / ducked by** | What it pushes down in the mix while it plays, and what pushes it down. |
 
-Tiers group ranks by threat type. Tier 1 is the restless dead; tier 2 is the night watch.
+Tiers group ranks by threat type. Tier 1 is the restless dead; tier 2 is the night watch; tier 3 is survival feedback (the noise the crew makes and how the night is going).
 Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rules** at the end.
 
 ## Rank at a glance
@@ -38,6 +38,10 @@ Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rule
 | 3 | Creature rising | 1 | 40 m |
 | 4 | Coffin stirring | 1 | 8 m |
 | 5 | Watchman approaching | 2 | 35 m |
+| 6 | Crewmate down | 3 | 50 m (+ UI for the whole crew) |
+| 7 | Lid crack | 3 | 30 m |
+| 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers |
+| 9 | Rising night | 3 | UI / ambient, everywhere |
 
 ---
 
@@ -128,9 +132,82 @@ and a human voice; the dead are wood, soil and wheezing.**
 
 ---
 
+## Tier 3: survival feedback
+
+Tier 1 and 2 are things that happen *to* the crew. Tier 3 is the crew hearing itself:
+the noise they make, a mate in trouble, and how late it's getting. These sounds are
+also what the dead and the watch "hear", so each one states who else is listening and
+from how far. Hearing radii below are for the game, not the mix: inside the radius,
+the watchman turns toward the sound or a restless occupant may stir.
+
+### Rank 6: Crewmate down
+
+Covers: Man down.
+
+| Field | Value |
+|---|---|
+| **Rank** | 6 |
+| **Cue** | Crewmate down |
+| **What the player hears** | In the world: a heavy sack-of-potatoes thud as the body hits the ground, then a long, deflating, self-pitying groan ("ohhhh... not again...") that repeats softly every few seconds while they lie there. In everyone's ears: a short flat sting, two descending notes on an out-of-tune church organ, so the whole crew knows someone is down even if they're across the churchyard. Signature: the organ sting; no other cue uses it. |
+| **Decision it drives** | Go and get them: drag the downed mate to the wagon to bring them back. |
+| **World or UI** | Both: world-positioned thud and repeating groan at the downed player (so you can find them in the dark), plus a UI sting heard by every crew member. |
+| **Where** | Wherever the player went down: usually at a grave or on the route to the wagon. |
+| **Night phase** | Early, mid, late, dawn. |
+| **Carry distance** | Thud and groan 50 m (findable from anywhere in the churchyard; louder as you close in). The UI sting has no distance: everyone hears it. Hearing radius for others: none (a downed player draws no extra attention; the dead and the watch are already busy). |
+| **Ducks / ducked by** | Ducks dig noise, rising night and ambient for the 1 second of the sting. Ducked by Creature hunting, Spotted alarm and Creature rising. The repeating groan is never fully pushed down, so the downed player can always be found. |
+
+### Rank 7: Lid crack
+
+Covers: Crack the lid.
+
+| Field | Value |
+|---|---|
+| **Rank** | 7 |
+| **Cue** | Lid crack |
+| **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid clattering aside. Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
+| **Decision it drives** | Is everyone ready before we open it? Get the cart close, get mates clear of the pit, decide who runs if it wakes. |
+| **World or UI** | World-positioned, at the coffin. |
+| **Where** | The grave being opened. |
+| **Night phase** | Early, mid, late, dawn. |
+| **Carry distance** | 30 m for players. Who else hears it: **the dead**: always wakes a stirring occupant in this coffin, and has a 1 in 3 chance to start stirring in any restless grave within 6 m; **the watch**: hears it from 25 m and turns toward it. |
+| **Ducks / ducked by** | Ducks dig noise and ambient briefly on the pop. Ducked by Creature hunting, Spotted alarm and Creature rising (which plays on top if the occupant wakes). |
+
+### Rank 8: Dig noise
+
+| Field | Value |
+|---|---|
+| **Rank** | 8 |
+| **Cue** | Dig noise |
+| **What the player hears** | Each digger: shovel bite into wet soil, a scrape, the thump of earth thrown on the pile, plus heavy breathing that gets more theatrical the longer they dig. Each digger has a slightly different rhythm, so two diggers clatter out of step and three sounds like a brass band warming up. Signature: the out-of-step chorus; more shovels plainly sounds like more noise. |
+| **Decision it drives** | How many of us dig at once? More diggers is faster but louder. |
+| **World or UI** | World-positioned, at the grave, one source per digger. |
+| **Where** | Any grave being dug. |
+| **Night phase** | Early, mid, late, dawn. |
+| **Carry distance** | 20 m for players. Who else hears it: **the watch**: 15 m for one digger, +8 m for each extra digger (2 = 23 m, 3 = 31 m, cap 40 m); **the dead**: 8 m for one digger, +4 m per extra digger; a restless occupant within that radius may start stirring. |
+| **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. Ducks itself under Coffin stirring so the knocks always read. |
+
+### Rank 9: Rising night
+
+Covers: The rising night.
+
+| Field | Value |
+|---|---|
+| **Rank** | 9 |
+| **Cue** | Rising night |
+| **What the player hears** | A low ambient layer that steps up in clear stages, each step a noticeable change, not a slow creep. **Early**: crickets and a contented, slightly smug owl. **Mid**: crickets thin out, a fussy creaking of trees, a crow complaining. **Late**: the crickets are gone, a distant dog won't stop barking, and a slow two-note tick like a mantel clock. **Dawn warning** (last minute): the first cockerel, badly out of tune, crowing again every 15 seconds. Each grave dug also nudges it up within its stage (more barking, faster tick), since attention never drops. Signature: the clock tick and the cockerel; you can tell the stage with your eyes closed. |
+| **Decision it drives** | Press on or bank the cart? A step up is the cue for the crew argument. |
+| **World or UI** | UI / ambient: heard everywhere, not from a place. |
+| **Where** | Everywhere in the churchyard. |
+| **Night phase** | Early, mid, late, dawn (one stage each). |
+| **Carry distance** | Everywhere (no distance). Who else hears it: no one; it is for the crew only. |
+| **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. The stage change itself plays at full level for 2 seconds so it's never missed. |
+
+---
+
 ## Ranking rules
 
 - Higher rank always wins the mix when cues overlap. Lower-rank cues are pushed down, never cut, so the player still knows they're there.
 - Tier 1 ranks run hunting > rising > stirring: the closer a threat is to catching someone, the louder it is in the mix.
 - **Creature vs watch, when both are live:** the dead outrank the watch only when they are actually coming for you. Creature hunting (rank 1) beats everything, including the Spotted alarm, because being caught by the dead is the faster way to go down and the alarm's message ("run") is the same anyway. The Spotted alarm (rank 2) beats every other creature cue: if the watch has seen you, that matters more than a lid splitting or a knock underground. A watchman merely walking past (rank 5) sits below all three creature cues: he is a slow, avoidable threat, and the crew must never miss the dead because of his footsteps.
-- In one line: **hunting > spotted > rising > stirring > approaching.**
+- **Tier 3 sits below all of tiers 1 and 2.** Feedback about the crew never hides a threat. Inside tier 3, a mate going down beats everything, then the lid, then digging, then the night layer.
+- In one line: **hunting > spotted > rising > stirring > approaching > crewmate down > lid crack > dig noise > rising night.**
