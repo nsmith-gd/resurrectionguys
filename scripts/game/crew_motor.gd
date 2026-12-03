@@ -116,14 +116,15 @@ func load_state(st: Array) -> void:
 ## Walking into a loose prop shoves it: this tick's slide contacts plus a short probe
 ## along the wish direction, so a held push keeps pushing once pressed flat against it.
 func _shove_props(body: CharacterBody3D, wish: Vector3) -> void:
+	if wish.length_squared() < 0.01:
+		return # standing still next to a prop (or a body lying against you) shoves nothing
 	var pushed := {}
 	for i in body.get_slide_collision_count():
 		var hit := body.get_slide_collision(i)
 		_shove(hit.get_collider(), -hit.get_normal(), hit.get_position(), pushed)
-	if wish.length_squared() > 0.01:
-		var probe := body.move_and_collide(wish.normalized() * 0.08, true)
-		if probe:
-			_shove(probe.get_collider(), -probe.get_normal(), probe.get_position(), pushed)
+	var probe := body.move_and_collide(wish.normalized() * 0.08, true)
+	if probe:
+		_shove(probe.get_collider(), -probe.get_normal(), probe.get_position(), pushed)
 
 
 func _shove(obj: Object, dir: Vector3, at: Vector3, pushed: Dictionary) -> void:

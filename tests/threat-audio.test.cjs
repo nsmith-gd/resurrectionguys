@@ -80,7 +80,8 @@ const park = (page) => page.evaluate(() => { const a = window.rg.audio; a.STAND_
   await page.evaluate(() => window.rg.audio.events.emit('dig:progress', { grave: 'boss', frac: 0.3 }));
   const early = await page.evaluate(() => window.__measure('stirring', 2500));
   if (before > 1e-4 || early > 1e-4) fail(`no knocking before halfway (got ${before}, ${early})`); else ok('silent before the dig is past halfway');
-  await page.keyboard.press('Digit4');
+  // The real dig (#62) crossing halfway starts the knocking.
+  await page.evaluate(() => { window.rg.dig.state.progress = 0.55; });
   const knock = await page.evaluate(() => window.__measure('stirring', 7000));
   if (!(knock > 0.01)) fail(`knocking should play past halfway (peak ${knock})`); else ok(`boss's grave knocks past halfway (peak ${knock.toFixed(3)})`);
   await at(page, G.cx + 9.5, G.cz, Math.PI / 2);

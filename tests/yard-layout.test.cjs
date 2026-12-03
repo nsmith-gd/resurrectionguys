@@ -36,7 +36,7 @@ const server = http.createServer((req, res) => {
 
   const { page, errors } = await open('');
   const L = await page.evaluate(() => window.rg.layout);
-  check(!L.NIGHT && !L.OPEN && L.PLOT.w === 30 && L.PLOT.d === 30, `greybox yard ${L.PLOT.w} x ${L.PLOT.d} m, marked grave undug`);
+  check(!L.NIGHT && !L.DUG && L.PLOT.w === 30 && L.PLOT.d === 30, `greybox yard ${L.PLOT.w} x ${L.PLOT.d} m, marked grave undug`);
   check(L.GRAVES.length >= 6 && L.GRAVES.length <= 8, `${L.GRAVES.length} closed graves with headstones`);
   if (shots) {
     await page.waitForTimeout(800);
@@ -87,6 +87,7 @@ const server = http.createServer((req, res) => {
   // Ragdoll thrown at the fence (east, north, and through the gate past the wagon) and at a headstone.
   const rag = await page.evaluate(() => {
     const H = rg.haul, b = H.body, eye = rg.eyeRay();
+    b.unlock(); // the body normally waits buried in the closed coffin (#62); free it for the throws
         const throwAt = (x, y, z, vx, vy, vz, steps = 240) => {
       H.resetBody(); b.translate(x - b.centre().x, y - b.centre().y, z - b.centre().z);
       for (const p of b.parts) { p.rb.setLinvel({ x: vx, y: vy, z: vz }, true); p.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); }

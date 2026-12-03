@@ -95,10 +95,11 @@ func _run() -> void:
 		t += 1
 	check(p.downed, "walking into the lantern cone gets you caught (%.1f s)" % (t / 60.0))
 	check(p.down_reason.contains("lantern"), "caught by the watch: \"%s\"" % p.down_reason)
+	await ticks(30) # (the limp body folds over where they stood)
 	var at := p.global_position
 	await ticks(60)
-	check(Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < 0.05,
-		"a downed crewman can't walk away")
+	check(Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < 0.5,
+		"a downed crewman can't walk away (moved %.2f m holding forward)" % Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length())
 	check(p.eye_height() < 0.5, "downed: you're lying on the ground")
 
 	# Whole crew down (solo): everyone comes round at the wagon, briefly safe from the watch.

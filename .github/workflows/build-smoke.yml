@@ -154,6 +154,8 @@ jobs:
         run: node tests/web-boot.test.cjs --dir builds
       - name: Greybox churchyard (index.html) layout, spawn, fence and headstone collisions
         run: node tests/yard-layout.test.cjs
+      - name: Dig the marked grave (index.html) in steps down to the coffin
+        run: node tests/dig.test.cjs
       - name: Summary
         if: always()
         run: |

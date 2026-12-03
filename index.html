@@ -28,6 +28,12 @@
   #boot pre { white-space: pre-wrap; font: 13px/1.4 monospace; background: #00000055; padding: 8px; margin: 8px 0 0; user-select: text; }
   #version { position: fixed; right: 8px; bottom: 6px; z-index: 11; color: #dcd2ba; opacity: .55;
              font: 11px monospace; pointer-events: none; text-shadow: 1px 1px 0 #000; }
+  /* dig progress bar under the crosshair */
+  #dig { position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); width: 220px; text-align: center;
+         font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #f2ece0; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  #dig .bar { height: 8px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.5); margin-bottom: 4px; }
+  #digfill { height: 100%; width: 0; background: #f2a144; }
+  #dig[hidden] { display: none; }
 </style>
 <script>
 // Boot screen + error panel. Plain (non-module) script, so it still runs when the game's
@@ -115,6 +121,7 @@
 </head>
 <body>
 <div id="cross"></div>
+<div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div>
 <div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> on the body to drag it &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span></div>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div></div>
 <div id="version"></div>
