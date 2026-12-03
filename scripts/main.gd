@@ -6,6 +6,7 @@ extends Node3D
 ##   --join=ADDR       join ADDR (ip or ip:port) immediately
 ##   --smoke           headless self-test: exit 0 once a peer is connected,
 ##                     exit 1 after a timeout. Used by tools/check.sh.
+##   --yard            jump straight into the solo physics test yard
 ##   --screenshot=PATH save a PNG of the window after ~1.5s and quit (captures).
 
 var _menu: Control
@@ -93,10 +94,19 @@ func _build_menu() -> void:
 	join_btn.pressed.connect(func(): _report(Net.join(_addr.text)))
 	_menu.add_child(join_btn)
 
+	var yard_btn := Button.new()
+	yard_btn.text = "Physics test yard (solo)"
+	yard_btn.pressed.connect(_open_test_yard)
+	_menu.add_child(yard_btn)
+
 	_status = Label.new()
 	_status.text = "Not connected."
 	layer.add_child(_status)
 	_status.position = Vector2(24, 680)
+
+
+func _open_test_yard() -> void:
+	get_tree().change_scene_to_file("res://scenes/test_yard.tscn")
 
 
 func _report(err: Error) -> void:
@@ -114,6 +124,8 @@ func _handle_cmdline() -> void:
 			_report(Net.host())
 		elif a.begins_with("--join="):
 			_report(Net.join(a.trim_prefix("--join=")))
+		elif a == "--yard":
+			_open_test_yard.call_deferred()
 		elif a.begins_with("--screenshot="):
 			_screenshot_later(a.trim_prefix("--screenshot="))
 	if _smoke:
