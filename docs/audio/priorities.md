@@ -31,18 +31,21 @@ Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rule
 
 ## Rank at a glance
 
-| Rank | Cue | Tier | Carry |
-|---|---|---|---|
-| 1 | Creature hunting | 1 | 30 m |
-| 2 | Spotted alarm | 2 | 60 m |
-| 3 | Creature rising | 1 | 40 m |
-| 4 | Coffin stirring | 1 | 8 m |
-| 5 | Watchman approaching | 2 | 35 m |
-| 6 | Crewmate down | 3 | 50 m (+ UI for the whole crew) |
-| 7 | Lid crack | 3 | 30 m |
-| 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers |
-| 9 | Rising night | 3 | UI / ambient, everywhere |
-| 10 | Churchyard night bed | 4 | bed everywhere; bell 80 m, horse 25 m |
+| Rank | Cue | Tier | Carry | Overlaps voice |
+|---|---|---|---|---|
+| 1 | Creature hunting | 1 | 30 m | **Yes** |
+| 2 | Spotted alarm | 2 | 60 m | Rule only (see Proximity voice) |
+| 3 | Creature rising | 1 | 40 m | no |
+| 4 | Coffin stirring | 1 | 8 m | **Yes** |
+| 5 | Watchman approaching | 2 | 35 m | **Yes** |
+| 6 | Crewmate down | 3 | 50 m (+ UI for the whole crew) | no |
+| 7 | Lid crack | 3 | 30 m | no |
+| 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers | **Yes** |
+| 9 | Rising night | 3 | UI / ambient, everywhere | no |
+| 10 | Churchyard night bed | 4 | bed everywhere; bell 80 m, horse 25 m | ducks under voice |
+
+"Overlaps voice" means the crew will often be talking over this cue, or the cue and talking
+compete for the same listener. See **Proximity voice** below the tiers.
 
 ---
 
@@ -235,6 +238,57 @@ the way of everything above it. It carries no threat; two parts of it are landma
 
 ---
 
+## Proximity voice: where talking meets the list
+
+**Design note only.** Nothing here is built yet: ticket #15 builds the voice system later.
+This section fixes how voice sits against the ranked list so that ticket has a rule to build to.
+
+Voice is not a ranked cue. It is the crew themselves, and it plays two roles at once:
+
+1. **A channel for the crew.** You hear a mate by distance, from where they stand. Normal
+   talk is clear to about 15 m and fades out by 25 m; a shout carries 40 m. Past that you're
+   on your own, so a crew that splits up across the churchyard stops being able to argue
+   about "one more grave".
+2. **Noise the graveyard hears, the same as dig noise.** Talking is treated exactly like
+   rank 8, Dig noise: it has a hearing radius for the watch and for the dead, and inside it
+   the watchman turns toward you or a restless occupant may start stirring.
+   **The watch** hears normal talk from 10 m and a shout from 25 m. **The dead** hear normal
+   talk from 4 m and a shout from 10 m. Whispering (talking quietly) is heard by neither.
+   Several people talking at once count like several diggers: +4 m to the watch's radius
+   for each extra voice, cap 40 m. Talking and digging don't add together; the larger
+   radius wins.
+
+### The one rule: voice vs the alarm and the hunt
+
+**Voice is never ducked. The bed always is.**
+
+- Nothing in the list pushes voice down: not the Spotted alarm (rank 2), not Creature
+  hunting (rank 1), not anything else. "RUN, IT'S BEHIND YOU" has to get through at the
+  exact moment the loudest cues are playing, and in a co-op game the crew shouting is the
+  best threat warning there is.
+- Voice does not duck the alarm or the hunt either. Both stay at full level alongside it:
+  the alarm's whistle is high and piercing and the hunt is rhythmic, so both read through
+  talking without help.
+- Voice ducks only the Churchyard night bed (rank 10), by the same amount as tier 3 cues
+  (to about half), so talk always sits clearly above the wind.
+- Everything else stays exactly where the ranking puts it; voice simply sits on top,
+  outside the ranking.
+
+### Entries that overlap with voice
+
+| Rank | Cue | Where they meet | What happens |
+|---|---|---|---|
+| 1 | Creature hunting | The crew yells warnings while it chases someone. | Both at full level. Shouting during the hunt is safe as far as the dead go (it is already coming), but a shout still carries 25 m to the watch. |
+| 4 | Coffin stirring | The knocks are quiet (8 m) and the digger has to tell the crew; talking at the graveside can cover them. | Voice is not ducked, so the knocks can be talked over: that is the price of chatting at the pit. It's also the trap: normal talk within 4 m of a restless coffin can set it stirring, so a crew that wants to listen keeps its voice down. |
+| 5 | Watchman approaching | The crew hears his boots and must hush, because his hearing radius for talk (10 m, 25 m shouting) is close to his lantern cone (12 m). | Hearing the hymn (15 m) means stop talking now. Voice is not ducked under his footsteps, so a crew that keeps chatting can miss them. |
+| 8 | Dig noise | Diggers talk while they dig; both are crew noise that the watch and the dead hear. | Same hearing rules for both, larger radius wins. Neither ducks the other. |
+
+Rank 2, Spotted alarm, doesn't get a row because it doesn't share a listener problem
+with voice: the rule above covers it (neither ducks the other). The other entries
+(ranks 3, 6, 7, 9) are short one-off events or UI, and the ranking handles them on its own.
+
+---
+
 ## Ranking rules
 
 - Higher rank always wins the mix when cues overlap. Lower-rank cues are pushed down, never cut, so the player still knows they're there.
@@ -242,4 +296,5 @@ the way of everything above it. It carries no threat; two parts of it are landma
 - **Creature vs watch, when both are live:** the dead outrank the watch only when they are actually coming for you. Creature hunting (rank 1) beats everything, including the Spotted alarm, because being caught by the dead is the faster way to go down and the alarm's message ("run") is the same anyway. The Spotted alarm (rank 2) beats every other creature cue: if the watch has seen you, that matters more than a lid splitting or a knock underground. A watchman merely walking past (rank 5) sits below all three creature cues: he is a slow, avoidable threat, and the crew must never miss the dead because of his footsteps.
 - **Tier 3 sits below all of tiers 1 and 2.** Feedback about the crew never hides a threat. Inside tier 3, a mate going down beats everything, then the lid, then digging, then the night layer.
 - **Tier 4 sits below everything.** The night bed never covers a cue from tiers 1-3; see its headroom rules.
+- **Voice sits outside the ranking.** It is never ducked; it ducks only the night bed. See **Proximity voice**.
 - In one line: **hunting > spotted > rising > stirring > approaching > crewmate down > lid crack > dig noise > rising night > night bed.**
