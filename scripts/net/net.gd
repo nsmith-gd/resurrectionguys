@@ -68,6 +68,16 @@ func _ready() -> void:
 		_join_lobby.call_deferred(int(args[i + 1]))
 
 
+## Quitting the game (window close, Quit button) leaves properly, so the others hear the
+## goodbye at once instead of waiting for the 10 s timeout.
+func _exit_tree() -> void:
+	_leave_lobby()
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	if steam:
+		steam.run_callbacks()
+
+
 func _process(_delta: float) -> void:
 	if steam:
 		steam.run_callbacks()

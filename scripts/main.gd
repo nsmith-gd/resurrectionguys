@@ -60,7 +60,7 @@ var _slots := {}  # peer id -> slot index (host only)
 
 var _smoke := false
 var _smoke_after := 7.0 # seconds in the session before the smoke check
-var _smoke_linger := 3.0 # host: seconds to stay up after passing (late joiners still checking)
+var _smoke_linger := -1.0 # seconds to stay up after passing (others still checking); default host 3, client 0.5
 var _smoke_players := 2 # players every peer must see
 var _bot := false
 var _shot_delay := 1.5
@@ -439,6 +439,10 @@ func _handle_cmdline() -> void:
 		elif a == "--map=churchyard":
 			_map = MapId.CHURCHYARD
 	_map_pick.select(_map)
+	for a in args:
+		if a.begins_with("--capture-code="):
+			var code := a.get_slice("=", 1)
+			Net.session_started.connect(func(_h): Net.join_code = code; _refresh_code_panel.call_deferred(), CONNECT_DEFERRED)
 	if args.has("--boot-check"):
 		_boot_check.call_deferred()
 	for a in args:
@@ -456,7 +460,7 @@ func _handle_cmdline() -> void:
 			add_child(_view_cam)
 			_view_cam.look_at_from_position(TestPlot.ORIGIN + Vector3(17, 15, 24), TestPlot.ORIGIN + Vector3(0, 0, -2))
 	if _smoke:
-		get_tree().create_timer(_smoke_after + _smoke_linger + 12.0).timeout.connect(func(): _smoke_fail("timed out"))
+		get_tree().create_timer(_smoke_after + maxf(_smoke_linger, 3.0) + 12.0).timeout.connect(func(): _smoke_fail("timed out"))
 
 
 # --- players -----------------------------------------------------------------
@@ -685,7 +689,8 @@ func _smoke_check() -> void:
 		return
 	print("SMOKE PASS (%s)" % role)
 	# Client leaves first; host lingers so the client's last frames arrive.
-	get_tree().create_timer(0.5 if not Net.is_host() else _smoke_linger).timeout.connect(func(): get_tree().quit(0))
+	var linger := _smoke_linger if _smoke_linger >= 0.0 else (3.0 if Net.is_host() else 0.5)
+	get_tree().create_timer(linger).timeout.connect(func(): get_tree().quit(0))
 
 
 func _boot_check() -> void:

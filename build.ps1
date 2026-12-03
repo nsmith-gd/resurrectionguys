@@ -140,8 +140,9 @@ try {
   # P2P SDK runtime: Steam (dev App ID 480 "Spacewar" until we have our own).
   Set-Content (Join-Path $Out 'steam_appid.txt') '480' -NoNewline
   $steam = Join-Path $Root 'third_party/steam/win64'
+  # The Steam runtime (GodotSteam DLL + steam_api64.dll) is exported by addons/godotsteam itself.
   if (Test-Path $steam) { Copy-Item (Join-Path $steam '*') $Out -Recurse -Force }
-  else { Write-Host 'Note: Steam runtime not in third_party/steam/win64; packaging without it (direct-connect play still works).' -ForegroundColor Yellow }
+  if (-not (Test-Path (Join-Path $Out 'steam_api64.dll'))) { Write-Host 'Warning: steam_api64.dll missing from the package; online play (Host / Join by Code) will not work.' -ForegroundColor Yellow }
   Copy-Item (Join-Path $Root 'VERSION') $Out
 
   Step 'Zipping'

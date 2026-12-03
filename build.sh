@@ -26,7 +26,9 @@ grep -vE 'mesh_storage\.h|Parameter "m" is null|savepack: |^\s*\[ *[0-9]+% \]' "
 grep -qE "SCRIPT ERROR|Parse Error|Failed to load script" "$LOG" && fail "a game script failed to compile (see SCRIPT ERROR / Parse Error above)"
 [ "$CODE" -eq 0 ] && [ -f "$OUT/ResurrectionGuys.exe" ] || fail "Godot export failed (exit code $CODE)"
 printf 480 > "$OUT/steam_appid.txt"
-if [ -d third_party/steam/win64 ]; then cp -r third_party/steam/win64/. "$OUT/"; else echo "Note: Steam runtime not in third_party/steam/win64; packaging without it."; fi
+# Steam runtime (GodotSteam DLL + steam_api64.dll) is exported by addons/godotsteam itself.
+if [ -d third_party/steam/win64 ]; then cp -r third_party/steam/win64/. "$OUT/"; fi
+[ -f "$OUT/steam_api64.dll" ] || fail "Steam runtime (steam_api64.dll) missing from the package"
 cp VERSION "$OUT/"
 step "Zipping"
 rm -f "builds/$NAME.zip"; (cd "$OUT" && zip -qr "../$NAME.zip" .)
