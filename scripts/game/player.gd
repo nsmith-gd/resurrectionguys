@@ -76,8 +76,8 @@ func setup(id: int, color: Color, display_name := "") -> void:
 func _ready() -> void:
 	_motor.spawn_point = position
 	look_yaw = rotation.y
-	# Third person: you see your own capsule, but not your own name tag.
-	_tag.visible = not is_local()
+	# First person: you don't see your own capsule or name tag (they'd block the view).
+	_visual.visible = not is_local()
 
 
 func is_local() -> bool:

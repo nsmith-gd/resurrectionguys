@@ -11,13 +11,13 @@ extends Node3D
 ## the haul back to the wagon (by the south gate) is:
 const GRAVE_SPOTS: Array[Vector2] = [
 	# 0-4  by the gate: a short haul, the obvious first picks
-	Vector2(8, 16), Vector2(12.5, 15.5), Vector2(17, 16.5), Vector2(10, 21), Vector2(15, 21.5),
+	Vector2(10, 52), Vector2(16, 51), Vector2(23, 52.5), Vector2(30, 50), Vector2(26, 44),
 	# 5-9  the paupers' corner, south-west: scattered, uneven rows
-	Vector2(-8, 18), Vector2(-14, 16.5), Vector2(-20, 19.5), Vector2(-27, 16), Vector2(-35, 22),
+	Vector2(-16, 36), Vector2(-28, 33), Vector2(-40, 39), Vector2(-54, 32), Vector2(-70, 44),
 	# 10-14 east of the church
-	Vector2(16, -2), Vector2(22, 0.5), Vector2(28, -3), Vector2(36, 2), Vector2(42, -12),
+	Vector2(32, -4), Vector2(44, 1), Vector2(56, -6), Vector2(72, 4), Vector2(84, -24),
 	# 15-19 west of the church and the far north-west corner: the long, risky walk back
-	Vector2(-16, -2), Vector2(-22, -12), Vector2(-30, -20), Vector2(-38, -28), Vector2(-42, -6),
+	Vector2(-32, -4), Vector2(-44, -24), Vector2(-60, -40), Vector2(-76, -56), Vector2(-84, -12),
 ]
 const DIG_SECONDS := 40.0      # one digger, untouched grave to coffin
 const DIG_STEPS := 8           # the grave fill visibly drops in this many steps

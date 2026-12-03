@@ -13,6 +13,11 @@ extends Node3D
 ##   --smoke           headless self-test (see _smoke_check). Exit 0 on pass, 1 on fail.
 ##   --screenshot=PATH save a PNG of the window after a delay and quit (captures).
 ##   --shot-delay=SEC  delay before the screenshot (default 1.5)
+##   --net-test        start Net Test straight away (same as the menu button)
+##   --port=N          host on port N instead of the default
+##   --wander          drive your own player round in circles (Net Test's stand-in mate)
+##   --quit-when-alone quit once the last client leaves, or if nobody joins in 30 s
+##                     (Net Test's background host, so it never outlives its window)
 
 const Player := preload("res://scripts/game/player.gd")
 const Churchyard := preload("res://scripts/game/churchyard.gd")
@@ -22,9 +27,12 @@ const CrewMotor := preload("res://scripts/game/crew_motor.gd")
 enum MapId { PLOT, CHURCHYARD }
 const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
-const CAM_DISTANCE := 3.6       # third-person camera, metres behind your head
-const CAM_SHOULDER := 0.45      # ... and this far to the right, over the shoulder
-const CAM_PITCH := Vector2(-1.25, 0.95) # look down / up limits for the camera
+const NET_TEST_PORT := 24690 # Net Test's background host (kept off the normal port)
+# First person (director call: keeps the door open for VR). The spring arm stays at zero
+# length; raise CAM_DISTANCE / CAM_SHOULDER to get a third-person camera back for tests.
+const CAM_DISTANCE := 0.0       # metres behind your eyes
+const CAM_SHOULDER := 0.0       # ... and this far to the right
+const CAM_PITCH := Vector2(-PI / 2.0 + 0.01, PI / 2.0 - 0.01) # look down / up limits
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
@@ -38,7 +46,7 @@ var _players: Node3D
 var _spawner: MultiplayerSpawner
 var _yard: Node3D
 var _overview: Camera3D
-var _follow: Camera3D # local third-person camera, on the end of _arm
+var _follow: Camera3D # local first-person camera, on the end of _arm
 var _arm: SpringArm3D # pulls the camera in when a grave, wall or mate is behind you
 var _pause: Control
 var _hud: Label
@@ -51,6 +59,10 @@ var _slots := {}  # peer id -> slot index (host only)
 
 var _smoke := false
 var _bot := false
+var _wander := false
+var _port: int = Net.DEFAULT_PORT
+var _net_test_pid := 0
+var _net_test_joining := false
 var _shot_delay := 1.5
 # Latency probes
 var _ping_ms: Array[float] = []
@@ -112,7 +124,7 @@ func _build_world() -> void:
 	e.ambient_light_energy = 0.55
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.07, 0.08, 0.16)
-	e.fog_density = 0.018
+	e.fog_density = 0.011
 	e.fog_sky_affect = 0.25
 	env.environment = e
 	add_child(env)
@@ -144,13 +156,12 @@ func _build_world() -> void:
 
 	_overview = Camera3D.new()
 	_overview.name = "OverviewCamera"
-	_overview.position = Vector3(0, 52, 66)
+	_overview.position = Vector3(0, 100, 128)
 	_overview.rotation_degrees = Vector3(-42, 0, 0)
 	add_child(_overview)
 	_overview.make_current()
-	# Third-person follow camera: a spring arm from just above your shoulder back toward the
-	# camera. It sweeps a small sphere, so it slides in front of graves and walls instead of
-	# poking through them.
+	# Follow camera on a spring arm (zero length = first person). With a length it sweeps a
+	# small sphere, so it slides in front of graves and walls instead of poking through.
 	_arm = SpringArm3D.new()
 	_arm.name = "CameraArm"
 	_arm.spring_length = CAM_DISTANCE
@@ -215,6 +226,11 @@ func _build_menu() -> void:
 	solo_btn.text = "Play solo (mates can still join)"
 	solo_btn.pressed.connect(func(): _report(Net.host()))
 	_menu.add_child(solo_btn)
+
+	var nt_btn := Button.new()
+	nt_btn.text = "Net Test (lag sim + overlay, F3 / F4)"
+	nt_btn.pressed.connect(start_net_test)
+	_menu.add_child(nt_btn)
 
 	var yard_btn := Button.new()
 	yard_btn.text = "Physics test yard (solo)"
@@ -329,6 +345,12 @@ func _handle_cmdline() -> void:
 			_bot = true
 		elif a.begins_with("--shot-delay="):
 			_shot_delay = float(a.trim_prefix("--shot-delay="))
+		elif a == "--wander":
+			_wander = true
+		elif a.begins_with("--port="):
+			_port = int(a.trim_prefix("--port="))
+		elif a == "--quit-when-alone":
+			_quit_when_alone()
 	if _smoke or _bot: # the bots dig, so they need the churchyard
 		_map = MapId.CHURCHYARD
 	for a in args:
@@ -341,7 +363,9 @@ func _handle_cmdline() -> void:
 		_boot_check.call_deferred()
 	for a in args:
 		if a == "--host":
-			_report(Net.host())
+			_report(Net.host(_port))
+		elif a == "--net-test":
+			start_net_test.call_deferred()
 		elif a.begins_with("--join="):
 			_report(Net.join(a.trim_prefix("--join=")))
 		elif a == "--yard":
@@ -386,6 +410,8 @@ func _host_spawn(id: int) -> void:
 func _on_local_player_spawned(p: Node3D) -> void:
 	if _bot:
 		p.bot_input = _bot_drive
+	elif _wander:
+		p.bot_input = _wander_drive
 	_spawn_pos = p.position
 
 
@@ -411,9 +437,9 @@ func _process(_delta: float) -> void:
 	_hud.text = ""
 	_pry_box.visible = false
 	if me:
-		# Third person: pivot above your head, smoothed between physics ticks; look straight
+		# Eyes (or the arm's pivot), smoothed between physics ticks; look straight
 		# from input so turning never waits on the network.
-		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + 0.15, 0)
+		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
 		var right := Vector3(cos(me.look_yaw), 0, -sin(me.look_yaw))
 		_arm.add_excluded_object(me.get_rid())
 		_arm.global_position = head + right * CAM_SHOULDER
@@ -461,6 +487,90 @@ func _bot_drive(p: Node3D) -> Array:
 	return [move, dig]
 
 
+## Net Test's stand-in mate: walk circles round the spawn, jog now and then, hop.
+func _wander_drive(p: Node3D) -> Dictionary:
+	var t := Time.get_ticks_msec() / 1000.0
+	var centre := _spawn_pos + Vector3(0, 0, -5.0)
+	var off := Vector3(p.position.x - centre.x, 0, p.position.z - centre.z)
+	var r := off.length()
+	var tangent := Vector3(-off.z, 0, off.x).normalized() if r > 0.01 else Vector3.RIGHT
+	var dir := (tangent + off.normalized() * clampf((4.0 - r) * 0.5, -1.0, 1.0)).normalized()
+	return {"yaw": 0.0, "mx": dir.x, "mz": -dir.z, "sprint": fmod(t, 6.0) > 4.0,
+		"jumps": int(t / 3.0), "dig": false, "use": false}
+
+
+# --- Net Test ------------------------------------------------------------------------
+
+## Net Test: a hidden host runs in the background (its crewman wanders in circles as a
+## stand-in mate) and this window joins it as a client through the lag simulator, so you
+## see what a client sees: the smoothed crewmen, the ghosts, the corrections. A real mate
+## can join the same session at this machine's address, port NET_TEST_PORT.
+func start_net_test() -> void:
+	if _net_test_joining:
+		return
+	_net_test_joining = true
+	_stop_net_test_host()
+	_menu.visible = false
+	_status.text = "Net Test: starting the background host..."
+	var args := PackedStringArray()
+	if not OS.has_feature("template"): # running from the editor binary: point it at the project
+		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	args.append_array(["--headless", "--quiet", "--", "--host", "--wander", "--port=%d" % NET_TEST_PORT,
+		"--map=%s" % ("plot" if _map == MapId.PLOT else "churchyard"), "--quit-when-alone"])
+	_net_test_pid = OS.create_process(OS.get_executable_path(), args)
+	if _net_test_pid <= 0:
+		_net_test_failed("could not start the background host")
+		return
+	Net.lag_enabled = true
+	for attempt in 12:
+		await get_tree().create_timer(0.75).timeout
+		Net.join("127.0.0.1:%d" % NET_TEST_PORT)
+		var t := 0.0
+		while t < 2.0 and not Net.in_session and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+		if Net.in_session:
+			_net_test_joining = false
+			_status.text = "Net Test: joined the background host. F4 = network panel, F3 = overlay."
+			Net.overlay.show_tuning(true)
+			Net.overlay.set_ghosts(true)
+			return
+	_net_test_failed("the background host never answered")
+
+
+func _net_test_failed(why: String) -> void:
+	_net_test_joining = false
+	Net.lag_enabled = false
+	_stop_net_test_host()
+	_menu.visible = true
+	_status.text = "Net Test failed: %s." % why
+
+
+func _stop_net_test_host() -> void:
+	if _net_test_pid > 0 and OS.is_process_running(_net_test_pid):
+		OS.kill(_net_test_pid)
+	_net_test_pid = 0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		_stop_net_test_host()
+
+
+func _quit_when_alone() -> void:
+	var had_client := false
+	var waited := 0.0
+	while true:
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+		var n := multiplayer.get_peers().size() if Net.in_session else 0
+		had_client = had_client or n > 0
+		if (had_client and n == 0) or (not had_client and waited > 30.0):
+			print("[Main] no clients left, background host quitting")
+			get_tree().quit(0)
+			return
+
+
 # --- session events ----------------------------------------------------------
 
 func _on_session_started(is_host: bool) -> void:
@@ -474,7 +584,7 @@ func _on_session_started(is_host: bool) -> void:
 		_status.text = "Joined the host."
 		_ping_loop()
 	if _smoke:
-		get_tree().create_timer(7.0).timeout.connect(_smoke_check)
+		get_tree().create_timer(10.0).timeout.connect(_smoke_check)
 
 
 func _on_player_joined(id: int) -> void:
@@ -497,6 +607,11 @@ func _on_session_ended(reason: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for p in _players.get_children():
 		p.queue_free()
+	if _net_test_joining:
+		return # a Net Test join attempt that will be retried; keep the menu hidden
+	if Net.lag_enabled: # leaving a Net Test session: stop its background host
+		Net.lag_enabled = false
+		_stop_net_test_host()
 	_menu.visible = true
 	_status.text = reason
 
