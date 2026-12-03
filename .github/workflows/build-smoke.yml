@@ -35,6 +35,20 @@ jobs:
       - name: One-step package build (build.cmd, stock Windows PowerShell)
         shell: cmd
         run: build.cmd Shipping
+      - name: PROBE steam load (temporary)
+        if: always()
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Write-Host '--- .godot/extension_list.cfg'; Get-Content .godot\extension_list.cfg -ErrorAction SilentlyContinue
+          Write-Host '--- gdextension'; Get-Content addons\godotsteam\*.gdextension -ErrorAction SilentlyContinue
+          Get-ChildItem -Recurse addons\godotsteam | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300
+          $zip = Get-Content builds\latest.txt; $t = Join-Path $env:RUNNER_TEMP 'probe'; Expand-Archive (Join-Path builds $zip) $t -Force
+          Get-ChildItem $t | Select-Object Name, Length | Format-Table | Out-String
+          $log = Join-Path $env:RUNNER_TEMP 'probe.log'
+          Start-Process (Join-Path $t 'ResurrectionGuys.exe') -ArgumentList '--headless','--verbose','--log-file',$log,'--','--boot-check' -Wait
+          Get-Content $log | Select-String -Pattern 'extension|steam|dll|GDExt|BOOT' | Select-Object -First 60 | ForEach-Object { $_.Line }
+          exit 0
       - name: Boot the packaged game headless into the plot
         shell: powershell
         run: |
