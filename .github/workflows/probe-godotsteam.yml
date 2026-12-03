@@ -1,27 +1,31 @@
-# TEMPORARY (#39): list GodotSteam GDExtension release assets and their Godot compatibility. Removed before merge.
+# TEMPORARY (#39): find a GodotSteam GDExtension build compatible with Godot 4.3. Removed before merge.
 name: Probe GodotSteam
 on: pull_request
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: List releases and assets
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Godot Asset Library
         run: |
-          for page in 1 2 3; do
-            gh api "repos/GodotSteam/GodotSteam/releases?per_page=100&page=$page" --jq '.[] | "\(.tag_name)\t\(.name)\t\([.assets[].name] | join(","))"'
-          done | grep -i -E "gdext|4\.[0-9]" | head -80
-      - name: Inspect candidate GDExtension zips
-        env:
-          GH_TOKEN: ${{ github.token }}
+          curl -sfL "https://godotengine.org/asset-library/api/asset?filter=godotsteam&godot_version=4.3" | python3 -c "import sys,json; d=json.load(sys.stdin); [print(a['asset_id'],a['title'],a['version_string'],a['godot_version']) for a in d['result']]" || true
+          for id in $(curl -sfL "https://godotengine.org/asset-library/api/asset?filter=godotsteam" | python3 -c "import sys,json; print(' '.join(a['asset_id'] for a in json.load(sys.stdin)['result']))"); do
+            curl -sfL "https://godotengine.org/asset-library/api/asset/$id" | python3 -c "import sys,json; a=json.load(sys.stdin); print('ASSET',a['asset_id'],a['title'],a['version_string'],a['godot_version'],a['download_url'],a.get('download_hash',''))" || true
+          done
+      - name: Codeberg releases
+        run: |
+          curl -sfL "https://codeberg.org/api/v1/repos/godotsteam/godotsteam/releases?limit=50" | python3 -c "
+          import sys,json
+          for r in json.load(sys.stdin):
+            names=[a['name'] for a in r.get('assets',[])]
+            print(r['tag_name'],'|',r['name'],'|',', '.join(names))
+          " | head -60 || echo "codeberg unreachable"
+      - name: Inspect asset library zips
         run: |
           mkdir z && cd z
-          for page in 1 2 3; do gh api "repos/GodotSteam/GodotSteam/releases?per_page=100&page=$page" --jq '.[] | .assets[] | select(.name|test("gdextension";"i")) | .browser_download_url'; done > urls.txt
-          cat urls.txt
-          for u in $(cat urls.txt | head -40); do
-            f=$(basename "$u"); curl -sfL -o "$f" "$u" || continue
-            echo "=== $u ($(stat -c %s "$f") bytes) sha256=$(sha256sum "$f" | cut -c1-64)"
-            unzip -l "$f" | grep -E "gdextension|steam_api|\.dll|\.so" | head -12
-            unzip -p "$f" '*.gdextension' 2>/dev/null | grep -E "compatibility|windows|linux" | head -12
+          for id in $(curl -sfL "https://godotengine.org/asset-library/api/asset?filter=godotsteam" | python3 -c "import sys,json; print(' '.join(a['asset_id'] for a in json.load(sys.stdin)['result']))"); do
+            u=$(curl -sfL "https://godotengine.org/asset-library/api/asset/$id" | python3 -c "import sys,json; print(json.load(sys.stdin)['download_url'])")
+            curl -sfL -o a$id.zip "$u" || { echo "fail $u"; continue; }
+            echo "=== asset $id $u $(stat -c %s a$id.zip) bytes sha256=$(sha256sum a$id.zip | cut -c1-64)"
+            unzip -l a$id.zip | awk '{print $4}' | grep -E "gdextension$|steam_api|\.dll$|\.so$" | head -20
+            unzip -p a$id.zip '*.gdextension' 2>/dev/null | head -30
           done
