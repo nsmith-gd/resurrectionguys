@@ -25,9 +25,9 @@ running, so ENet stays as the always-available fallback and test transport.
 | State | Owner | How | Rate |
 |---|---|---|---|
 | Player spawn/despawn | host | `MultiplayerSpawner` (`Main/PlayerSpawner`, spawn data `[peer_id, slot]`); late joiners get existing players | on change |
-| Player input (move vector, dig held) | owning peer | `Player.submit_input` RPC to host, unreliable-ordered; host checks sender == owner | every physics tick (60 Hz) |
-| Player position, rotation, shovel swing, digging | host | `MultiplayerSynchronizer` per player | every physics tick |
+| Player input command (`seq, mx, mz, yaw, pitch, sprint, jumps, dig`; see `scripts/game/crew_motor.gd`) | owning peer | `Player._rpc_command` to host, unreliable-ordered; host checks sender == owner, drops stale `seq`, queues (max 4) and consumes one per tick; jumps are a running press count so a lost packet never drops a jump | every physics tick (60 Hz) |
+| Player position, yaw, pitch, grounded, speed, shovel swing, digging | host | `MultiplayerSynchronizer` per player (the snapshot every peer, host included, draws from) | every physics tick |
 | Grave dig depth (0..1 per grave) | host | `Churchyard._recv_depths` reliable RPC, changed graves only; full snapshot to each new peer | 20 Hz while digging |
 
-No client-side prediction yet; on LAN input→visible is one round trip (~15 ms measured on loopback).
+Only the host simulates movement (`CrewMotor`: walk, sprint, jump, shove props); the first-person camera takes its look straight from local input. No client-side movement prediction yet; on LAN input→visible is one round trip (~15 ms measured on loopback).
 `tools/check.sh` asserts: both peers see both players move, both dug graves, and client input→visible ≤ 100 ms.
