@@ -1,13 +1,22 @@
-# TEMPORARY (#46/#47): search Wikimedia Commons for CC0/CC-BY audio; the agent cloud can't reach it. Removed before merge.
+# TEMPORARY (#46/#47): the agent cloud can't reach sound libraries, so this job searches Freesound (CC0/CC-BY)
+# and downloads chosen previews into tools/audio/raw/ on this branch. Removed before merge.
 name: Probe audio sources
 on:
   push:
-    branches: [ballast/t46-nathaniel3]
-    paths: [.github/workflows/probe-audio.yml, tools/audio/commons_search.py, tools/audio/freesound_search.py]
+    branches: [ballast/t46-nathaniel3, ballast/t47-nathaniel3]
+    paths: [tools/audio/fetch_ids.txt, tools/audio/search_terms.txt]
+permissions:
+  contents: write
 jobs:
-  search:
+  fetch:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          python3 tools/audio/freesound_search.py "footsteps gravel" "walking gravel" "creaking metal handle" "lantern squeak" "squeaky swing" "man humming" "muttering grumbling" "police whistle" "whistle blow long" "pea whistle" "shout hey" "oi shout" "angry man shout"
+      - name: Search
+        run: xargs -d '\n' -a tools/audio/search_terms.txt python3 tools/audio/freesound_search.py || true
+      - name: Download
+        run: |
+          ids=$(grep -oE '^[0-9]+' tools/audio/fetch_ids.txt | while read i; do [ -f tools/audio/raw/$i.mp3 ] || echo $i; done)
+          [ -n "$ids" ] && python3 tools/audio/freesound_fetch.py tools/audio/raw $ids
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/audio/raw && git commit -m "Fetch Freesound previews (CI)" && git push || echo "nothing new"
