@@ -580,6 +580,7 @@ function render() {
   }
 }
 requestAnimationFrame(frame);
+requestAnimationFrame(() => window.RGBoot?.ready()); // index.html: swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
 window.rg = { audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,

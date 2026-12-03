@@ -42,13 +42,23 @@ tools/get_godot.sh --templates   # one-off, ~1 GB of export templates
 tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build/windows/ResurrectionGuys.exe
 ```
 
-## Browser build (Ballast's Play)
+## Ballast build: index.html (what Ballast's Play button opens)
 
-Ballast builds the game with `godot --headless --export-release "Web" build/index.html`, run at the project root.
-No Godot install is needed on Windows: `godot.cmd` at the root answers to `godot`, fetches the pinned Godot 4.3
-on first use (into `.godot-bin\`, export templates into `%APPDATA%\Godot`) and passes the arguments through.
-Serve `build/` and open `index.html`. Browsers can't open network sockets, so the browser build is **solo only**:
-its menu leads with **Play solo**. Co-op needs the Windows download. `tests/web-build.test.cjs` checks it loads and starts.
+**The Ballast build is `index.html`, the three.js + Rapier browser game** (churchyard greybox, dig, drag the body,
+deliver it to the wagon). Ballast runs `build.cmd Development`, which first copies `index.html`, `web/` and a
+`build-info.js` (version + commit) into `builds/`, then builds the Godot zip. Play opens `builds/index.html`;
+the root `index.html` works the same when the repo root is served (`python3 -m http.server`, then open
+`http://localhost:8000/`). All paths are relative and every library is in `web/vendor/`, so nothing is fetched online.
+
+On load it shows "Loading…", then a **Click to start** overlay listing the controls. Clicking gives mouse look and
+WASD movement; Esc frees the mouse and brings the overlay back. If three.js or Rapier can't load (a missing vendor
+file, WebAssembly blocked, the page opened from disk as `file://`), a plain-text error panel says what failed
+instead of a blank screen. The bottom-right corner shows the version and commit (`dev (not a build)` when served
+straight from the repo). `tests/web-boot.test.cjs` checks all of this (`--dir builds` to check the copied build).
+
+**The Godot build is a separate track**: the Windows zip (co-op, Steam lobby) described below and in
+"Play the latest good build". The old Godot Web export (`godot --headless --export-release "Web" build/index.html`,
+via `godot.cmd`) still works but is not what Ballast plays.
 
 ## One-step Windows package build
 
