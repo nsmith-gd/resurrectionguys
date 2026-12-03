@@ -365,6 +365,16 @@ function collide(p) {
   p.z = THREE.MathUtils.clamp(p.z, -HZ + BODY.radius, HZ - BODY.radius);
 }
 
+// ---------- night audio (?audio): positional cues from docs/audio/priorities.md, starts on the first click ----------
+let audio = null;
+if (params.has('audio')) {
+  const { setupAudio } = await import('./audio.js');
+  const el = document.createElement('span'); el.id = 'audio';
+  document.getElementById('hud').append(document.createElement('br'), el);
+  el.textContent = 'Audio: click to start · keys 1 Creature rising, 2 Spotted alarm, 3 Crewmate down';
+  audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT }, hudEl: el });
+}
+
 // ---------- input ----------
 const keys = new Set();
 addEventListener('keydown', (e) => {
@@ -372,12 +382,12 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
-  if (n && !e.repeat) goStill(n);
+  if (n && !e.repeat) { if (audio && n <= 3) audio.trigger(n); else goStill(n); } // ?audio: 1-3 fire cues
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock?.());
+renderer.domElement.addEventListener('click', () => { renderer.domElement.requestPointerLock?.(); audio?.start(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   player.yaw -= e.movementX * 0.0022;
@@ -558,6 +568,7 @@ function frame(now) {
   lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
   haul.tick(frameDt, eyeRay()); updateHaulHud();
+  audio?.tick();
   render();
   requestAnimationFrame(frame);
 }
@@ -571,5 +582,5 @@ function render() {
 requestAnimationFrame(frame);
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, LANT: LANT.toArray() } };

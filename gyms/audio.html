@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio gym — Resurrection Guys</title>
+<style>
+  :root { --bg: #0b1026; --panel: #121836; --fg: #e2d9c2; --mut: #9a937f; --acc: #f2a144; --line: #9fb4e844; --win: #f2a14433; --run: #9fb4e822; --ph: #d46a6a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, sans-serif; padding: 16px; }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 2px; color: var(--acc); letter-spacing: .04em; }
+  h2 { font-size: 12px; margin: 18px 0 8px; color: #9fb4e8; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+  p.sub { color: var(--mut); margin: 0 0 10px; }
+  button, select { font: inherit; background: var(--panel); color: var(--fg); border: 1px solid var(--line); padding: 5px 9px; cursor: pointer; border-radius: 4px; }
+  button:hover, select:hover { border-color: var(--acc); }
+  button.on { border-color: var(--acc); color: var(--acc); }
+  #ranks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  #ranks button { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; min-height: 118px; }
+  #ranks b { color: var(--acc); }
+  #ranks .d { color: var(--fg); font-size: 12px; }
+  #ranks .c { color: var(--mut); font-size: 11px; margin-top: auto; }
+  .ph { color: var(--ph); font-size: 11px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; background: var(--panel); border: 1px solid var(--line); padding: 10px; border-radius: 6px; }
+  .bar label { display: flex; gap: 6px; align-items: center; }
+  .bar select { max-width: 100%; }
+  input[type=range] { accent-color: var(--acc); }
+  input[type=checkbox] { accent-color: var(--acc); }
+  #moment { color: var(--mut); margin: 8px 0; min-height: 1.4em; }
+  #moment b { color: var(--fg); }
+  .tw { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 720px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--mut); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  tr.win { background: var(--win); }
+  tr.win td:first-child { box-shadow: inset 3px 0 var(--acc); }
+  tr.run { background: var(--run); }
+  tr.idle { opacity: .45; }
+  td.n { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  td .meter { width: 120px; height: 8px; background: #ffffff14; border-radius: 4px; overflow: hidden; }
+  td .meter i { display: block; height: 100%; background: var(--acc); width: 0; transition: width .1s; }
+  .tag { font-size: 11px; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--acc); color: var(--acc); margin-left: 6px; white-space: nowrap; }
+  .dist { display: flex; gap: 6px; align-items: center; }
+  .dist input { width: 110px; }
+  .note { color: var(--mut); font-size: 12px; margin-top: 10px; }
+  @media (max-width: 640px) { body { padding: 12px 16px; } #ranks { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>AUDIO GYM</h1>
+<p class="sub">Audition every ranked cue, then play the night's moments together with the ducking rules from the audio priority list. Use headphones; set your volume on the quietest cue first.</p>
+
+<h2>1 · Ranked cues (in rank order)</h2>
+<div id="ranks"></div>
+
+<h2>2 · Night-moment mixer</h2>
+<div class="bar">
+  <label>Moment <select id="row"><option value="">— pick a moment —</option></select></label>
+  <button id="stop">Stop</button>
+  <label><input type="checkbox" id="duck" checked> Ducking</label>
+  <label><input type="checkbox" id="voice"> Crew talking</label>
+  <label>Master <input type="range" id="master" min="0" max="1.5" step="0.01" value="1"> <span id="masterV">0 dB</span></label>
+</div>
+<div id="moment"></div>
+<div class="tw"><table>
+  <thead><tr><th>Rank</th><th>Cue</th><th>Distance</th><th class="n">Distance gain</th><th class="n">Duck</th><th class="n">Current gain</th><th></th></tr></thead>
+  <tbody id="mix"></tbody>
+</table></div>
+<p class="note">Rules played here: the lowest rank playing wins; lower ranks are pushed down, never cut (runner-up -3 dB, the rest -6 dB). The night bed drops to about 1/4 under tiers 1–2 and about 1/2 under tier 3 (rising night doesn't duck it). Ducks recover over about 2 s. Crew talking is never ducked and ducks only the bed, to about 1/2. Each distance slider rolls its cue off to silence at its carry distance; a cue you've walked out of range no longer counts for ducking. A <span class="ph">placeholder</span> tag means that sound's file isn't in the build yet and a stand-in tone plays.</p>
+</main>
+
+<script>
+'use strict';
+const A = '../assets/audio/';
+const INF = Infinity;
+// Rank list (docs/audio/priorities.md, "Rank at a glance" and each cue's "Decision it drives").
+const RANKS = [
+  { r: 1, name: 'Creature hunting', carry: '30 m', decision: 'Run. If a mate is down or slow, grab them and drag them toward the wagon.' },
+  { r: 2, name: 'Spotted alarm', carry: '60 m', decision: "Run, you're about to go down. Get out of the light now; drop what you're dragging if you have to." },
+  { r: 3, name: 'Creature rising', carry: '40 m', decision: 'Drop the shovel and scatter, away from the open grave. Do not stand in the pit.' },
+  { r: 4, name: 'Coffin stirring', carry: '8 m', decision: 'Stop digging. Skip this grave, or decide as a crew to press on and crack it anyway.' },
+  { r: 5, name: 'Watchman approaching', carry: '35 m', decision: "Kill your light, hide the cart, lie down and play dead among the bodies until he's passed." },
+  { r: 6, name: 'Crewmate down', carry: '50 m (+ UI)', decision: 'Go and get them: drag the downed mate to the wagon to bring them back.' },
+  { r: 7, name: 'Lid crack', carry: '30 m', decision: 'Is everyone ready before we open it? Get the cart close, mates clear of the pit, decide who runs.' },
+  { r: 8, name: 'Dig noise', carry: '20 m', decision: 'How many of us dig at once? More diggers is faster but louder.' },
+  { r: 9, name: 'Rising night', carry: 'everywhere', decision: 'Press on or bank the cart? A step up is the cue for the crew argument.' },
+  { r: 10, name: 'Churchyard night bed', carry: 'bed everywhere; bell 80 m, horse 25 m', decision: "None by itself: it's the quiet that makes every other cue stand out. Bell marks the church, horse marks the wagon." },
+];
+const TIER = { 1: 1, 3: 1, 4: 1, 2: 2, 5: 2, 6: 3, 7: 3, 8: 3, 9: 3, 10: 4 };
+
+// Mixer channels: one per cue, except the night bed, which has a bed part and two landmarks with their own distance.
+// Layers: loop (looped), gap [min,max] s between one-shots (first one soon), once, cycle (dig strokes).
+const CH = [
+  { id: 'r1', r: 1, label: 'Creature hunting', carry: 30, layers: [{ f: ['tier1/creature_hunting_loop.ogg'], loop: true }] },
+  { id: 'r2', r: 2, label: 'Spotted alarm', carry: 60, layers: [{ f: ['tier2/spotted_alarm.ogg'], gap: [2, 4] }] },
+  { id: 'r3', r: 3, label: 'Creature rising', carry: 40, layers: [{ f: ['tier1/creature_rising.ogg'], gap: [1.5, 3] }] },
+  { id: 'r4', r: 4, label: 'Coffin stirring', carry: 8, layers: [{ f: ['tier1/coffin_stirring.ogg'], gap: [1.5, 3.5] }] },
+  { id: 'r5', r: 5, label: 'Watchman approaching', carry: 35, layers: [{ f: ['tier2/watchman_footsteps_loop.ogg'], loop: true }, { f: ['tier2/watchman_humming.ogg'], gap: [5, 10], first: 2 }] },
+  { id: 'r6', r: 6, label: 'Crewmate down', carry: 50, layers: [{ f: ['tier3/crewmate_down_sting_ui.ogg'], once: 0 }, { f: ['tier3/crewmate_down_thud.ogg'], once: 0.05 }, { f: ['tier3/crewmate_down_groan_loop.ogg'], loop: true, at: 0.8 }] },
+  { id: 'r7', r: 7, label: 'Lid crack', carry: 30, layers: [{ f: ['tier3/lid_crack_full.ogg'], gap: [2, 4] }] },
+  { id: 'r8', r: 8, label: 'Dig noise', carry: 20, layers: [{ f: ['tier3/dig_stroke_1.ogg', 'tier3/dig_stroke_2.ogg', 'tier3/dig_stroke_3.ogg'], cycle: 1.3 }, { f: ['tier3/dig_breathing_loop.ogg'], loop: true }] },
+  { id: 'r9', r: 9, label: 'Rising night', carry: INF, layers: [{ f: ['tier3/night_{phase}_loop.ogg'], loop: true }] },
+  { id: 'bed', r: 10, label: 'Night bed: wind + owl', carry: INF, layers: [{ f: ['tier4/{wind}.ogg'], loop: true }, { f: ['tier4/owl_hoot_1.ogg', 'tier4/owl_hoot_2.ogg', 'tier4/owl_hoot_3.ogg', 'tier4/owl_hoot_4.ogg'], gap: [20, 60], first: 3, owl: true }] },
+  { id: 'bell', r: 10, label: 'Night bed: church bell (tower)', carry: 80, layers: [{ f: ['tier4/bell_toll.ogg'], gap: [40, 50], first: 1 }] },
+  { id: 'horse', r: 10, label: 'Night bed: wagon horse', carry: 25, layers: [{ f: ['tier4/horse_snort_1.ogg', 'tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_snort_2.ogg', 'tier4/horse_sigh.ogg', 'tier4/horse_harness_2.ogg', 'tier4/horse_snort_3.ogg'], gap: [2, 6], first: 0.5 }] },
+  { id: 'voice', r: 0, label: 'Crew talking (voice)', carry: INF, layers: [{ f: ['gym/crew_talking_loop.ogg'], loop: true }] },
+];
+const BYID = Object.fromEntries(CH.map((c) => [c.id, c]));
+// "Which sound wins" table (docs/audio/priorities.md). horse: distance to the wagon (out of range unless you're near it).
+const ROWS = [
+  { t: '0:30', m: 'Walking in early; nothing dug yet, only the churchyard.', ranks: [9, 10] },
+  { t: '1:30', m: 'One player digs the first grave alone.', ranks: [8, 9, 10] },
+  { t: '2:30', m: 'Halfway down, the coffin starts knocking.', ranks: [4, 8, 9, 10] },
+  { t: '4:00', m: 'Three dig one grave while the watchman walks the path toward them.', ranks: [5, 8, 9, 10], diggers: 3 },
+  { t: '4:45', m: 'One crew pries a lid while two mates dig the next grave. Nothing wakes.', ranks: [7, 8, 9, 10] },
+  { t: '5:30', m: 'The lid cracks, a creature rises, and the watchman is in range on the path.', ranks: [3, 5, 7, 9, 10] },
+  { t: '6:15', m: 'The watchman spots the crew as the creature is still climbing out.', ranks: [2, 3, 9, 10] },
+  { t: '7:00', m: 'The creature hunts the crew and a mate goes down.', ranks: [1, 6, 9, 10] },
+  { t: '7:30', m: 'Still hunted, and the watch spots the crew dragging the downed mate.', ranks: [1, 2, 6, 9, 10] },
+  { t: '8:15', m: 'Late, high attention: a mate falls into an open grave as the watchman walks past.', ranks: [5, 6, 9, 10] },
+  { t: '9:20', m: 'The dawn warning: cockerel crowing while the crew hauls the cart to the wagon.', ranks: [9, 10], horse: 6 },
+];
+const phaseOf = (t) => { const [m, s] = t.split(':').map(Number), x = m * 60 + s; return x < 180 ? 'early' : x < 360 ? 'mid' : x < 540 ? 'late' : 'dawn'; };
+
+// ---------------------------------------------------------------- audio graph
+let ctx = null, masterNode = null;
+const buffers = new Map();     // path -> { buf, placeholder }
+const state = { duck: true, voice: false, master: 1, row: null, phase: 'early', diggers: 1, solo: null };
+const nodes = {};              // id -> { dist, duck, sources: [], timers: [], dB, playing }
+const dist = {};               // id -> metres
+
+function audio() {
+  if (ctx) return ctx;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  masterNode = ctx.createGain(); masterNode.gain.value = state.master; masterNode.connect(ctx.destination);
+  for (const c of CH) {
+    const d = ctx.createGain(), k = ctx.createGain();
+    d.connect(k); k.connect(masterNode);
+    nodes[c.id] = { dist: d, duck: k, sources: [], timers: [], playing: false };
+  }
+  return ctx;
+}
+
+/** Stand-in for a file that isn't in the build yet: a pulsed tone, pitched by rank, so the mix still reads. */
+function placeholder(path, rank) {
+  const sr = ctx.sampleRate, loop = /loop/.test(path), dur = loop ? 2 : 0.6, n = Math.floor(sr * dur);
+  const b = ctx.createBuffer(1, n, sr), x = b.getChannelData(0), f = 70 * Math.pow(2, (10 - rank) / 3);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, env = loop ? 0.5 + 0.5 * Math.sin(2 * Math.PI * t / dur) : Math.exp(-t * 6) * Math.min(1, t * 200);
+    x[i] = 0.2 * env * (Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(2 * Math.PI * f * 2.01 * t) + 0.15 * (Math.random() * 2 - 1));
+  }
+  return b;
+}
+
+async function load(path, rank) {
+  if (buffers.has(path)) return buffers.get(path);
+  let e;
+  try {
+    const r = await fetch(A + path);
+    if (!r.ok) throw new Error(r.status);
+    e = { buf: await ctx.decodeAudioData(await r.arrayBuffer()), placeholder: false };
+  } catch (_) {
+    e = { buf: placeholder(path, rank), placeholder: true };
+  }
+  buffers.set(path, e);
+  return e;
+}
+
+function resolve(f) {
+  const late = state.phase === 'late' || state.phase === 'dawn';
+  return f.replace('{phase}', state.phase).replace('{wind}', late ? 'wind_thin_loop' : 'wind_loop');
+}
+
+function playBuf(c, buf, when, loop) {
+  const s = ctx.createBufferSource(); s.buffer = buf; s.loop = loop; s.connect(nodes[c.id].dist); s.start(when);
+  nodes[c.id].sources.push(s);
+  s.onended = () => { const a = nodes[c.id].sources; const i = a.indexOf(s); if (i >= 0) a.splice(i, 1); };
+  return s;
+}
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+async function startChannel(c, copies = 1) {
+  const n = nodes[c.id]; n.playing = true; n.placeholder = false;
+  for (const L of c.layers) {
+    const files = L.f.map(resolve);
+    const bufs = await Promise.all(files.map((p) => load(p, c.r || 10)));
+    if (!n.playing) return;
+    if (bufs.some((b) => b.placeholder)) n.placeholder = true;
+    const B = bufs.map((b) => b.buf);
+    for (let k = 0; k < copies; k++) {
+      const off = k * 0.43;                         // extra diggers land between each other's strokes
+      if (L.loop) playBuf(c, B[0], ctx.currentTime + (L.at || 0) + off * 1.7, true);
+      else if (L.once !== undefined) playBuf(c, B[0], ctx.currentTime + L.once, false);
+      else if (L.cycle) {
+        let i = k;
+        const tick = () => { if (!n.playing) return; playBuf(c, B[i++ % B.length], ctx.currentTime + 0.01, false); n.timers.push(setTimeout(tick, (L.cycle + rnd(-0.08, 0.08)) * 1000)); };
+        n.timers.push(setTimeout(tick, (0.1 + off) * 1000));
+      } else if (L.gap) {
+        let i = Math.floor(Math.random() * B.length);
+        const fire = () => {
+          if (!n.playing) return;
+          if (L.owl && (state.phase === 'late' || state.phase === 'dawn')) return; // owl gone late (rule 4)
+          const b = B[i++ % B.length]; playBuf(c, b, ctx.currentTime + 0.01, false);
+          const g = L.owl && state.phase === 'mid' ? [L.gap[0] * 2, L.gap[1] * 2] : L.gap; // less owl in mid
+          n.timers.push(setTimeout(fire, (b.duration + rnd(g[0], g[1])) * 1000));
+        };
+        n.timers.push(setTimeout(fire, ((L.first ?? 0.1) + off) * 1000));
+      }
+    }
+  }
+  render();
+}
+
+function stopChannel(id) {
+  const n = nodes[id]; if (!n) return;
+  n.playing = false;
+  n.timers.forEach(clearTimeout); n.timers = [];
+  n.sources.slice().forEach((s) => { try { s.stop(); } catch (_) {} }); n.sources = [];
+}
+
+function stopAll() { for (const c of CH) stopChannel(c.id); state.row = null; state.solo = null; rowSel.value = ''; render(); }
+
+// ---------------------------------------------------------------- mix rules
+/** Distance roll-off: full at 1 m, silent at the cue's carry distance. */
+function distGain(c) {
+  if (c.carry === INF) return 1;
+  const d = dist[c.id] ?? 0;
+  const x = Math.max(0, Math.min(1, (d - 1) / (c.carry - 1)));
+  return (1 - x) * (1 - x);
+}
+const audible = (c) => nodes[c.id]?.playing && distGain(c) > 0.001;
+
+/** Duck factor for every channel from what is playing and in range right now. */
+function duckFactors() {
+  const on = CH.filter((c) => c.r > 0 && audible(c));
+  const ranks = [...new Set(on.map((c) => c.r))].sort((a, b) => a - b);
+  const winner = ranks[0] ?? null, runner = ranks[1] ?? null;
+  const voice = audible(BYID.voice);
+  const f = {};
+  for (const c of CH) {
+    let g = 1;
+    if (state.duck) {
+      if (c.r === 10) {
+        if (ranks.some((r) => TIER[r] <= 2)) g = 0.25;                       // rule 2: tiers 1-2
+        else if (ranks.some((r) => TIER[r] === 3 && r !== 9)) g = 0.5;       // rule 3: tier 3, not rising night
+        if (voice) g = Math.min(g, 0.5);                                     // voice ducks only the bed
+      } else if (c.r > 0 && c.r !== winner) {
+        g = c.r === runner ? 0.71 : 0.5;                                     // pushed down, never cut
+      }
+    }
+    f[c.id] = g;
+  }
+  return { f, winner, runner };
+}
+
+function applyMix() {
+  if (!ctx) return;
+  const { f } = duckFactors(), now = ctx.currentTime;
+  for (const c of CH) {
+    const n = nodes[c.id];
+    n.dist.gain.setTargetAtTime(distGain(c), now, 0.03);
+    const cur = n.duck.gain.value, tgt = f[c.id];
+    n.duck.gain.cancelScheduledValues(now); n.duck.gain.setValueAtTime(cur, now);
+    n.duck.gain.setTargetAtTime(tgt, now, tgt < cur ? 0.08 : 0.6);          // fast down, ~2 s back up
+  }
+  masterNode.gain.setTargetAtTime(state.master, now, 0.03);
+}
+
+// ---------------------------------------------------------------- UI
+const $ = (s) => document.querySelector(s);
+const rowSel = $('#row');
+const fmtDb = (g) => g <= 0.0005 ? '−∞ dB' : (20 * Math.log10(g)).toFixed(1) + ' dB';
+
+for (const R of RANKS) {
+  const b = document.createElement('button');
+  b.dataset.rank = R.r;
+  b.innerHTML = `<span><b>${R.r}</b> · ${R.name}</span><span class="d">${R.decision}</span><span class="c">Carry: ${R.carry}</span>`;
+  b.onclick = () => solo(R.r);
+  $('#ranks').append(b);
+}
+ROWS.forEach((R, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${R.t} — ranks ${R.ranks.join(', ')}${R.diggers ? ' (dig ×3)' : ''}${R.horse ? ' + horse' : ''}`; rowSel.append(o); });
+
+function defaults(R) {
+  for (const c of CH) if (c.carry !== INF) dist[c.id] = Math.round(c.carry * 0.35);
+  dist.bell = 45; dist.horse = R && R.horse ? R.horse : 30;   // the wagon is far off unless the row is at the wagon
+}
+
+async function playRow(i) {
+  audio(); await ctx.resume();
+  for (const c of CH) stopChannel(c.id);
+  const R = ROWS[i]; state.row = i; rowSel.value = String(i); state.solo = null; state.phase = phaseOf(R.t); state.diggers = R.diggers || 1;
+  defaults(R);
+  const ids = CH.filter((c) => R.ranks.includes(c.r)).map((c) => c.id);
+  if (state.voice) ids.push('voice');
+  ids.forEach((id) => startChannel(BYID[id], id === 'r8' ? state.diggers : 1));
+  $('#moment').innerHTML = `<b>${R.t}</b> (${state.phase}) · ${R.m}`;
+  buildTable(); applyMix();
+}
+
+async function solo(r) {
+  audio(); await ctx.resume();
+  for (const c of CH) stopChannel(c.id);
+  state.row = null; state.solo = r; rowSel.value = ''; state.phase = 'early'; defaults(null);
+  if (r === 10) { dist.horse = 6; dist.bell = 30; }
+  for (const c of CH) if (c.r === r) { if (c.carry !== INF && r !== 10) dist[c.id] = 3; startChannel(c); }
+  $('#moment').innerHTML = `<b>Solo:</b> rank ${r} · ${RANKS[r - 1].name}`;
+  document.querySelectorAll('#ranks button').forEach((b) => b.classList.toggle('on', +b.dataset.rank === r));
+  buildTable(); applyMix();
+}
+
+function shownChannels() {
+  return CH.filter((c) => nodes[c.id]?.playing || (c.id === 'voice' && state.voice));
+}
+
+function buildTable() {
+  const tb = $('#mix'); tb.innerHTML = '';
+  for (const c of shownChannels()) {
+    const tr = document.createElement('tr'); tr.dataset.id = c.id;
+    const slider = c.carry === INF ? '<span class="c">everywhere</span>'
+      : `<span class="dist"><input type="range" min="1" max="${c.carry}" step="0.5" value="${dist[c.id]}"><span class="dv">${dist[c.id]} m</span><span style="color:var(--mut)">/ ${c.carry} m</span></span>`;
+    tr.innerHTML = `<td>${c.r || '—'}</td><td>${c.label}<span class="pht"></span><span class="wt"></span></td><td>${slider}</td><td class="n dg"></td><td class="n dk"></td><td class="n cg"></td><td><div class="meter"><i></i></div></td>`;
+    const s = tr.querySelector('input');
+    if (s) s.oninput = () => { dist[c.id] = +s.value; tr.querySelector('.dv').textContent = `${s.value} m`; applyMix(); };
+    tb.append(tr);
+  }
+}
+
+function render() {
+  if (!ctx) return;
+  const { winner, runner } = duckFactors();
+  for (const tr of document.querySelectorAll('#mix tr')) {
+    const c = BYID[tr.dataset.id], n = nodes[c.id];
+    const dg = n.dist.gain.value, dk = n.duck.gain.value, g = dg * dk * masterNode.gain.value;
+    tr.querySelector('.dg').textContent = fmtDb(dg);
+    tr.querySelector('.dk').textContent = fmtDb(dk);
+    tr.querySelector('.cg').textContent = fmtDb(g);
+    tr.querySelector('.meter i').style.width = `${Math.min(100, Math.max(0, (60 + 20 * Math.log10(g + 1e-9)) / 60 * 100))}%`;
+    tr.querySelector('.pht').innerHTML = n.placeholder ? ' <span class="ph">placeholder</span>' : '';
+    const isW = c.r === winner && audible(c), isR = c.r === runner && audible(c);
+    tr.className = isW ? 'win' : isR ? 'run' : audible(c) ? '' : 'idle';
+    tr.querySelector('.wt').innerHTML = isW ? '<span class="tag">winner</span>' : isR ? '<span class="tag" style="border-color:#9fb4e8;color:#9fb4e8">runner-up</span>' : '';
+  }
+}
+function frame() { render(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+
+rowSel.onchange = () => { if (rowSel.value === '') stopAll(); else playRow(+rowSel.value); document.querySelectorAll('#ranks button').forEach((b) => b.classList.remove('on')); };
+$('#stop').onclick = () => { stopAll(); document.querySelectorAll('#ranks button').forEach((b) => b.classList.remove('on')); $('#moment').textContent = ''; };
+$('#duck').onchange = (e) => { state.duck = e.target.checked; applyMix(); };
+$('#voice').onchange = async (e) => {
+  state.voice = e.target.checked; audio(); await ctx.resume();
+  if (state.voice) { await startChannel(BYID.voice); } else stopChannel('voice');
+  buildTable(); applyMix();
+};
+$('#master').oninput = (e) => { state.master = +e.target.value; $('#masterV').textContent = fmtDb(state.master); applyMix(); };
+
+// Hooks for the headless check (tests/audio-gym.test.cjs).
+window.gym = { ROWS, RANKS, CH, state, dist, nodes, duckFactors, playRow, solo, stopAll, applyMix, distGain, buffers, get ctx() { return ctx; }, get master() { return masterNode; } };
+</script>
+</body>
+</html>
