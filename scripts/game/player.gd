@@ -24,6 +24,7 @@ var peer_id := 1
 var pitch := 0.0
 var swing := 0.0 # 0..1 shovel swing phase, drives the shovel pose
 var digging := false
+var prying := false
 var grounded := false
 var speed := 0.0 # horizontal, m/s (HUD / debugging)
 
@@ -56,7 +57,7 @@ func setup(id: int, color: Color) -> void:
 	_sync = MultiplayerSynchronizer.new()
 	_sync.name = "Sync"
 	var cfg := SceneReplicationConfig.new()
-	for prop in [":position", ":rotation", ":pitch", ":swing", ":digging", ":grounded", ":speed"]:
+	for prop in [":position", ":rotation", ":pitch", ":swing", ":digging", ":prying", ":grounded", ":speed"]:
 		var path := NodePath("." + prop)
 		cfg.add_property(path)
 		cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
@@ -193,6 +194,7 @@ func _sample_command() -> Dictionary:
 		cmd.mz = Input.get_axis("move_back", "move_forward")
 		cmd.sprint = Input.is_physical_key_pressed(KEY_SHIFT)
 		cmd.dig = Input.is_action_pressed("dig")
+		cmd.use = Input.is_physical_key_pressed(KEY_E)
 	return cmd
 
 
@@ -230,8 +232,12 @@ func _simulate(delta: float) -> void:
 	# One command per tick; with none this tick, keep the last held input.
 	var cmd: Dictionary = _queue.pop_front() if not _queue.is_empty() else _last_cmd
 	_last_cmd = cmd
-	digging = bool(cmd.dig) and _motor.grounded
-	_motor.step(self, cmd, delta, digging) # plant your feet to dig
+	var yard := get_tree().get_first_node_in_group("churchyard")
+	# Prying a lid (hold E at an exposed coffin) takes priority over digging.
+	prying = bool(cmd.use) and _motor.grounded and yard != null \
+		and yard.pry_near(global_position, DIG_REACH, delta)
+	digging = bool(cmd.dig) and _motor.grounded and not prying
+	_motor.step(self, cmd, delta, digging or prying) # plant your feet to work
 	rotation.y = float(cmd.yaw)
 	pitch = float(cmd.pitch)
 	grounded = _motor.grounded
@@ -239,7 +245,6 @@ func _simulate(delta: float) -> void:
 
 	if digging:
 		swing = fmod(swing + delta * 1.6, 1.0)
-		var yard := get_tree().get_first_node_in_group("churchyard")
 		if yard:
 			yard.dig_near(global_position, DIG_REACH, delta)
 	else:
