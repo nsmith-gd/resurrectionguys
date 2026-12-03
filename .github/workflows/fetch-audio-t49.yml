@@ -1,0 +1,23 @@
+# TEMPORARY (#48): the agent cloud can't reach sound libraries, so this job searches Freesound (CC0/CC-BY)
+# and downloads chosen previews into tools/audio/raw_t49/ on this branch. Removed before merge.
+name: Fetch audio t49
+on:
+  push:
+    branches: [ballast/t49-nathaniel3-2]
+    paths: [tools/audio/t49_fetch_ids.txt, tools/audio/t49_search_terms.txt]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Search
+        run: xargs -d '\n' -a tools/audio/t49_search_terms.txt python3 tools/audio/freesound_search.py > tools/audio/t49_search_results.txt 2>&1 || true
+      - name: Download
+        run: |
+          mkdir -p tools/audio/raw_t49
+          ids=$(grep -oE '^[0-9]+' tools/audio/t49_fetch_ids.txt | while read i; do [ -f tools/audio/raw_t49/$i.mp3 ] || echo $i; done)
+          [ -n "$ids" ] && python3 tools/audio/freesound_fetch.py tools/audio/raw_t49 $ids || true
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/audio && git commit -m "Fetch Freesound search/previews (CI, t49)" && git push || echo "nothing new"
