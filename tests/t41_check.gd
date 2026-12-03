@@ -28,7 +28,7 @@ func _ready() -> void:
 	add_child(main)
 	await frames(2)
 	main._map = main.MapId.PLOT
-	check(Net.host(24690) == OK, "hosts")
+	check(Net.host(24693) == OK, "hosts")
 	await frames(20)
 	var me: CharacterBody3D = main._local_player()
 	check(me != null, "local crewman spawned")
