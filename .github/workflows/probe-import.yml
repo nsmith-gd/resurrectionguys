@@ -16,11 +16,11 @@ jobs:
       - run: tools/get_godot.sh && tools/get_steam.sh && ls -la addons/godotsteam addons/godotsteam/linux64
       - name: import (verbose, 150 s cap)
         run: |
-          timeout -s INT 150 .godot-bin/godot --headless --verbose --path . --import > imp.log 2>&1; echo "exit $?"
+          timeout -s INT 150 .godot-bin/godot --headless --verbose --path . --import > imp.log 2>&1 || echo "exit $?"
           grep -vE 'mesh_storage|Parameter "m"' imp.log | tail -n 80
       - name: second import
         run: |
-          timeout -s INT 100 .godot-bin/godot --headless --path . --import > imp2.log 2>&1; echo "exit $?"; tail -n 30 imp2.log
+          timeout -s INT 100 .godot-bin/godot --headless --path . --import > imp2.log 2>&1 || echo "exit $?"; tail -n 30 imp2.log
           ls .godot; cat .godot/extension_list.cfg || true
       - name: ldd
         run: ldd addons/godotsteam/linux64/libgodotsteam.linux.template_debug.x86_64.so | head -20
