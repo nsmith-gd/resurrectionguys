@@ -26,7 +26,7 @@ write "none" if something genuinely does not apply.
 | **Carry distance** | How far away a player can still pick it out, in metres. |
 | **Ducks / ducked by** | What it pushes down in the mix while it plays, and what pushes it down. |
 
-Tiers group ranks by threat type. Tier 1 is the restless dead; tier 2 is the night watch; tier 3 is survival feedback (the noise the crew makes and how the night is going).
+Tiers group ranks by threat type. Tier 1 is the restless dead; tier 2 is the night watch; tier 3 is survival feedback (the noise the crew makes and how the night is going); tier 4 is the churchyard ambience everything else sits on.
 Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rules** at the end.
 
 ## Rank at a glance
@@ -42,6 +42,7 @@ Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rule
 | 7 | Lid crack | 3 | 30 m |
 | 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers |
 | 9 | Rising night | 3 | UI / ambient, everywhere |
+| 10 | Churchyard night bed | 4 | bed everywhere; bell 80 m, horse 25 m |
 
 ---
 
@@ -204,10 +205,41 @@ Covers: The rising night.
 
 ---
 
+## Tier 4: churchyard ambience
+
+The bed is what the churchyard sounds like when nothing is happening. Its job is to
+make the place feel like a cold, slightly ridiculous 1820s night, and to get out of
+the way of everything above it. It carries no threat; two parts of it are landmarks.
+
+### Rank 10: Churchyard night bed
+
+| Field | Value |
+|---|---|
+| **Rank** | 10 |
+| **Cue** | Churchyard night bed |
+| **What the player hears** | **The bed** (not from anywhere): a soft, gusty wind through yew trees and over headstones, with leaves skittering now and then, and a distant owl hooting at long, irregular gaps. **Church bell** (world-positioned): one deep, slightly cracked bell tolling the hour from the tower, with a lazy wobble on the last stroke. **Wagon horse** (world-positioned): a bored horse at the wagon, snorting, shifting its hooves, jingling its harness and occasionally letting out a long, judgemental sigh. Signature: wind + owl is "nothing is happening"; the bell and the horse are the only sounds that tell you where things are. |
+| **Decision it drives** | None by itself: it's the quiet that makes every other cue stand out. The bell and horse help with where am I: the bell marks the church and how far through the night it is; the horse marks the wagon in the dark, so the crew can haul toward it by ear. |
+| **World or UI** | Wind and owl: the bed, heard everywhere, not from a place. Church bell: world-positioned at the church tower. Wagon horse: world-positioned at the wagon. |
+| **Where** | Bed: the whole churchyard. Bell: the church tower. Horse: the wagon spot by the gate. |
+| **Night phase** | Early, mid, late, dawn. The bell tolls the hour (and once at each phase change); the horse is there all night. |
+| **Carry distance** | Bed: everywhere. Church bell: 80 m (the whole churchyard and beyond). Wagon horse: 25 m (you hear it as you get near the wagon, not from the far graves). Hearing radius for the dead and the watch: none; the night itself draws no attention. |
+| **Ducks / ducked by** | Ducks nothing. Ducked by everything in tiers 1-3 (see the headroom rules below). |
+
+### Headroom rules for the bed
+
+1. **Always below tiers 1-3.** At its normal level the bed is quieter than the quietest tier 1-3 cue at the edge of its carry distance. If a player can hear a cue at all, the bed never covers it. The coffin stirring knock (8 m, the quietest threat) is the yardstick.
+2. **Ducks hard under tiers 1 and 2.** While Creature hunting, Spotted alarm, Creature rising, Coffin stirring (for players within its 8 m) or Watchman approaching is playing, the whole bed drops to about a quarter of its level, bell and horse included. It comes back over about 2 seconds after the cue ends, so the threat leaves a silence behind it.
+3. **Ducks gently under tier 3.** Under Crewmate down, Lid crack and Dig noise the bed drops to about half. Rising night is designed to sit alongside it and doesn't duck it.
+4. **Thins out as the night gets later.** Early: full bed, wind and owl and all. Mid: the owl hoots less often. Late: the owl is gone and the wind drops to a thin whistle, so the churchyard sounds emptier and the crew's own noise sounds louder. Dawn: almost just the horse and the odd gust. The bell stays at full strength all night.
+5. **The horse is never silenced.** The horse is ducked like the rest of the bed, but never fully silenced, so a crew hauling the cart can still find the wagon by ear during a chase.
+
+---
+
 ## Ranking rules
 
 - Higher rank always wins the mix when cues overlap. Lower-rank cues are pushed down, never cut, so the player still knows they're there.
 - Tier 1 ranks run hunting > rising > stirring: the closer a threat is to catching someone, the louder it is in the mix.
 - **Creature vs watch, when both are live:** the dead outrank the watch only when they are actually coming for you. Creature hunting (rank 1) beats everything, including the Spotted alarm, because being caught by the dead is the faster way to go down and the alarm's message ("run") is the same anyway. The Spotted alarm (rank 2) beats every other creature cue: if the watch has seen you, that matters more than a lid splitting or a knock underground. A watchman merely walking past (rank 5) sits below all three creature cues: he is a slow, avoidable threat, and the crew must never miss the dead because of his footsteps.
 - **Tier 3 sits below all of tiers 1 and 2.** Feedback about the crew never hides a threat. Inside tier 3, a mate going down beats everything, then the lid, then digging, then the night layer.
-- In one line: **hunting > spotted > rising > stirring > approaching > crewmate down > lid crack > dig noise > rising night.**
+- **Tier 4 sits below everything.** The night bed never covers a cue from tiers 1-3; see its headroom rules.
+- In one line: **hunting > spotted > rising > stirring > approaching > crewmate down > lid crack > dig noise > rising night > night bed.**
