@@ -156,6 +156,8 @@ jobs:
         run: node tests/yard-layout.test.cjs
       - name: Dig the marked grave (index.html) in steps down to the coffin
         run: node tests/dig.test.cjs
+      - name: Crack the coffin lid (index.html) and find the body inside
+        run: node tests/lid.test.cjs
       - name: Summary
         if: always()
         run: |

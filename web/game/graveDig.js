@@ -1,11 +1,12 @@
-// Host-side grave dig: the marked grave's dirt fill, its mound, the spoil heap and the coffin.
-// Players send "dig held" intents (setHeld); the host steps the sim, which owns the progress and
+// Host-side grave dig: the marked grave's dirt fill, its mound, the spoil heap and the coffin lid.
+// Players send "dig held" (setHeld) and "pry held" (setPry) intents; the host steps the sim, which owns the progress and
 // the physics colliders for the current depth. `state` is the replicated part: a view (the local
 // one now, clients later) only renders from it, and the walker reads its footing from surfaceAt().
 import { addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
 
 export const DIG_DEFAULTS = {
   seconds: 20,      // hold time from untouched to the coffin exposed
+  prySeconds: 1.5,  // hold time to crack the lid once the coffin is bare
   steps: 7,         // the dirt drops in this many visible steps
   moundH: 0.4,      // the undug grave's mound
   heapH: 0.75,      // the spoil heap beside the grave when it's all out
@@ -25,12 +26,14 @@ export class GraveDig {
     this.coffinTop = -pit.depth + c.h;           // lid top
     this.heap = { cx: pit.cx, cz: pit.cz - pit.hz - 0.95, rx: 1.25, rz: 0.75 }; // far (north) side: the approach from the gate stays clear
     this.mound = { cx: pit.cx, cz: pit.cz, rx: pit.hx + 0.25, rz: pit.hz + 0.2 };
-    this.state = { progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false };
+    this.state = { progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false };
     this.held = new Set();
+    this.pry = new Set();
     this.colliders = { fill: null, mound: null, heap: null, lid: null };
     this._buildCoffin();
     this._apply(this.levelFor(this.state.progress));
-    this.onStep = null; // (level, steps) => void
+    this.onStep = null;    // (level, steps) => void
+    this.onLidOff = null;  // () => void: the lid came off (the body is freed)
   }
 
   get steps() { return this.p.steps; }
@@ -45,9 +48,18 @@ export class GraveDig {
   /** A player holds or lets go of the dig input (host only). */
   setHeld(playerId, held) { if (held) this.held.add(playerId); else this.held.delete(playerId); }
 
+  /** A player holds or lets go of the pry input (host only). Does nothing until the coffin is bare. */
+  setPry(playerId, held) { if (held) this.pry.add(playerId); else this.pry.delete(playerId); }
+  get canPry() { return this.done && this.state.lidOn; }
+
   /** One host step. */
   step(dt) {
     const s = this.state;
+    s.prying = this.pry.size > 0 && this.canPry;
+    if (s.prying) {
+      s.lid = Math.min(1, s.lid + dt / this.p.prySeconds);
+      if (s.lid >= 1) { this.removeLid(); s.prying = false; this.onLidOff?.(); }
+    }
     s.digging = this.held.size > 0 && !this.done;
     if (!s.digging) return;
     s.progress = Math.min(1, s.progress + dt / this.p.seconds);
@@ -58,7 +70,7 @@ export class GraveDig {
   /** Lid off (used by the crack-the-lid step and ?dug). */
   removeLid() {
     if (!this.state.lidOn) return;
-    this.state.lidOn = false;
+    this.state.lidOn = false; this.state.lid = 1;
     this._drop('lid');
   }
 

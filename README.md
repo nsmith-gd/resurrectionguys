@@ -65,6 +65,10 @@ about 20 s, and letting go keeps the progress. The dirt drops in 7 steps while t
 until a closed coffin sits at the bottom of a 1.45 m pit. The dig runs in the host-side physics sim
 (`web/game/graveDig.js`): players send "dig held", and the sim owns the depth and the colliders (`tests/dig.test.cjs`).
 `?dig=fast` digs in about 3 s.
+**Crack the lid:** once the coffin is bare, hold E at the rim or down in the pit. A bar fills over about 1.5 s
+while the lid creaks up, and letting go pauses it. When the bar is full, the lid flips out onto the turf past the
+grave's foot and the ragdoll lies in the coffin, ready to grab (`tests/lid.test.cjs`). The pry progress lives in the
+same host-side grave sim as the dig.
 URL options: `?night` opens the look-dev night plot (open grave, lantern, moon; `?still=1..4`, `?grey=1` and
 `?audio` imply it). `?dug` starts the marked grave dug out, lid off, with the body in the coffin. `?view=top` gives a plan view.
 
