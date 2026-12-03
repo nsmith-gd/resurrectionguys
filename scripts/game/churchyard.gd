@@ -4,8 +4,13 @@ extends Node3D
 ## and pushes changes to clients (reliable, only on change, ~20 Hz). Late joiners
 ## get a full snapshot. Depth 0 = untouched, 1 = down to the coffin.
 ## Once the coffin is exposed, holding E at it pries the lid (pry 0..1, host-owned, pauses
-## when released). At 1 the lid flips off and a body ragdoll lies inside (host simulates
-## it and streams its pose to clients).
+## when released). At 1 the lid flips off and the coffin's OUTCOME shows:
+##   BODY     a body ragdoll lies inside (host simulates it and streams its pose to clients)
+##   LOOT     three trinkets pop out onto the turf; walk over them to pocket them
+##   EMPTY    nothing. A dead loss
+##   CREATURE something climbs out (placeholder hostile, group "creature")
+## The host rolls every grave's outcome at the start of the night and sends the table to
+## clients, so everyone sees the same thing when a lid comes off.
 
 ## Grave centres (x, z). Headstones stand at the north (-Z) end. Grouped by how far
 ## the haul back to the wagon (by the south gate) is:
@@ -27,6 +32,17 @@ const PRY_TIME := 1.5          # seconds of holding E to crack a lid
 const POSE_SEND_TICKS := 2     # stream a moving body's pose every N physics ticks (30 Hz)
 
 const CoffinBody := preload("res://scripts/game/coffin_body.gd")
+const Creature := preload("res://scripts/game/creature.gd")
+enum { OUT_BODY, OUT_LOOT, OUT_EMPTY, OUT_CREATURE }
+const OUTCOME_NAMES := ["body", "loot", "empty", "creature"]
+## Odds for graves outside the gate group (body, loot, empty, creature).
+const OUTCOME_WEIGHTS := [45.0, 25.0, 20.0, 10.0]
+## Graves 1-4 by the gate always hold one of each outcome (shuffled), so a crew can see
+## all four in a single night without crossing the whole yard.
+const SAMPLER_GRAVES := [1, 2, 3, 4]
+const LOOT_SPOTS: Array[Vector3] = [Vector3(-0.45, 0, 1.4), Vector3(0.45, 0, 1.5), Vector3(0, 0, 1.95)]
+const LOOT_REACH := 0.9        # walk this close to a trinket to pocket it
+const LOOT_DELAY_MS := 700     # trinkets can't be grabbed until they've landed
 const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
 ## The first night's forced grave ("the boss's grave"): the one by the gate, a short haul.
 const BOSS_GRAVE := 0
@@ -41,6 +57,15 @@ const BANKED := 2.0
 var depths := PackedFloat32Array()
 var pry := PackedFloat32Array() # 0..1 per grave; 1 = lid off, body inside
 var bodies := {} # grave index -> CoffinBody
+## What each coffin holds (OUT_*). Host rolls it; clients get the table.
+var outcomes := PackedByteArray()
+## Per grave: bit k set = trinket k still lying there. Host-owned.
+var loot_left := PackedByteArray()
+## Trinkets pocketed this night, whole crew (host-owned, replicated).
+var loot_total := 0
+var creatures := {} # grave index -> Creature
+var _opened_ms := {} # host: grave -> when its lid came off (loot landing delay)
+var _loot_dirty := false
 var _pry_dirty := {}
 var _pose_tick := 0
 var _graves: Array[Node3D] = []
@@ -65,6 +90,9 @@ func _ready() -> void:
 	process_physics_priority = -100 # roll the digger count before players dig this tick
 	depths.resize(GRAVE_SPOTS.size())
 	pry.resize(GRAVE_SPOTS.size())
+	outcomes.resize(GRAVE_SPOTS.size())
+	loot_left.resize(GRAVE_SPOTS.size())
+	roll_outcomes()
 	for i in GRAVE_SPOTS.size():
 		var g := _make_grave(i)
 		g.position = Vector3(GRAVE_SPOTS[i].x, 0, GRAVE_SPOTS[i].y)
@@ -247,6 +275,7 @@ func _physics_process(_delta: float) -> void:
 	_drag_now = {}
 	if multiplayer.is_server():
 		_bank_arrivals()
+		_pick_up_loot()
 	if not multiplayer.is_server() or bodies.is_empty() or not _online():
 		return
 	_pose_tick += 1
@@ -269,11 +298,67 @@ func _bank_arrivals() -> void:
 			_bank(i)
 
 
+## Host: anyone standing on a landed trinket pockets it.
+func _pick_up_loot() -> void:
+	var now := Time.get_ticks_msec()
+	for i in loot_left.size():
+		if loot_left[i] == 0 or pry[i] < 1.0 or now - int(_opened_ms.get(i, 0)) < LOOT_DELAY_MS:
+			continue
+		for p in get_tree().get_nodes_in_group("crew"):
+			var pp: Vector3 = (p as Node3D).global_position
+			for k in LOOT_SPOTS.size():
+				if (loot_left[i] & (1 << k)) == 0:
+					continue
+				var lp := loot_position(i, k)
+				if Vector2(pp.x, pp.z).distance_to(Vector2(lp.x, lp.z)) <= LOOT_REACH:
+					loot_left[i] = loot_left[i] & ~(1 << k) & 0xff
+					loot_total += 1
+					_loot_dirty = true
+					_show_loot(i, true)
+					print("[Churchyard] trinket pocketed at grave %d (%d tonight)" % [i, loot_total])
+
+
+## World position of trinket k from grave i.
+func loot_position(i: int, k: int) -> Vector3:
+	return _graves[i].global_position + LOOT_SPOTS[k]
+
+
+## Host: roll what every coffin holds. The boss's grave always holds a body; graves 1-4
+## hold one of each outcome; the rest are weighted random.
+func roll_outcomes(seed_value: int = -1) -> void:
+	var rng := RandomNumberGenerator.new()
+	if seed_value >= 0:
+		rng.seed = seed_value
+	else:
+		rng.randomize()
+	for i in outcomes.size():
+		outcomes[i] = rng.rand_weighted(PackedFloat32Array(OUTCOME_WEIGHTS))
+	outcomes[BOSS_GRAVE] = OUT_BODY
+	var sampler := [OUT_BODY, OUT_LOOT, OUT_EMPTY, OUT_CREATURE]
+	for k in range(sampler.size() - 1, 0, -1): # Fisher-Yates with our rng
+		var j := rng.randi_range(0, k)
+		var tmp = sampler[k]
+		sampler[k] = sampler[j]
+		sampler[j] = tmp
+	for k in SAMPLER_GRAVES.size():
+		outcomes[SAMPLER_GRAVES[k]] = sampler[k]
+	for i in loot_left.size():
+		loot_left[i] = (1 << LOOT_SPOTS.size()) - 1 if outcomes[i] == OUT_LOOT else 0
+	loot_total = 0
+	if multiplayer.is_server() and is_inside_tree() and _online():
+		_recv_outcomes.rpc(outcomes)
+		_recv_loot.rpc(loot_left, loot_total)
+
+
 func _online() -> bool:
 	return multiplayer.has_multiplayer_peer() and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer
 
 
 func _process(delta: float) -> void:
+	if multiplayer.is_server() and _loot_dirty:
+		_loot_dirty = false
+		if _online():
+			_recv_loot.rpc(loot_left, loot_total)
 	if multiplayer.is_server() and not _pry_dirty.is_empty():
 		var pidx := PackedInt32Array(_pry_dirty.keys())
 		var pvals := PackedFloat32Array()
@@ -301,6 +386,8 @@ func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
 		var idx := PackedInt32Array(range(depths.size()))
 		_recv_depths.rpc_id(id, idx, depths)
+		_recv_outcomes.rpc_id(id, outcomes)
+		_recv_loot.rpc_id(id, loot_left, loot_total)
 		_recv_pry.rpc_id(id, idx, pry)
 		for i in bodies:
 			_recv_pose_reliable.rpc_id(id, i, bodies[i].get_pose())
@@ -322,6 +409,23 @@ func _recv_pry(idx: PackedInt32Array, vals: PackedFloat32Array) -> void:
 		_apply_lid(idx[k], was > 0.0 or vals[k] < 1.0)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _recv_outcomes(table: PackedByteArray) -> void:
+	if table.size() == outcomes.size():
+		outcomes = table
+
+
+@rpc("authority", "call_remote", "reliable")
+func _recv_loot(left: PackedByteArray, total: int) -> void:
+	if left.size() != loot_left.size():
+		return
+	loot_left = left
+	loot_total = total
+	for i in loot_left.size():
+		if pry[i] >= 1.0 and outcomes[i] == OUT_LOOT:
+			_show_loot(i, false)
+
+
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _recv_pose(i: int, pose: PackedFloat32Array) -> void:
 	if bodies.has(i):
@@ -341,6 +445,8 @@ func reset() -> void:
 		pry[i] = 0.0
 		_apply(i)
 		_apply_lid(i, false)
+	if multiplayer.is_server():
+		roll_outcomes()
 
 
 # --- the lid -------------------------------------------------------------------
@@ -352,9 +458,7 @@ func _apply_lid(i: int, animate: bool) -> void:
 	var hinge: Node3D = g.get_node("Lid")
 	var p := pry[i]
 	if p < 1.0:
-		if bodies.has(i):
-			bodies[i].queue_free()
-			bodies.erase(i)
+		_clear_contents(i)
 		hinge.set_meta("flipped", false)
 		# Creaks up a few degrees as the nails give.
 		hinge.rotation.z = deg_to_rad(6.0) * p
@@ -376,11 +480,119 @@ func _apply_lid(i: int, animate: bool) -> void:
 	if p >= BANKED:
 		_show_sack(i)
 		return
-	var body := CoffinBody.new()
-	body.name = "Body"
-	g.add_child(body)
-	body.build(multiplayer.is_server())
-	bodies[i] = body
+	_opened_ms[i] = Time.get_ticks_msec()
+	match int(outcomes[i]):
+		OUT_BODY:
+			var body := CoffinBody.new()
+			body.name = "Body"
+			g.add_child(body)
+			body.build(multiplayer.is_server())
+			bodies[i] = body
+		OUT_LOOT:
+			_show_loot(i, animate)
+			_callout(i, "Loot! Walk over it", Color(1.0, 0.82, 0.3), animate)
+		OUT_EMPTY:
+			_callout(i, "Empty. Dead loss.", Color(0.75, 0.75, 0.8), animate)
+		OUT_CREATURE:
+			var c := Creature.new()
+			c.name = "Creature"
+			c.grave = i
+			c.position = Vector3(0, 0, 0.3)
+			c.rotation.y = PI # faces the foot of the grave, where whoever opened it stands
+			g.add_child(c)
+			c.build(animate)
+			creatures[i] = c
+			_callout(i, "Something's moving...", Color(1.0, 0.4, 0.3), animate)
+	print("[Churchyard] grave %d opened: %s" % [i, OUTCOME_NAMES[outcomes[i]]])
+
+
+## Lid back on (reset): take away whatever the open coffin showed.
+func _clear_contents(i: int) -> void:
+	if bodies.has(i):
+		bodies[i].queue_free()
+		bodies.erase(i)
+	if creatures.has(i):
+		creatures[i].queue_free()
+		creatures.erase(i)
+	_opened_ms.erase(i)
+	for n in _graves[i].get_children():
+		if n.name.begins_with("Loot_") or n.name == "Callout":
+			n.queue_free()
+
+
+## Trinkets lying by grave i: one gold box per bit still set in loot_left[i].
+## Appearing ones pop out of the coffin in an arc when `animate`.
+func _show_loot(i: int, animate: bool) -> void:
+	var g := _graves[i]
+	for k in LOOT_SPOTS.size():
+		var have := (loot_left[i] & (1 << k)) != 0
+		var node: Node3D = g.get_node_or_null("Loot_%d" % k)
+		if not have:
+			if node:
+				node.queue_free()
+			continue
+		if node:
+			continue
+		node = Node3D.new()
+		node.name = "Loot_%d" % k
+		node.add_to_group("loot")
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.24, 0.16, 0.18)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.75, 0.25)
+		mat.metallic = 0.8
+		mat.roughness = 0.35
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.7, 0.2)
+		mat.emission_energy_multiplier = 0.8
+		bm.material = mat
+		m.mesh = bm
+		m.position.y = 0.25
+		node.add_child(m)
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.75, 0.3)
+		light.light_energy = 0.6
+		light.omni_range = 1.4
+		light.position.y = 0.4
+		node.add_child(light)
+		g.add_child(node)
+		var spin := node.create_tween().set_loops()
+		spin.tween_property(m, "rotation:y", TAU, 2.5).from(0.0)
+		if animate:
+			node.position = Vector3(0, 0, 0)
+			var t := node.create_tween()
+			t.tween_property(node, "position:x", LOOT_SPOTS[k].x, 0.5)
+			t.parallel().tween_property(node, "position:z", LOOT_SPOTS[k].z, 0.5)
+			t.parallel().tween_property(node, "position:y", 0.9, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			t.parallel().tween_property(node, "position:y", 0.0, 0.25).set_delay(0.25).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		else:
+			node.position = LOOT_SPOTS[k]
+
+
+## A floating word over the grave when the lid comes off; fades after a few seconds.
+## Kept (faint) for EMPTY so a crew can tell a dead loss from a grave still to check.
+func _callout(i: int, text: String, color: Color, animate: bool) -> void:
+	var l := Label3D.new()
+	l.name = "Callout"
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 26
+	l.outline_size = 8
+	l.modulate = color
+	l.position = Vector3(0, 2.2, 0)
+	_graves[i].add_child(l)
+	var keep := 0.35 if outcomes[i] == OUT_EMPTY else 0.0
+	if not animate:
+		l.modulate.a = keep
+		l.visible = keep > 0.0
+		return
+	var t := l.create_tween()
+	t.tween_interval(4.0)
+	t.tween_property(l, "modulate:a", keep, 1.5)
 
 
 # --- visuals -----------------------------------------------------------------

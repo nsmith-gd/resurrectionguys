@@ -683,7 +683,7 @@ func _update_first_night(me: Node3D, delta: float) -> void:
 	var on_yard := absf(me.global_position.x) < 100.0 and absf(me.global_position.z) < 75.0 # inside the churchyard walls
 	var banked: int = _yard.banked_count()
 	_banked_label.visible = on_yard
-	_banked_label.text = "Bodies banked: %d" % banked
+	_banked_label.text = "Bodies banked: %d\nTrinkets: %d" % [banked, _yard.loot_total]
 	if banked > _banked_seen:
 		_banked_flash = 6.0
 	_banked_seen = banked

@@ -122,6 +122,7 @@ func setup(id: int, color: Color, display_name := "") -> void:
 
 
 func _ready() -> void:
+	add_to_group("crew")
 	_motor.spawn_point = position
 	if snap.size() >= SNAP_SIZE and not multiplayer.is_server():
 		_on_snapshot(snap) # late joiner: start where they really are
