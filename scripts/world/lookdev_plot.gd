@@ -39,15 +39,17 @@ func _ready() -> void:
 	add_child(player)
 	player.global_position = spawn_point()
 	player.set_look(deg_to_rad(-38.0), deg_to_rad(-12.0)) # looking at the grave and its lantern
+	player.lantern.visible = false # the post lantern is the only warm light in the look-dev plot
 	var hud := PlayerHud.new()
 	hud.player = player
 	add_child(hud)
 	var tag := Label.new()
-	tag.text = "Look-dev: night plot  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.text = "Look-dev: night plot  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
 	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	tag.position = Vector2(16, -36)
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
+	_grey_view()
 	if OS.get_cmdline_user_args().has("--boot-check"):
 		_boot_check.call_deferred()
 	elif DisplayServer.get_name() != "headless":
@@ -57,6 +59,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
+		set_greyscale(not is_greyscale())
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_BACKSPACE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
@@ -74,6 +78,15 @@ func _boot_check() -> void:
 	for n in ["Grave", "DirtPile", "Shovel", "Lantern", "Wall", "Wagon", "SwatchBoard"]:
 		if not has_node(n):
 			fails.append("missing " + n)
+	var lights: Array[String] = []
+	for l in find_children("*", "Light3D", true, false):
+		if l.is_visible_in_tree():
+			lights.append(l.name)
+	lights.sort()
+	if lights != ["LanternLight", "Moon"]:
+		fails.append("lights should be just the moon and the lantern, got %s" % [lights])
+	if not has_node("GreyView"):
+		fails.append("no F2 greyscale view")
 	if not player.is_on_floor() or absf(player.global_position.y) > 0.05:
 		fails.append("crew not standing on the ground (y=%.2f)" % player.global_position.y)
 	player.global_position = Vector3(0, 0.2, 0.3)
@@ -89,23 +102,33 @@ func _boot_check() -> void:
 	get_tree().quit(0 if fails.is_empty() else 1)
 
 
+## Lighting (#57): one cool moon, a blue-black sky and ambient, and the one warm lantern pool
+## (added in _build). Nothing else lights the plot: the crew's hand lantern is off here.
+const MOON_ENERGY := 0.75
+const AMBIENT := Color("#1d2852")   # blue-black fill: shadows stay readable on a dark screen
+const AMBIENT_ENERGY := 0.9
+const LANTERN_ENERGY := 4.0
+const LANTERN_RANGE := 3.0          # from 1.6 m up: a pool about 4.8 m across on the ground
+const LANTERN_ATTENUATION := 0.45   # flat-ish pool with a clear edge, not a long fade
+
 func _env() -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = NightPalette.VOID
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.3, 0.34, 0.5)
-	e.ambient_light_energy = 0.5
+	e.ambient_light_color = AMBIENT
+	e.ambient_light_energy = AMBIENT_ENERGY
 	e.fog_enabled = true
 	e.fog_light_color = NightPalette.VOID
-	e.fog_density = 0.04
+	e.fog_density = 0.035
 	we.environment = e
 	add_child(we)
 	var moon := DirectionalLight3D.new()
+	moon.name = "Moon"
 	moon.rotation_degrees = Vector3(-50, 35, 0)
 	moon.light_color = NightPalette.MOON
-	moon.light_energy = 0.45
+	moon.light_energy = MOON_ENERGY
 	moon.shadow_enabled = true
 	add_child(moon)
 
@@ -196,8 +219,10 @@ func _build() -> void:
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.32, 1.6, 0)
 	light.light_color = NightPalette.LANTERN
-	light.light_energy = 2.4
-	light.omni_range = 7.0
+	light.name = "LanternLight"
+	light.light_energy = LANTERN_ENERGY
+	light.omni_range = LANTERN_RANGE
+	light.omni_attenuation = LANTERN_ATTENUATION
 	light.shadow_enabled = true
 	lant.add_child(light)
 
@@ -265,4 +290,41 @@ func _board_label(parent: Node3D, at: Vector3, text: String, px: float) -> void:
 	else:
 		l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	parent.add_child(l)
+
+
+## F2 value check: a full-screen layer that shows the frame in greyscale (perceived lightness),
+## so values can be judged by eye. Off at start.
+var _grey: CanvasLayer
+
+func _grey_view() -> void:
+	_grey = CanvasLayer.new()
+	_grey.name = "GreyView"
+	_grey.layer = 5 # over the 3D view, under the HUD text
+	var r := ColorRect.new()
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
+void fragment() {
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	vec3 lin = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+	float y = dot(lin, vec3(0.2126, 0.7152, 0.0722));
+	float s = y <= 0.0031308 ? y * 12.92 : 1.055 * pow(y, 1.0 / 2.4) - 0.055;
+	COLOR = vec4(vec3(s), 1.0);
+}"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	r.material = m
+	_grey.add_child(r)
+	_grey.visible = false
+	add_child(_grey)
+
+
+func set_greyscale(on: bool) -> void:
+	_grey.visible = on
+
+
+func is_greyscale() -> bool:
+	return _grey.visible
 
