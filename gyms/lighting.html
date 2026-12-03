@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lighting gym — Resurrection Guys</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1026; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
+  #hud { position: fixed; left: 12px; top: 10px; color: #dcd2ba; font: 13px/1.4 monospace;
+         text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
+  #hud b { color: #f2a144; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
+  #cross.can, #cross.hold { border-color: #f2a144; }
+  #panel { position: fixed; right: 10px; top: 10px; width: 290px; max-height: calc(100vh - 20px); overflow-y: auto;
+           background: #0b1026e6; border: 1px solid #9fb4e855; color: #e2d9c2; font: 12px/1.3 monospace; padding: 10px 12px; box-sizing: border-box; }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; color: #f2a144; letter-spacing: .05em; }
+  #panel h2 { font-size: 11px; margin: 10px 0 4px; color: #9fb4e8; text-transform: uppercase; letter-spacing: .08em; font-weight: normal; }
+  .row { display: grid; grid-template-columns: 92px 1fr 52px; gap: 6px; align-items: center; margin: 3px 0; }
+  .row input[type=range] { width: 100%; accent-color: #f2a144; }
+  .row input[type=color] { width: 100%; height: 20px; border: 0; padding: 0; background: none; }
+  .row output { text-align: right; color: #f2a144; }
+  .tog { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
+  .tog input { accent-color: #f2a144; }
+  .btns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  button { font: inherit; background: none; color: #e2d9c2; border: 1px solid #9fb4e877; padding: 3px 7px; cursor: pointer; }
+  button:hover { border-color: #f2a144; color: #f2a144; }
+  #note { opacity: .7; margin-top: 8px; font-size: 11px; }
+  @media (max-width: 640px) { #panel { width: auto; left: 10px; top: auto; bottom: 10px; max-height: 45vh; } }
+</style>
+<script type="importmap">{ "imports": { "three": "../web/vendor/three.module.min.js", "rapier": "../web/vendor/rapier.es.js" } }</script>
+</head>
+<body>
+<div id="cross"></div>
+<div id="hud"><span id="delivered" hidden></span>Click scene to look &middot; <b>WASD</b> walk &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>G</b> value check &middot; <b>B</b> dark screen<br><span id="readout"></span></div>
+<div id="panel">
+  <h1>LIGHTING GYM</h1>
+  <h2>Moon</h2>
+  <div class="row"><label>colour</label><input type="color" data-k="moonColor"><output></output></div>
+  <div class="row"><label>intensity</label><input type="range" data-k="moonIntensity" min="0" max="8" step="0.05"><output></output></div>
+  <div class="row"><label>elevation °</label><input type="range" data-k="moonElevation" min="5" max="85" step="1"><output></output></div>
+  <div class="row"><label>angle °</label><input type="range" data-k="moonAzimuth" min="0" max="360" step="1"><output></output></div>
+  <h2>Night</h2>
+  <div class="row"><label>ambient</label><input type="range" data-k="ambient" min="0" max="3" step="0.02"><output></output></div>
+  <div class="row"><label>fog density</label><input type="range" data-k="fogDensity" min="0" max="0.15" step="0.001"><output></output></div>
+  <h2>Lantern</h2>
+  <div class="row"><label>colour</label><input type="color" data-k="lanternColor"><output></output></div>
+  <div class="row"><label>intensity</label><input type="range" data-k="lanternIntensity" min="0" max="60" step="0.5"><output></output></div>
+  <div class="row"><label>radius m</label><input type="range" data-k="lanternRadius" min="1" max="8" step="0.1"><output></output></div>
+  <h2>Screen</h2>
+  <div class="row"><label>exposure</label><input type="range" data-k="exposure" min="0.3" max="2.5" step="0.01"><output></output></div>
+  <label class="tog"><input type="checkbox" data-k="valueCheck"> value check (greyscale) <span style="opacity:.6">G</span></label>
+  <label class="tog"><input type="checkbox" data-k="darkScreen"> dark screen (exposure −30%) <span style="opacity:.6">B</span></label>
+  <h2>Stand at</h2>
+  <div class="btns">
+    <button data-at="start">start</button><button data-at="rim">grave rim</button><button data-at="grave">in the grave</button><button data-at="wagon">wagon walk</button><button data-at="far">far corner</button>
+  </div>
+  <h2>Values</h2>
+  <div class="btns"><button id="reset">reset to baked</button><button id="copy">copy values</button></div>
+  <div id="note">Baked values live in web/plot.js (LIGHT_DEFAULTS). "copy values" puts the current set on the clipboard to paste there.</div>
+</div>
+<script type="module">
+await import('../web/plot.js');
+const rg = window.rg;
+const inputs = [...document.querySelectorAll('#panel [data-k]')];
+const fmt = (k, v) => typeof v === 'boolean' ? '' : typeof v === 'string' ? v : (Math.abs(v) < 1 ? v.toFixed(3) : Math.abs(v) < 10 ? v.toFixed(2) : v.toFixed(0));
+function sync() {
+  for (const el of inputs) {
+    const k = el.dataset.k, v = rg.LIGHT[k];
+    if (el.type === 'checkbox') el.checked = v; else el.value = v;
+    const out = el.parentElement.querySelector('output'); if (out) out.textContent = fmt(k, v);
+  }
+}
+for (const el of inputs) {
+  el.addEventListener('input', () => {
+    const k = el.dataset.k;
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : parseFloat(el.value);
+    rg.applyLight({ [k]: v }); sync();
+  });
+}
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyG') { rg.applyLight({ valueCheck: !rg.LIGHT.valueCheck }); sync(); }
+  if (e.code === 'KeyB') { rg.applyLight({ darkScreen: !rg.LIGHT.darkScreen }); sync(); }
+});
+document.getElementById('reset').onclick = () => { rg.applyLight({ ...rg.LIGHT_DEFAULTS }); sync(); };
+document.getElementById('copy').onclick = async () => {
+  const { valueCheck, darkScreen, ...vals } = rg.LIGHT;
+  const txt = JSON.stringify(vals, null, 2);
+  try { await navigator.clipboard.writeText(txt); } catch { prompt('Copy these values', txt); }
+};
+const AT = { start: [-6.2, 2.4, -1.2, -0.2], rim: [-3.4, -1.5, 2.56, -0.45], grave: [-3.5, 0.3, -1.57, 0.05],
+             wagon: [-0.5, 1.8, -1.25, -0.1], far: [6.3, 4.3, 0.95, -0.15] };
+for (const b of document.querySelectorAll('[data-at]')) b.onclick = () => {
+  const [x, z, yaw, pitch] = AT[b.dataset.at];
+  rg.player.pos.set(x, rg.groundHeight(x, z), z); rg.player.vel.set(0, 0, 0); rg.player.yaw = yaw; rg.player.pitch = pitch;
+};
+const q = new URLSearchParams(location.search);
+if (q.get('grey') === '1') rg.applyLight({ valueCheck: true });
+if (q.get('dark') === '1') rg.applyLight({ darkScreen: true });
+sync();
+</script>
+</body>
+</html>
