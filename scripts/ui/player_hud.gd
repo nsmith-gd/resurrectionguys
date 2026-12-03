@@ -58,7 +58,9 @@ func _process(_delta: float) -> void:
 	_cross.position = c - _cross.size * 0.5
 	_cross.color = Color(0.95, 0.77, 0.42) if hot else Color(0.91, 0.89, 0.82, 0.8)
 
-	if carry.held:
+	if player.is_ragdolled:
+		_prompt.text = "Flat on your back..."
+	elif carry.held:
 		_prompt.text = "Carrying %s · Left click throw · E drop" % carry.held.label
 	elif carry.looking_at:
 		_prompt.text = "E grab %s" % carry.looking_at.label

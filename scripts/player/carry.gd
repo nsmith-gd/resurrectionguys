@@ -108,6 +108,7 @@ func throw() -> void:
 	dir = dir.normalized()
 	var pv := _player.velocity
 	release()
+	_player.ignore_hits_from(prop)
 	prop.linear_velocity = Vector3(pv.x, maxf(0.0, pv.y), pv.z) + dir * speed
 	# A bit of end-over-end tumble so it reads as thrown, not launched.
 	prop.angular_velocity = Vector3.UP.cross(dir) * -4.0
