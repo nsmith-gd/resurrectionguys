@@ -21,7 +21,6 @@ const PLOT_HALF := 15.0
 const GROUND_THICK := 3.0
 
 var player: FirstPersonPlayer
-var _mats := {}
 
 
 func wagon_centre() -> Vector3:
@@ -72,7 +71,7 @@ func _boot_check() -> void:
 	for i in 30:
 		await get_tree().physics_frame
 	var fails: Array[String] = []
-	for n in ["Grave", "DirtPile", "Shovel", "Lantern", "Wall", "Wagon"]:
+	for n in ["Grave", "DirtPile", "Shovel", "Lantern", "Wall", "Wagon", "SwatchBoard"]:
 		if not has_node(n):
 			fails.append("missing " + n)
 	if not player.is_on_floor() or absf(player.global_position.y) > 0.05:
@@ -94,30 +93,21 @@ func _env() -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.035, 0.045, 0.085)
+	e.background_color = NightPalette.VOID
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.3, 0.34, 0.5)
 	e.ambient_light_energy = 0.5
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.05, 0.06, 0.1)
+	e.fog_light_color = NightPalette.VOID
 	e.fog_density = 0.04
 	we.environment = e
 	add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-50, 35, 0)
-	moon.light_color = Color(0.7, 0.75, 1.0)
+	moon.light_color = NightPalette.MOON
 	moon.light_energy = 0.45
 	moon.shadow_enabled = true
 	add_child(moon)
-
-
-func _mat(key: String, color: Color) -> StandardMaterial3D:
-	if not _mats.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.roughness = 1.0
-		_mats[key] = m
-	return _mats[key]
 
 
 func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO) -> Node3D:
@@ -148,13 +138,15 @@ func _group(n: String) -> Node3D:
 
 
 func _build() -> void:
-	var grass := _mat("grass", Color(0.2, 0.26, 0.18))
-	var dirt := _mat("dirt", Color(0.29, 0.21, 0.14))
-	var dark := _mat("pit", Color(0.16, 0.11, 0.08))
-	var stone := _mat("stone", Color(0.5, 0.5, 0.53))
-	var wallm := _mat("wall", Color(0.34, 0.33, 0.32))
-	var wood := _mat("wood", Color(0.3, 0.2, 0.12))
-	var iron := _mat("iron", Color(0.12, 0.12, 0.13))
+	# Every surface is one of the 8 night-palette colours with its own surface cue (NightPalette).
+	var P := NightPalette
+	var grass := P.material("turf", "turf", P.TURF)
+	var dirt := P.material("dirt", "dirt", P.DIRT)
+	var dark := P.material("pit", "dirt", P.shade(P.DIRT, 0.6))     # grave floor: dirt in shadow
+	var stone := P.material("stone", "stone", P.STONE)
+	var wallm := P.material("wall", "stone", P.shade(P.STONE, 0.72)) # old wall: weathered headstone stone
+	var wood := P.material("wood", "wood", P.WOOD)
+	var iron := P.flat("iron", P.VOID)                               # bare iron reads as the night void
 
 	# Ground: four slabs around the grave's hole, so the grave is a real pit you can stand in.
 	var gx := GRAVE_WIDTH * 0.5
@@ -200,10 +192,10 @@ func _build() -> void:
 	lant.position = Vector3(-gx - 0.45, 0, -gz + 0.2)
 	_box(lant, Vector3(0, 0.9, 0), Vector3(0.08, 1.8, 0.08), wood)
 	_box(lant, Vector3(0.18, 1.78, 0), Vector3(0.36, 0.05, 0.05), wood, false)
-	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.16, 0.24, 0.16), _mat("glass", Color(1.0, 0.75, 0.4)), false)
+	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.16, 0.24, 0.16), NightPalette.flat("glass", NightPalette.LANTERN, 2.0), false)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.32, 1.6, 0)
-	light.light_color = Color(1.0, 0.68, 0.36)
+	light.light_color = NightPalette.LANTERN
 	light.light_energy = 2.4
 	light.omni_range = 7.0
 	light.shadow_enabled = true
@@ -235,3 +227,42 @@ func _build() -> void:
 			wagon.add_child(wh)
 	for sx in [-0.45, 0.45]:
 		_box(wagon, Vector3(sx, 0.4, wsz.z * 0.5 + 1.2), Vector3(0.07, 0.07, 2.6), wood, false, Vector3(deg_to_rad(12), 0, 0))
+
+	_swatch_board()
+
+
+## Material swatch board at the plot's west edge, along the wall: the four material cubes
+## (dirt, stone, wood, cloth) twice, one set out in the moonlight and one set in the lantern's
+## pool, on a dirt plinth. Labels name each half.
+const BOARD_Z := -2.4
+const BOARD_LANTERN_X := -1.0 # centre of the set in the lantern pool
+const BOARD_MOON_X := -8.0    # centre of the set out in the moonlight
+
+func _swatch_board() -> void:
+	var P := NightPalette
+	var board := _group("SwatchBoard")
+	var kinds := [["dirt", P.DIRT], ["stone", P.STONE], ["wood", P.WOOD], ["cloth", P.CLOTH]]
+	for half in [["UNDER MOONLIGHT", BOARD_MOON_X], ["UNDER THE LANTERN", BOARD_LANTERN_X]]:
+		var cx: float = half[1]
+		_box(board, Vector3(cx, 0.06, BOARD_Z), Vector3(3.0, 0.12, 0.8), P.material("dirt", "dirt", P.DIRT))
+		for k in kinds.size():
+			var x := cx + (k - 1.5) * 0.7
+			_box(board, Vector3(x, 0.12 + 0.25, BOARD_Z), Vector3(0.5, 0.5, 0.5), P.material(kinds[k][0], kinds[k][0], kinds[k][1]))
+			_board_label(board, Vector3(x, 0.03, BOARD_Z + 0.55), String(kinds[k][0]).to_upper(), 0.004)
+		_board_label(board, Vector3(cx, 1.2, BOARD_Z - 0.5), half[0], 0.005)
+
+
+func _board_label(parent: Node3D, at: Vector3, text: String, px: float) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.pixel_size = px
+	l.font_size = 48
+	l.position = at
+	l.modulate = Color(NightPalette.CLOTH, 0.5)
+	l.outline_size = 0
+	if at.y < 0.1:
+		l.rotation_degrees = Vector3(-90, 0, 0) # lies on the ground in front of its cube
+	else:
+		l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	parent.add_child(l)
+
