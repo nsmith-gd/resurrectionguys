@@ -36,6 +36,8 @@ const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); 
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });
   const open = async (url) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    // What the overlay said when the page was first parsed (the game may finish loading before the test looks).
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__firstBoot = document.getElementById('boot')?.innerText || ''; }));
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
@@ -47,7 +49,7 @@ const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); 
   {
     const server = await serve(null);
     const { page, errors } = await open(`http://localhost:${server.address().port}/index.html`);
-    const first = await bootText(page);
+    const first = await page.evaluate(() => window.__firstBoot);
     check(/Loading/.test(first), `shows a loading line first ("${first.replace(/\s+/g, ' ').trim()}")`);
     const t0 = Date.now();
     await page.waitForFunction(() => window.RGBoot.state !== 'loading', null, { timeout: 40000 }).catch(() => {});
