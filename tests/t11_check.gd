@@ -54,7 +54,7 @@ func _ready() -> void:
 	var blocked := 0
 	for b in free:
 		blocked += 1 - b
-	check(free[_cell_of(Vector2(0, -22), nx, nz)] == 0 and free[_cell_of(Vector2(ChurchyardMap.WAGON.x, ChurchyardMap.WAGON.z), nx, nz)] == 0,
+	check(free[_cell_of(ChurchyardMap.CHURCH_NAVE.get_center(), nx, nz)] == 0 and free[_cell_of(Vector2(ChurchyardMap.WAGON.x, ChurchyardMap.WAGON.z), nx, nz)] == 0,
 			"the scan sees solid things: church and wagon are blocked (%d of %d cells blocked)" % [blocked, free.size()])
 
 	# Dijkstra-ish BFS (8-neighbour) from the spawn: path distance in metres.

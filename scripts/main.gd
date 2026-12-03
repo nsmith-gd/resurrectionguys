@@ -28,9 +28,11 @@ enum MapId { PLOT, CHURCHYARD }
 const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
 const NET_TEST_PORT := 24690 # Net Test's background host (kept off the normal port)
-const CAM_DISTANCE := 3.6       # third-person camera, metres behind your head
-const CAM_SHOULDER := 0.45      # ... and this far to the right, over the shoulder
-const CAM_PITCH := Vector2(-1.25, 0.95) # look down / up limits for the camera
+# First person (director call: keeps the door open for VR). The spring arm stays at zero
+# length; raise CAM_DISTANCE / CAM_SHOULDER to get a third-person camera back for tests.
+const CAM_DISTANCE := 0.0       # metres behind your eyes
+const CAM_SHOULDER := 0.0       # ... and this far to the right
+const CAM_PITCH := Vector2(-PI / 2.0 + 0.01, PI / 2.0 - 0.01) # look down / up limits
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
@@ -44,7 +46,7 @@ var _players: Node3D
 var _spawner: MultiplayerSpawner
 var _yard: Node3D
 var _overview: Camera3D
-var _follow: Camera3D # local third-person camera, on the end of _arm
+var _follow: Camera3D # local first-person camera, on the end of _arm
 var _arm: SpringArm3D # pulls the camera in when a grave, wall or mate is behind you
 var _pause: Control
 var _hud: Label
@@ -122,7 +124,7 @@ func _build_world() -> void:
 	e.ambient_light_energy = 0.55
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.07, 0.08, 0.16)
-	e.fog_density = 0.018
+	e.fog_density = 0.011
 	e.fog_sky_affect = 0.25
 	env.environment = e
 	add_child(env)
@@ -154,13 +156,12 @@ func _build_world() -> void:
 
 	_overview = Camera3D.new()
 	_overview.name = "OverviewCamera"
-	_overview.position = Vector3(0, 52, 66)
+	_overview.position = Vector3(0, 100, 128)
 	_overview.rotation_degrees = Vector3(-42, 0, 0)
 	add_child(_overview)
 	_overview.make_current()
-	# Third-person follow camera: a spring arm from just above your shoulder back toward the
-	# camera. It sweeps a small sphere, so it slides in front of graves and walls instead of
-	# poking through them.
+	# Follow camera on a spring arm (zero length = first person). With a length it sweeps a
+	# small sphere, so it slides in front of graves and walls instead of poking through.
 	_arm = SpringArm3D.new()
 	_arm.name = "CameraArm"
 	_arm.spring_length = CAM_DISTANCE
@@ -436,9 +437,9 @@ func _process(_delta: float) -> void:
 	_hud.text = ""
 	_pry_box.visible = false
 	if me:
-		# Third person: pivot above your head, smoothed between physics ticks; look straight
+		# Eyes (or the arm's pivot), smoothed between physics ticks; look straight
 		# from input so turning never waits on the network.
-		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + 0.15, 0)
+		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
 		var right := Vector3(cos(me.look_yaw), 0, -sin(me.look_yaw))
 		_arm.add_excluded_object(me.get_rid())
 		_arm.global_position = head + right * CAM_SHOULDER
@@ -583,7 +584,7 @@ func _on_session_started(is_host: bool) -> void:
 		_status.text = "Joined the host."
 		_ping_loop()
 	if _smoke:
-		get_tree().create_timer(7.0).timeout.connect(_smoke_check)
+		get_tree().create_timer(10.0).timeout.connect(_smoke_check)
 
 
 func _on_player_joined(id: int) -> void:

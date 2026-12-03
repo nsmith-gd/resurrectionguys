@@ -2,7 +2,7 @@ extends RefCounted
 ## Greybox churchyard map (L0): the playable ground around the 20 graves.
 ## Static geometry, built identically on every peer. Layout (metres, -Z = north):
 ##
-##   - Walled yard 92 x 68 m, stone wall taller than any jump.
+##   - Walled yard 184 x 136 m, stone wall taller than any jump.
 ##   - Gate in the south wall (x = 0). The wagon stands just inside it on a gravel
 ##     apron: the crew spawn here and haul everything back here.
 ##   - Main path gate -> church tower, a cross path east-west, and a path down each
@@ -12,15 +12,15 @@ extends RefCounted
 ##
 ## Grave spots themselves live in churchyard.gd (GRAVE_SPOTS); this file avoids them.
 
-const HALF := Vector2(46.0, 34.0)      # interior half-extents (x, z)
+const HALF := Vector2(92.0, 68.0)      # interior half-extents (x, z)
 const WALL_H := 1.8
 const WALL_T := 0.5
 const GATE_HALF := 2.5                  # gate opening half-width, south wall at x = 0
-const SPAWN := Vector3(0.0, 0.0, 27.0)  # crew arrive just inside the gate, by the wagon
-const WAGON := Vector3(6.5, 0.0, 29.0)  # the hearse wagon: bank bodies here
+const SPAWN := Vector3(0.0, 0.0, 61.0)  # crew arrive just inside the gate, by the wagon
+const WAGON := Vector3(6.5, 0.0, 63.0)  # the hearse wagon: bank bodies here
 
-const CHURCH_TOWER := Rect2(-3.0, -14.0, 6.0, 6.0)   # x, z, w, d
-const CHURCH_NAVE := Rect2(-6.0, -32.0, 12.0, 18.0)
+const CHURCH_TOWER := Rect2(-3.0, -34.0, 6.0, 6.0)   # x, z, w, d
+const CHURCH_NAVE := Rect2(-6.0, -52.0, 12.0, 18.0)
 
 # Palette: matches the #35 night swatches in spirit (turf, dirt, stone, wood).
 const C_TURF := Color(0.15, 0.19, 0.12)
@@ -100,13 +100,13 @@ static func _walls(root: Node3D) -> void:
 		_box(w, Vector3(s.x, WALL_H, s.y), Vector3(c.x, WALL_H * 0.5, c.y), stone)
 		_box(w, Vector3(s.x + 0.12, 0.12, s.y + 0.12), Vector3(c.x, WALL_H + 0.06, c.y), cap, false)
 	# Buttress piers every ~8 m break the long runs up in silhouette.
-	for i in range(-5, 6):
+	for i in range(-11, 12):
 		for z in [-hz, hz]:
 			var x := i * 8.0
 			if z > 0 and absf(x) < GATE_HALF + 1.0:
 				continue
 			_box(w, Vector3(0.8, WALL_H + 0.25, 0.8), Vector3(x, (WALL_H + 0.25) * 0.5, z), stone)
-	for i in range(-3, 4):
+	for i in range(-8, 9):
 		for x in [-hx, hx]:
 			_box(w, Vector3(0.8, WALL_H + 0.25, 0.8), Vector3(x, (WALL_H + 0.25) * 0.5, i * 8.0 + 2.0), stone)
 	# Gate pillars and two iron gate leaves standing open, inward.
@@ -132,11 +132,11 @@ static func _paths(root: Node3D) -> void:
 	var church_front := CHURCH_TOWER.position.y + CHURCH_TOWER.size.y
 	var strips := [ # Rect2(x, z, w, d)
 		Rect2(-1.5, church_front, 3.0, HALF.y + WALL_T - church_front),     # main path, gate -> tower
-		Rect2(-HALF.x + 2.0, 8.5, HALF.x * 2 - 4.0, 3.0),                   # cross path
-		Rect2(-11.0, -HALF.y + 2.0, 2.0, 8.5 + HALF.y - 2.0),               # west of church
-		Rect2(9.0, -HALF.y + 2.0, 2.0, 8.5 + HALF.y - 2.0),                 # east of church
+		Rect2(-HALF.x + 2.0, 18.5, HALF.x * 2 - 4.0, 3.0),                  # cross path
+		Rect2(-11.0, -HALF.y + 2.0, 2.0, 18.5 + HALF.y - 2.0),              # west of church
+		Rect2(9.0, -HALF.y + 2.0, 2.0, 18.5 + HALF.y - 2.0),                # east of church
 		Rect2(-11.0, -HALF.y + 2.0, 22.0, 2.0),                             # behind the church
-		Rect2(-8.0, 25.0, 20.0, 8.5),                                       # gravel apron by the wagon
+		Rect2(-8.0, 59.0, 20.0, 9.5),                                       # gravel apron by the wagon
 	]
 	for r: Rect2 in strips:
 		_box(p, Vector3(r.size.x, 0.02, r.size.y), Vector3(r.position.x + r.size.x * 0.5, 0.01, r.position.y + r.size.y * 0.5), gravel, false)
@@ -209,9 +209,10 @@ static func _wagon(root: Node3D) -> void:
 
 static func _yews(root: Node3D) -> void:
 	# Dark yews for silhouette, clear of the graves and paths.
-	var spots := [Vector3(-14, 0, -30), Vector3(14, 0, -30), Vector3(-4.5, 0, 14.5), Vector3(4.5, 0, 14.5),
-			Vector3(-42, 0, 30), Vector3(42, 0, 28), Vector3(-30, 0, 2), Vector3(30, 0, -22),
-			Vector3(-24, 0, 29), Vector3(26, 0, 22)]
+	var spots := [Vector3(-15, 0, -50), Vector3(15, 0, -50), Vector3(-4.5, 0, 25), Vector3(4.5, 0, 25),
+			Vector3(-84, 0, 60), Vector3(84, 0, 56), Vector3(-60, 0, 4), Vector3(60, 0, -44),
+			Vector3(-48, 0, 58), Vector3(52, 0, 44), Vector3(-30, 0, -60), Vector3(36, 0, 30),
+			Vector3(-70, 0, -30), Vector3(80, 0, -58), Vector3(-20, 0, 6), Vector3(24, 0, -20)]
 	var trunk_mat := _mat(Color(0.16, 0.11, 0.08))
 	var leaf_mat := _mat(C_YEW)
 	for i in spots.size():
