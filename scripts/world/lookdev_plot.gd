@@ -44,17 +44,20 @@ func _ready() -> void:
 	_ots_setup()
 	if OS.get_cmdline_user_args().has("--lookdev-ots"):
 		set_ots(true)
+	_stills_setup()
 	var hud := PlayerHud.new()
 	hud.player = player
 	add_child(hud)
 	var tag := Label.new()
-	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
 	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	tag.position = Vector2(16, -36)
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--boot-check"):
+	if OS.get_cmdline_user_args().has("--stills"):
+		_auto_stills.call_deferred()
+	elif OS.get_cmdline_user_args().has("--boot-check"):
 		_boot_check.call_deferred()
 	elif DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -63,6 +66,10 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_4:
+		snap_still(event.keycode - KEY_0)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
+		save_screenshot()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
 		set_ots(not is_ots())
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
@@ -433,4 +440,113 @@ func _cast(from: Vector3, to: Vector3) -> Vector3:
 	q.exclude = [player.get_rid()]
 	var r := get_world_3d().direct_space_state.cast_motion(q)
 	return from + (to - from) * r[0]
+
+
+## Camera stills (#59): keys 1–4 snap the gameplay camera to four fixed look-dev presets, placing
+## the crew body where the shot needs it. V (or moving off with WASD) goes back to playing.
+##   1 wide over the plot · 2 over the shoulder, standing in the grave
+##   3 lantern close-up: the warm pool fading into moonlight · 4 the wagon with the body beside it
+## F12 saves what's on screen (without the HUD text) to the user folder's screenshots/.
+## --stills [--stills-dir=PATH] takes all four in colour and greyscale, saves them, and quits.
+const STILLS := [
+	{"name": "wide", "feet": Vector3(-1.2, 0, 1.3), "yaw": -35.0, "pitch": 0.0,
+		"cam": Vector3(-6.0, 4.2, 11.5), "at": Vector3(0.0, 0.0, 1.0), "fov": 60.0},
+	{"name": "grave-over-the-shoulder", "feet": Vector3(0, -1.45, 0.2), "yaw": 0.0, "pitch": -22.0, "ots": true},
+	{"name": "lantern", "feet": Vector3(4.0, 0, 6.0), "yaw": 0.0, "pitch": 0.0,
+		"cam": Vector3(-2.9, 1.25, 2.2), "at": Vector3(-0.6, 0.45, -0.7), "fov": 55.0},
+	{"name": "wagon", "feet": Vector3(2.0, 0, 6.4), "yaw": -120.0, "pitch": 0.0,
+		"cam": Vector3(5.2, 2.0, 9.4), "at": Vector3(0.7, 0.8, 6.3), "fov": 55.0},
+]
+var _still_cam: Camera3D
+var _toast: Label
+
+func _stills_setup() -> void:
+	_still_cam = Camera3D.new()
+	_still_cam.name = "StillCamera"
+	_still_cam.near = 0.05
+	add_child(_still_cam)
+	_toast = Label.new()
+	_toast.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_toast.position = Vector2(16, 16)
+	_toast.add_theme_font_size_override("font_size", 18)
+	_toast.add_theme_constant_override("outline_size", 6)
+	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
+	for c in get_children():
+		if c is PlayerHud:
+			c.add_child(_toast)
+
+
+## Snap to still `n` (1–4).
+func snap_still(n: int) -> void:
+	var st: Dictionary = STILLS[n - 1]
+	player.global_position = st["feet"]
+	player.velocity = Vector3.ZERO
+	player.set_look(deg_to_rad(st["yaw"]), deg_to_rad(st["pitch"]))
+	if st.get("ots", false):
+		set_ots(true)
+	else:
+		_still_cam.fov = st["fov"]
+		_still_cam.look_at_from_position(st["cam"], st["at"])
+		_still_cam.make_current()
+	_say("Still %d: %s  (V to play)" % [n, st["name"]])
+
+
+func _say(text: String) -> void:
+	if _toast:
+		_toast.text = text
+		get_tree().create_timer(3.0).timeout.connect(func(): if _toast.text == text: _toast.text = "")
+
+
+func _physics_process(_delta: float) -> void:
+	# Walking off a still hands the camera back to the player.
+	if _still_cam and _still_cam.current and Input.get_vector("move_left", "move_right", "move_forward", "move_back") != Vector2.ZERO:
+		player.camera.make_current()
+
+
+## Saves the current frame (HUD text hidden) as a PNG; returns the file path.
+func save_screenshot(path := "") -> String:
+	if path == "":
+		DirAccess.make_dir_recursive_absolute(OS.get_user_data_dir().path_join("screenshots"))
+		path = OS.get_user_data_dir().path_join("screenshots/resurrection-guys-%s.png" % Time.get_datetime_string_from_system().replace(":", "-"))
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if hud:
+		hud.visible = true
+	img.save_png(path)
+	print("[lookdev] screenshot saved: " + path)
+	_say("Screenshot saved: " + path)
+	return path
+
+
+func _hud() -> CanvasLayer:
+	for c in get_children():
+		if c is PlayerHud:
+			return c
+	return null
+
+
+func _auto_stills() -> void:
+	var dir := OS.get_user_data_dir().path_join("stills")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.0).timeout
+	for n in range(1, 5):
+		snap_still(n)
+		for grey in [false, true]:
+			set_greyscale(grey)
+			await get_tree().create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			img.save_png(dir.path_join("still-%d-%s-%s.png" % [n, STILLS[n - 1]["name"], "greyscale" if grey else "colour"]))
+	set_greyscale(false)
+	print("LOOKDEV STILLS SAVED %s (%s, %s)" % [dir, RenderingServer.get_video_adapter_name(), OS.get_name()])
+	get_tree().quit(0)
 
