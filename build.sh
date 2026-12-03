@@ -9,8 +9,10 @@ mkdir -p builds; LOG="$ROOT/builds/build.log"; echo "Resurrection Guys build log
 fail() { echo; echo "BUILD FAILED: $*"; echo "--- last lines of builds/build.log ---"; tail -n 40 "$LOG"; exit 1; }
 step() { echo "== $*"; echo "== $*" >> "$LOG"; }
 VERSION="$(tr -d '[:space:]' < VERSION)"
-SHA="$(git rev-parse --short=7 HEAD)" || fail "not a git checkout"
-[ -n "$(git status --porcelain --untracked-files=no)" ] && SHA="$SHA-dirty"
+# The sha only labels the build: never fatal (no git, a plain copy, or a folder owned by another user).
+if SHA="$(git -c safe.directory='*' rev-parse --short=7 HEAD 2>/dev/null)"; then
+  [ -n "$(git -c safe.directory='*' status --porcelain --untracked-files=no)" ] && SHA="$SHA-dirty"
+else SHA="${RG_BUILD_SHA:-nogit}"; SHA="${SHA:0:7}"; echo "Note: no git checkout; labelling this build '$SHA'."; fi
 NAME="ResurrectionGuys-$VERSION-$SHA"; [ "$CONFIG" = Development ] && NAME="$NAME-dev"
 step "Building $NAME ($CONFIG)"
 tools/get_godot.sh --templates >> "$LOG" 2>&1 || fail "could not fetch Godot or its export templates"
