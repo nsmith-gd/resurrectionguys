@@ -5,16 +5,24 @@ import * as THREE from 'three';
 import { hex } from './palette.js';
 
 // ---------- tunables ----------
-const BODY = { radius: 0.28, height: 1.8, eye: 1.64 };
+const BODY = { radius: 0.28, height: 1.8, eye: 1.64, shoulder: 1.45 };
 const MOVE = { walk: 3.2, sprint: 5.8, accelGround: 28, accelAir: 5, gravity: 20, jump: 5.4 };
-const PIT = { cx: 0, cz: 0, hx: 0.55, hz: 1.15, depth: 1.5 }; // half-extents, metres
-const MOUND = { cx: 1.75, cz: 0, rx: 0.85, rz: 1.35, h: 0.55 };
+// Reference plot, all in metres. +X runs from the grave toward the wagon; the wall is the -Z edge.
+const PLOT = { w: 14, d: 10 };
+// The open grave: one body-length long, shoulder-deep on the crew body.
+const GRAVE = { length: 1.9, width: 0.8, depth: BODY.shoulder, cx: -3.2, cz: 0.3, rim: 0.16 };
+// Walk from the grave's foot (east end) to the wagon's near side: about two graves' walk.
+export const WAGON_WALK = 6.0;
+const WAGON = { bedW: 1.4, bedL: 2.4, bedH: 0.95, cz: -0.5 };
+WAGON.cx = GRAVE.cx + GRAVE.length / 2 + WAGON_WALK + WAGON.bedW / 2;
+const PIT = { cx: GRAVE.cx, cz: GRAVE.cz, hx: GRAVE.length / 2, hz: GRAVE.width / 2, depth: GRAVE.depth }; // half-extents
+const MOUND = { cx: GRAVE.cx, cz: GRAVE.cz + GRAVE.width / 2 + 0.95, rx: 1.25, rz: 0.75, h: 0.75 };
 const OTS = { right: 0.7, up: 0.1, back: 2.5 };
 const LOW_RES_HEIGHT = 400; // internal render height, upscaled with hard pixels
 
 const params = new URLSearchParams(location.search);
 let camMode = params.get('cam') === 'ots' ? 'ots' : 'fp';
-
+const VIEW = params.get('view'); // capture views: 'top' (orthographic plan) or 'hero'
 // ---------- renderer: low-res target + ordered-dither blit ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -51,101 +59,180 @@ scene.background = new THREE.Color(hex('VOID'));
 scene.fog = new THREE.FogExp2(hex('VOID'), 0.028);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
 
-const mat = (k, extra = {}) => new THREE.MeshLambertMaterial({ color: hex(k), flatShading: true, ...extra });
-const M = { turf: mat('TURF'), dirt: mat('DIRT'), wood: mat('WOOD'), stone: mat('STONE'), cloth: mat('CLOTH'),
+// Palette colours only. A material may use a lighter or darker shade of its own colour
+// (cut earth is lighter dirt, the grave's inside is darker dirt), as on the swatch sheet.
+const shade = (k, f) => { const c = new THREE.Color(hex(k)); return f >= 1 ? c.lerp(new THREE.Color(1, 1, 1), f - 1) : c.multiplyScalar(f); };
+const mat = (k, extra = {}, f = 1) => new THREE.MeshLambertMaterial({ color: shade(k, f), flatShading: true, ...extra });
+const M = { turf: mat('TURF'), dirt: mat('DIRT'), pile: mat('DIRT', {}, 1.12), cut: mat('DIRT', {}, 1.32),
+            graveDark: mat('DIRT', {}, 0.3), wood: mat('WOOD'), woodDark: mat('WOOD', {}, 0.6), stone: mat('STONE'),
+            cloth: mat('CLOTH'), tarp: mat('CLOTH', {}, 0.78), iron: mat('VOID', {}, 1.25),
             flame: new THREE.MeshBasicMaterial({ color: hex('LANTERN') }) };
 const collidables = []; // meshes the OTS camera won't pass through
-function add(mesh, { collide = true, cast = true, receive = true } = {}) {
-  mesh.castShadow = cast; mesh.receiveShadow = receive; scene.add(mesh);
+function add(mesh, { collide = true, cast = true, receive = true } = {}, parent = scene) {
+  mesh.castShadow = cast; mesh.receiveShadow = receive; parent.add(mesh);
   if (collide) collidables.push(mesh);
   return mesh;
 }
-function box(w, h, d, m, x, y, z, ry = 0, opts) {
+function box(w, h, d, m, x, y, z, ry = 0, opts, parent) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  b.position.set(x, y, z); b.rotation.y = ry; return add(b, opts);
+  b.position.set(x, y, z); b.rotation.y = ry; return add(b, opts, parent);
 }
+function cyl(rt, rb, h, m, x, y, z, segs = 12, opts, parent) {
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs), m);
+  c.position.set(x, y, z); return add(c, opts, parent);
+}
+// Axis-aligned obstacles in xz for the walker: { x0, x1, z0, z1, top }.
+const blockers = [];
+const block = (x0, x1, z0, z1, top) => blockers.push({ x0, x1, z0, z1, top });
 
-// Ground: four slabs around the pit so the hole is real geometry.
-const G = 30, T = 1;
+// ---------- ground: a 14 x 10 m dirt plot with a real hole, in a field of turf ----------
+const G = 40, T = 1;
+const HX = PLOT.w / 2, HZ = PLOT.d / 2;
 const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 function slab(x0, x1, z0, z1, m) { box(x1 - x0, T, z1 - z0, m, (x0 + x1) / 2, -T / 2, (z0 + z1) / 2, 0, { cast: false }); }
-slab(-G / 2, G / 2, -G / 2, pz0, M.turf);
-slab(-G / 2, G / 2, pz1, G / 2, M.turf);
-slab(-G / 2, px0, pz0, pz1, M.turf);
-slab(px1, G / 2, pz0, pz1, M.turf);
-// Pit walls (dirt liners) and floor.
+slab(-HX, px0, -HZ, HZ, M.dirt);
+slab(px1, HX, -HZ, HZ, M.dirt);
+slab(px0, px1, -HZ, pz0, M.dirt);
+slab(px0, px1, pz1, HZ, M.dirt);
+{ // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
+  const turf = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
+    t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
+  turf(-G / 2, G / 2, -G / 2, -HZ); turf(-G / 2, G / 2, HZ, G / 2); turf(-G / 2, -HX, -HZ, HZ); turf(HX, G / 2, -HZ, HZ);
+}
+
+// ---------- the open grave ----------
 const D = PIT.depth;
-box(PIT.hx * 2, D, 0.02, M.dirt, PIT.cx, -D / 2, pz0 - 0.01, 0, { cast: false });
-box(PIT.hx * 2, D, 0.02, M.dirt, PIT.cx, -D / 2, pz1 + 0.01, 0, { cast: false });
-box(0.02, D, PIT.hz * 2, M.dirt, px0 - 0.01, -D / 2, PIT.cz, 0, { cast: false });
-box(0.02, D, PIT.hz * 2, M.dirt, px1 + 0.01, -D / 2, PIT.cz, 0, { cast: false });
-box(PIT.hx * 2, 0.1, PIT.hz * 2, M.dirt, PIT.cx, -D - 0.05, PIT.cz, 0, { cast: false });
-// Dirt rim around the hole so the cut reads at night.
-box(PIT.hx * 2 + 0.5, 0.03, 0.25, M.dirt, PIT.cx, 0.015, pz0 - 0.125, 0, { cast: false, collide: false });
-box(PIT.hx * 2 + 0.5, 0.03, 0.25, M.dirt, PIT.cx, 0.015, pz1 + 0.125, 0, { cast: false, collide: false });
-box(0.25, 0.03, PIT.hz * 2, M.dirt, px0 - 0.125, 0.015, PIT.cz, 0, { cast: false, collide: false });
-// Coffin lid peeking out of the floor.
-box(0.62, 0.12, 1.9, M.wood, PIT.cx, -D + 0.06, PIT.cz, 0.03, { collide: false });
+// Dark inside: liners just inside the cut, and the floor.
+for (const [w, d, x, z] of [[PIT.hx * 2, 0.02, PIT.cx, pz0 + 0.01], [PIT.hx * 2, 0.02, PIT.cx, pz1 - 0.01],
+                            [0.02, PIT.hz * 2, px0 + 0.01, PIT.cz], [0.02, PIT.hz * 2, px1 - 0.01, PIT.cz]])
+  box(w, D, d, M.graveDark, x, -D / 2, z, 0, { cast: false });
+box(PIT.hx * 2, 0.1, PIT.hz * 2, M.graveDark, PIT.cx, -D - 0.1, PIT.cz, 0, { cast: false });
+// Coffin lid at the bottom; its top is the floor you stand on.
+box(1.75, 0.05, 0.55, M.woodDark, PIT.cx, -D - 0.025, PIT.cz, 0, { collide: false });
+// Lighter cut-earth rim round the mouth.
+{
+  const r = GRAVE.rim, h = 0.03;
+  box(PIT.hx * 2 + 2 * r, h, r, M.cut, PIT.cx, h / 2, pz0 - r / 2, 0, { cast: false, collide: false });
+  box(PIT.hx * 2 + 2 * r, h, r, M.cut, PIT.cx, h / 2, pz1 + r / 2, 0, { cast: false, collide: false });
+  box(r, h, PIT.hz * 2, M.cut, px0 - r / 2, h / 2, PIT.cz, 0, { cast: false, collide: false });
+  box(r, h, PIT.hz * 2, M.cut, px1 + r / 2, h / 2, PIT.cz, 0, { cast: false, collide: false });
+}
 
-// Spoil heap: squashed hemisphere; collision uses the same ellipsoid.
-const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.dirt);
+// Spoil heap beside the grave (south side): squashed dome on a low skirt; collision uses the dome.
+const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.pile);
 mound.scale.set(MOUND.rx, MOUND.h, MOUND.rz); mound.position.set(MOUND.cx, 0, MOUND.cz); add(mound);
-// Shovel stuck in the heap.
-box(0.04, 1.1, 0.04, M.wood, MOUND.cx - 0.1, 0.75, MOUND.cz + 0.3, 0, { collide: false }).rotation.z = 0.25;
-box(0.22, 0.28, 0.03, M.stone, MOUND.cx - 0.02, 0.18, MOUND.cz + 0.3, 0, { collide: false }).rotation.z = 0.25;
-
-// Headstones: AABB colliders in xz.
-const stones = [];
-function headstone(x, z, w = 0.6, h = 0.9, d = 0.14, lean = 0, ry = 0) {
-  const s = box(w, h, d, M.stone, x, h / 2 - 0.05, z, ry);
-  s.rotation.x = lean;
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, d, 8, 1, false, Math.PI / 2, Math.PI), M.stone);
-  const holder = new THREE.Group(); holder.position.set(x, -0.05, z); holder.rotation.set(lean, ry, 0);
-  top.rotation.x = Math.PI / 2; top.position.y = h; holder.add(top); top.castShadow = true; scene.add(holder);
-  s.rotation.set(0, 0, 0); s.position.set(0, h / 2, 0); holder.add(s); top.receiveShadow = true;
-  stones.push({ x, z, hw: w / 2 + 0.02, hd: d / 2 + 0.02, top: h + w / 2 });
+{
+  const skirt = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), M.dirt);
+  skirt.scale.set(MOUND.rx * 1.3, 0.16, MOUND.rz * 1.3); skirt.position.set(MOUND.cx, 0, MOUND.cz); add(skirt, { collide: false });
 }
-headstone(PIT.cx, pz0 - 0.45, 0.62, 0.85, 0.14, -0.06);         // this plot's stone, at the head end
-// Neighbouring plots: a row either side, some sunken, some leaning.
-const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
-for (let i = -3; i <= 3; i++) {
-  for (const row of [-1, 0, 1]) {
-    if (i === 0 && row === 0) continue;
-    const x = i * 3.0 + (rnd() - 0.5) * 0.5, z = row * 5.5 + (rnd() - 0.5) * 0.6;
-    headstone(x, z - 1.6, 0.45 + rnd() * 0.3, 0.6 + rnd() * 0.6, 0.12 + rnd() * 0.06, (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.2);
-    const g = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.9), M.turf);
-    g.position.set(x, 0.04, z); add(g, { collide: false, cast: false });
-  }
-}
-// Boundary wall and church bulk for silhouette against the sky.
-box(G, 1.1, 0.5, M.stone, 0, 0.55, -13, 0);
-box(0.5, 1.1, G, M.stone, -13, 0.55, 0, 0);
-box(9, 7, 6, M.stone, -6, 3.5, -19, 0);
-box(3, 13, 3, M.stone, -11, 6.5, -18, 0);
-const roof = new THREE.Mesh(new THREE.ConeGeometry(5.4, 3.2, 4), M.stone);
-roof.position.set(-6, 8.6, -19); roof.rotation.y = Math.PI / 4; roof.scale.z = 0.72; add(roof);
-const spire = new THREE.Mesh(new THREE.ConeGeometry(2.1, 6, 4), M.stone);
-spire.position.set(-11, 16, -18); spire.rotation.y = Math.PI / 4; add(spire);
-// Yews: dark turf-coloured cones.
-for (const [x, z, s] of [[7, -9, 1.3], [-9, 6, 1.1], [9, 7, 1.5], [4, -12, 1.0]]) {
-  const y = new THREE.Mesh(new THREE.ConeGeometry(1.4 * s, 4.5 * s, 7), M.turf);
-  y.position.set(x, 2.25 * s, z); add(y);
+// Shovel stuck in the heap, leaning toward the grave: wood handle and T-grip, iron blade half buried.
+{
+  const sh = new THREE.Group(); sh.position.set(MOUND.cx + 0.45, 0.55, MOUND.cz - 0.05); sh.rotation.set(-0.3, 0.4, 0.15); scene.add(sh);
+  cyl(0.018, 0.022, 1.0, M.wood, 0, 0.45, 0, 6, { collide: false }, sh);
+  box(0.15, 0.035, 0.035, M.wood, 0, 0.96, 0, 0, { collide: false }, sh);
+  box(0.24, 0.3, 0.015, M.iron, 0, -0.12, 0, 0, { collide: false }, sh);
 }
 
-// Lantern on a post by the grave: the warm pool.
-const LANT = new THREE.Vector3(-1.0, 0, 1.6);
-box(0.07, 1.5, 0.07, M.wood, LANT.x, 0.75, LANT.z, 0, { collide: false });
-box(0.45, 0.06, 0.06, M.wood, LANT.x + 0.2, 1.48, LANT.z, 0, { collide: false });
-const flame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.12), M.flame);
-flame.position.set(LANT.x + 0.4, 1.3, LANT.z); scene.add(flame);
-// Lantern housing: cap, base and four corner bars around the flame.
-box(0.24, 0.04, 0.24, M.wood, LANT.x + 0.4, 1.43, LANT.z, 0, { collide: false, cast: false });
-box(0.22, 0.04, 0.22, M.wood, LANT.x + 0.4, 1.17, LANT.z, 0, { collide: false, cast: false });
-for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.02, 0.26, 0.02, M.wood, LANT.x + 0.4 + ox * 0.1, 1.3, LANT.z + oz * 0.1, 0, { collide: false, cast: false });
-const lantern = new THREE.PointLight(hex('LANTERN'), 26, 14, 1.25);
-lantern.position.copy(flame.position); lantern.castShadow = true;
+// Lantern on the grave's north lip, near the foot: the warm pool.
+const LANT = new THREE.Vector3(PIT.cx + 0.45, 0.03, pz0 - 0.2);
+const flame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.18, 0.13), M.flame);
+flame.position.set(LANT.x, LANT.y + 0.13, LANT.z); scene.add(flame);
+box(0.2, 0.03, 0.2, M.iron, LANT.x, LANT.y + 0.015, LANT.z, 0, { collide: false, cast: false });
+box(0.2, 0.03, 0.2, M.iron, LANT.x, LANT.y + 0.24, LANT.z, 0, { collide: false, cast: false });
+for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.02, 0.24, 0.02, M.iron, LANT.x + ox * 0.085, LANT.y + 0.13, LANT.z + oz * 0.085, 0, { collide: false, cast: false });
+{
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.09, 4), M.iron);
+  cap.position.set(LANT.x, LANT.y + 0.3, LANT.z); cap.rotation.y = Math.PI / 4; add(cap, { collide: false, cast: false });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.008, 4, 10), M.iron);
+  ring.position.set(LANT.x, LANT.y + 0.4, LANT.z); add(ring, { collide: false, cast: false });
+}
+const lantern = new THREE.PointLight(hex('LANTERN'), 5, 8, 1.6);
+lantern.position.set(LANT.x, LANT.y + 0.22, LANT.z); lantern.castShadow = true;
 lantern.shadow.mapSize.set(512, 512); lantern.shadow.bias = -0.004;
 scene.add(lantern);
+const LANT_I = lantern.intensity;
+
+// ---------- headstones: four, mixed shapes ----------
+function stoneGroup(x, z, ry = 0, lean = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.set(0, ry, 0);
+  const inner = new THREE.Group(); inner.rotation.x = lean; g.add(inner); scene.add(g); return inner;
+}
+{ // 1. Round-topped slab at the head (west end) of the open grave, facing east.
+  const x = px0 - 0.35, z = PIT.cz, g = stoneGroup(x, z, Math.PI / 2, -0.04);
+  box(0.7, 0.75, 0.14, M.stone, 0, 0.375, 0, 0, {}, g);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.14, 12, 1, false, Math.PI / 2, Math.PI), M.stone);
+  top.rotation.x = Math.PI / 2; top.position.y = 0.75; add(top, {}, g);
+  box(0.85, 0.12, 0.3, M.stone, 0, 0.06, 0, 0, { collide: false }, g);
+  block(x - 0.15, x + 0.15, z - 0.43, z + 0.43, 1.1);
+}
+{ // 2. Cross on the settled grave to the north.
+  const x = -4.45, z = -2.6, g = stoneGroup(x, z, Math.PI / 2);
+  box(0.16, 1.25, 0.14, M.stone, 0, 0.625, 0, 0, {}, g);
+  box(0.62, 0.15, 0.14, M.stone, 0, 0.95, 0, 0, {}, g);
+  box(0.4, 0.2, 0.3, M.stone, 0, 0.1, 0, 0, { collide: false }, g);
+  block(x - 0.15, x + 0.15, z - 0.31, z + 0.31, 1.25);
+}
+{ // 3. Squat obelisk in the corner by the wall.
+  const x = -6.0, z = -3.5, g = stoneGroup(x, z, Math.PI / 4);
+  box(0.6, 0.3, 0.6, M.stone, 0, 0.15, 0, 0, {}, g);
+  cyl(0.12 * Math.SQRT2, 0.26 * Math.SQRT2, 1.5, M.stone, 0, 1.05, 0, 4, {}, g);
+  cyl(0, 0.17 * Math.SQRT2, 0.25, M.stone, 0, 1.92, 0, 4, {}, g);
+  block(x - 0.42, x + 0.42, z - 0.42, z + 0.42, 2.0);
+}
+{ // 4. Thin slab on the settled grave to the south-east, leaning back.
+  const x = -0.55, z = 2.7, g = stoneGroup(x, z, Math.PI / 2, -0.21);
+  box(0.6, 0.95, 0.1, M.stone, 0, 0.45, 0, 0, {}, g);
+  block(x - 0.25, x + 0.1, z - 0.32, z + 0.32, 0.95);
+}
+// Two old, settled graves as low mounds so the open one reads as one of a row.
+for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 0.04, z, 0, { collide: false, cast: false });
+
+// ---------- churchyard wall along the north edge ----------
+{
+  const z = -HZ + 0.25;
+  box(PLOT.w, 1.2, 0.5, M.stone, 0, 0.6, z);
+  box(PLOT.w, 0.12, 0.62, M.stone, 0, 1.26, z, 0, { collide: false });
+  for (const x of [-4.5, 2.5]) {
+    box(0.6, 1.6, 0.7, M.stone, x, 0.8, z);
+    box(0.7, 0.1, 0.8, M.stone, x, 1.65, z, 0, { collide: false });
+  }
+  block(-HX, HX, -HZ, -HZ + 0.6, 1.7);
+}
+
+// ---------- the wagon: side-on at the far (east) edge, shafts to the south ----------
+{
+  const g = new THREE.Group(); g.position.set(WAGON.cx, 0, WAGON.cz); scene.add(g);
+  const { bedW: bw, bedL: bl, bedH: h } = WAGON;
+  box(bw, 0.08, bl, M.wood, 0, h, 0, 0, {}, g);                                   // bed
+  for (const sx of [-1, 1]) box(0.05, 0.4, bl, M.wood, sx * (bw / 2 - 0.025), h + 0.24, 0, 0, {}, g); // sideboards
+  box(bw, 0.55, 0.05, M.wood, 0, h + 0.31, bl / 2 - 0.025, 0, {}, g);             // headboard (south)
+  box(bw, 0.4, 0.05, M.wood, 0, h + 0.24, -bl / 2 + 0.025, 0, {}, g);             // tailboard
+  for (const [wz, wr] of [[-0.75, 0.62], [0.75, 0.5]]) {                        // big wheels behind, small in front
+    box(bw + 0.35, 0.07, 0.07, M.woodDark, 0, wr, wz, 0, { collide: false }, g);
+    for (const sx of [-1, 1]) wheel(g, sx * (bw / 2 + 0.12), wr, wz, wr);
+  }
+  for (const sx of [-1, 1]) {                                                    // shafts, resting on the ground
+    const a = new THREE.Vector3(sx * 0.42, h - 0.08, bl / 2 - 0.3), b = new THREE.Vector3(sx * 0.55, 0.05, bl / 2 + 2.3);
+    const s = box(0.07, 0.07, a.distanceTo(b), M.wood, 0, 0, 0, 0, { collide: false }, g);
+    s.position.copy(a).add(b).multiplyScalar(0.5); s.lookAt(b.clone().add(g.position));
+  }
+  // Oilcloth tarp over the back half: a sagging hump with skirts down the sides.
+  const tarp = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.75, 3, 8), M.tarp);
+  tarp.rotation.x = Math.PI / 2; tarp.scale.set(1.85, 1.0, 0.55); tarp.position.set(0, h + 0.38, -0.45); add(tarp, { collide: false }, g);
+  for (const sx of [-1, 1]) {
+    const sk = box(0.03, 0.35, 1.45, M.tarp, sx * (bw / 2 + 0.03), h + 0.3, -0.45, 0, { collide: false }, g);
+    sk.rotation.z = sx * 0.1;
+  }
+  block(WAGON.cx - bw / 2 - 0.2, WAGON.cx + bw / 2 + 0.2, WAGON.cz - bl / 2, WAGON.cz + bl / 2, h + 0.7);
+}
+function wheel(parent, x, y, z, r) {
+  const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.z = Math.PI / 2; parent.add(w);
+  cyl(r, r, 0.07, M.iron, 0, 0, 0, 18, { collide: false }, w);               // iron tyre
+  cyl(r - 0.05, r - 0.05, 0.08, M.wood, 0, 0, 0, 18, { collide: false }, w);  // felloe
+  cyl(r - 0.12, r - 0.12, 0.09, M.graveDark, 0, 0, 0, 18, { collide: false }, w); // gaps between spokes
+  cyl(0.09, 0.09, 0.2, M.wood, 0, 0, 0, 8, { collide: false }, w);           // hub
+  for (let i = 0; i < 6; i++) box((r - 0.08) * 2, 0.095, 0.04, M.wood, 0, 0, 0, i * Math.PI / 6, { collide: false }, w);
+}
 
 // Moon: cold key light, plus a faint sky fill.
 const moon = new THREE.DirectionalLight(hex('MOON'), 2.6);
@@ -166,6 +253,7 @@ moonDisc.position.set(-50, 62, -60); moonDisc.lookAt(0, 0, 0); scene.add(moonDis
   scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
 }
 // Stars.
+const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 {
   const n = 900, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -188,11 +276,14 @@ const bodyGroup = new THREE.Group();
   nose.position.set(0, 1.62, -0.19); bodyGroup.add(nose);
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.5), M.wood);
   arm.position.set(0.3, 1.1, -0.18); arm.castShadow = true; bodyGroup.add(arm);
+  // Shoulder line: a yoke across the top of the torso at shoulder height, for checking grave depth.
+  const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.3), M.tarp);
+  yoke.position.y = BODY.shoulder - 0.03; yoke.castShadow = true; bodyGroup.add(yoke);
 }
 scene.add(bodyGroup);
 
 const player = {
-  pos: new THREE.Vector3(1.0, 0, 4.2), vel: new THREE.Vector3(), yaw: 0.25, pitch: -0.12,
+  pos: new THREE.Vector3(-6.2, 0, 2.4), vel: new THREE.Vector3(), yaw: -1.2, pitch: -0.2,
   grounded: true, mantle: null,
 };
 
@@ -211,17 +302,21 @@ function collide(p) {
     p.x = THREE.MathUtils.clamp(p.x, PIT.cx - lx, PIT.cx + lx);
     p.z = THREE.MathUtils.clamp(p.z, PIT.cz - lz, PIT.cz + lz);
   }
-  for (const s of stones) {
-    if (p.y > s.top) continue;
-    const cx = THREE.MathUtils.clamp(p.x, s.x - s.hw, s.x + s.hw), cz = THREE.MathUtils.clamp(p.z, s.z - s.hd, s.z + s.hd);
+  for (const b of blockers) {
+    if (p.y > b.top) continue;
+    const cx = THREE.MathUtils.clamp(p.x, b.x0, b.x1), cz = THREE.MathUtils.clamp(p.z, b.z0, b.z1);
     const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
     if (d2 < BODY.radius * BODY.radius) {
-      if (d2 < 1e-8) { p.z = s.z + (p.z >= s.z ? 1 : -1) * (s.hd + BODY.radius); continue; }
+      if (d2 < 1e-8) { // inside the box: push out the shortest way
+        const opts = [[b.x0 - BODY.radius - p.x, 0], [b.x1 + BODY.radius - p.x, 0], [0, b.z0 - BODY.radius - p.z], [0, b.z1 + BODY.radius - p.z]];
+        opts.sort((u, w) => Math.abs(u[0] + u[1]) - Math.abs(w[0] + w[1])); p.x += opts[0][0]; p.z += opts[0][1]; continue;
+      }
       const d = Math.sqrt(d2), push = (BODY.radius - d) / d; p.x += dx * push; p.z += dz * push;
     }
   }
-  const lim = G / 2 - 3; // stay inside the wall
-  p.x = THREE.MathUtils.clamp(p.x, -lim, lim); p.z = THREE.MathUtils.clamp(p.z, -lim + 0.5, lim);
+  // Stay on the plot.
+  p.x = THREE.MathUtils.clamp(p.x, -HX + BODY.radius, HX - BODY.radius);
+  p.z = THREE.MathUtils.clamp(p.z, -HZ + BODY.radius, HZ - BODY.radius);
 }
 
 // ---------- input ----------
@@ -314,6 +409,36 @@ function updateCamera() {
   camera.lookAt(tmp.copy(camera.position).add(look));
 }
 
+// ---------- capture views & readouts ----------
+// ?at=grave | rim | wagon places the body; ?view=top renders an orthographic plan; ?view=hero a wide shot.
+const AT = {
+  grave: [PIT.cx - 0.3, -PIT.depth, PIT.cz, -Math.PI / 2, 0.05],
+  rim: [PIT.cx - 0.2, 0, pz0 - 1.4, Math.PI * 0.82, -0.45],
+  wagon: [WAGON.cx - WAGON.bedW / 2 - 0.6, 0, WAGON.cz + 0.3, Math.PI / 2, -0.15],
+}[params.get('at')];
+if (AT) { player.pos.set(AT[0], AT[1], AT[2]); player.yaw = AT[3]; player.pitch = AT[4]; }
+if (params.has('pos')) { const [x, z] = params.get('pos').split(',').map(Number); player.pos.set(x, groundHeight(x, z), z); }
+if (params.has('yaw')) player.yaw = parseFloat(params.get('yaw'));
+if (params.has('pitch')) player.pitch = parseFloat(params.get('pitch'));
+let viewCam = null;
+if (VIEW === 'top') {
+  const span = 16, aspect = innerWidth / innerHeight;
+  viewCam = new THREE.OrthographicCamera(-span / 2, span / 2, span / 2 / aspect, -span / 2 / aspect, 1, 60);
+  viewCam.position.set(0, 30, 0); viewCam.up.set(0, 0, -1); viewCam.lookAt(0, 0, 0);
+  scene.fog = null;
+} else if (VIEW === 'hero') {
+  viewCam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 300);
+  viewCam.position.set(-9.5, 2.0, 6.5); viewCam.lookAt(0.5, 0.5, -0.8);
+}
+if (viewCam) { document.getElementById('hud').style.display = 'none'; bodyGroup.visible = true; }
+const readout = document.getElementById('readout');
+function updateReadout() {
+  if (!readout) return;
+  const p = player.pos;
+  const toWagon = Math.max(0, (WAGON.cx - WAGON.bedW / 2) - p.x);
+  readout.textContent = `to the wagon ${toWagon.toFixed(1)} m (${(toWagon / GRAVE.length).toFixed(1)} grave-lengths) · eye ${(p.y + BODY.eye >= 0 ? '+' : '')}${(p.y + BODY.eye).toFixed(2)} m over the rim`;
+}
+
 // ---------- loop ----------
 function resize() {
   const h = Math.min(LOW_RES_HEIGHT, innerHeight), w = Math.round(h * innerWidth / innerHeight);
@@ -327,13 +452,17 @@ function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
   flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
-  lantern.intensity = 26 + Math.sin(now * 0.013) * 0.6 + Math.sin(now * 0.037) * 0.4;
-  updateCamera();
-  renderer.setRenderTarget(rt); renderer.render(scene, camera);
-  renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
+  lantern.intensity = LANT_I * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
+  updateCamera(); updateReadout();
+  if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
+  else {
+    renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
+    renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { player, keys, setCam, get camMode() { return camMode; }, groundHeight };
+window.rg = { player, keys, setCam, get camMode() { return camMode; }, groundHeight,
+  layout: { PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, LANT: LANT.toArray() } };
