@@ -1,0 +1,6 @@
+# Tier 1 creature cues: labels
+
+- **rank4_coffin_stirring.ogg**: Rank 4 Coffin stirring. Tells you: stop digging; skip this grave or agree as a crew to crack it anyway. Plays underground at a restless grave while it's dug (faintly when reading it), early to late night, heard within 8 m. Sounds like: polite muffled knocks from under the soil, "tok … tok-tok … tok?", then a muffled old-man cough. One shot, 4.9 s.
+- **rank3_creature_rising.ogg**: Rank 3 Creature rising. Tells you: drop the shovel and scatter away from the open grave, and don't stand in the pit. Plays at the cracked coffin when the lid splits, mid to late night, heard within 40 m. Sounds like: wet wood splintering, then a big theatrical yawning groan, ending in a joint pop. One shot, 2.5 s.
+- **rank1_creature_hunting_loop.ogg**: Rank 1 Creature hunting. Tells you: run, and drag a slow or downed mate toward the wagon. Plays on the creature as it follows the nearest player, mid to late night, heard within 30 m. Sounds like: "hhhee-HONK" on every other step, over lopsided footsteps (one hobnail boot, one bare wet foot). Seamless 2 s loop.
+- **back_to_back_4_3_1.ogg**: the director's check. Stirring, then rising, then hunting looped 3 times, with 1.2 s gaps.
