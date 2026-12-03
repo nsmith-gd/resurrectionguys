@@ -60,6 +60,11 @@ var _follow: Camera3D # local first-person camera, on the end of _arm
 var _arm: SpringArm3D # pulls the camera in when a grave, wall or mate is behind you
 var _pause: Control
 var _hud: Label
+var _goal: Label # first night: the one thing to do next (top centre)
+var _banked_label: Label
+var _banked_seen := 0
+var _banked_flash := 0.0
+var _boss_marker: Node3D
 var _pry_box: VBoxContainer # "Hold E to pry" prompt + progress bar
 var _pry_bar: ProgressBar
 var _pry_label: Label
@@ -157,6 +162,8 @@ func _build_world() -> void:
 	_yard = Churchyard.new()
 	_yard.name = "Churchyard"
 	add_child(_yard)
+	_boss_marker = _make_boss_marker(_yard.grave_position(Churchyard.BOSS_GRAVE))
+	add_child(_boss_marker)
 
 	_players = Node3D.new()
 	_players.name = "Players"
@@ -213,14 +220,15 @@ func _build_menu() -> void:
 	ver.grow_vertical = Control.GROW_DIRECTION_END
 	layer.add_child(ver)
 
-	# The browser build (Ballast's Play) can't open network sockets: solo is its one mode, so it leads.
+	# Solo (the first night) leads the menu. The browser build (Ballast's Play) can't open network
+	# sockets, so there it's the only mode.
+	var solo_top := Button.new()
+	solo_top.name = "PlaySoloButton"
+	solo_top.text = "Play solo (first night)"
+	solo_top.custom_minimum_size = Vector2(0, 36)
+	solo_top.pressed.connect(_play_solo)
+	_menu.add_child(solo_top)
 	if OS.has_feature("web"):
-		var web_solo := Button.new()
-		web_solo.name = "WebSoloButton"
-		web_solo.text = "Play solo"
-		web_solo.custom_minimum_size = Vector2(0, 36)
-		web_solo.pressed.connect(func(): _report(Net.host()))
-		_menu.add_child(web_solo)
 		var web_note := Label.new()
 		web_note.text = "Browser build: solo only. Co-op needs the Windows download."
 		web_note.modulate = Color(1, 1, 1, 0.6)
@@ -294,7 +302,7 @@ func _build_menu() -> void:
 
 	var solo_btn := Button.new()
 	solo_btn.text = "Play solo (offline)"
-	solo_btn.pressed.connect(func(): _report(Net.host()))
+	solo_btn.pressed.connect(_play_solo)
 	lan.add_child(solo_btn)
 
 	var nt_btn := Button.new()
@@ -356,6 +364,23 @@ func _build_menu() -> void:
 	_pry_bar.show_percentage = false
 	_pry_bar.custom_minimum_size = Vector2(220, 10)
 	_pry_box.add_child(_pry_bar)
+	_goal = Label.new()
+	_goal.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_goal.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_goal.position.y = 24
+	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal.add_theme_font_size_override("font_size", 22)
+	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_goal.add_theme_constant_override("outline_size", 6)
+	_goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_goal)
+	_banked_label = Label.new()
+	_banked_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_banked_label.position = Vector2(24, 24)
+	_banked_label.add_theme_font_size_override("font_size", 20)
+	_banked_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banked_label.visible = false
+	layer.add_child(_banked_label)
 	_build_pause(layer)
 
 
@@ -443,6 +468,13 @@ func _leave_session() -> void:
 	Net.leave("You left the session." if not Net.is_host() else "You left. The session ended for everyone.")
 
 
+## Solo is the first night: the churchyard, starting with the boss's grave.
+func _play_solo() -> void:
+	_map = MapId.CHURCHYARD
+	_map_pick.select(_map)
+	_report(Net.host(_port))
+
+
 ## The solo look-dev night plot (open grave, dirt pile, lantern, wall, wagon).
 func _open_lookdev() -> void:
 	get_tree().change_scene_to_file("res://scenes/lookdev_plot.tscn")
@@ -480,6 +512,8 @@ func _handle_cmdline() -> void:
 			_quit_when_alone()
 	if _smoke or _bot: # the bots dig, so they need the churchyard
 		_map = MapId.CHURCHYARD
+	# Real play gets the scripted first night (the boss's grave first); the bots dig other graves.
+	_yard.first_night = not (_smoke or _bot)
 	for a in args:
 		if a == "--map=plot":
 			_map = MapId.PLOT
@@ -572,6 +606,11 @@ func _on_local_player_spawned(p: Node3D) -> void:
 	elif _wander:
 		p.bot_input = _wander_drive
 	_spawn_pos = p.position
+	# First night in the churchyard: arrive looking at the boss's marked grave.
+	if _yard.first_night and _yard.banked_count() == 0 and absf(p.position.x) < 100.0 and absf(p.position.z) < 75.0:
+		var d: Vector3 = _yard.grave_position(Churchyard.BOSS_GRAVE) - p.position
+		p.look_yaw = atan2(-d.x, -d.z)
+		p.look_pitch = -0.12
 
 
 func _local_player() -> Node3D:
@@ -615,10 +654,14 @@ func _process(_delta: float) -> void:
 		if coffin >= 0:
 			_pry_bar.value = _yard.pry[coffin]
 			_pry_label.text = "Prying the lid..." if me.prying else "Coffin exposed. Hold E to pry the lid"
+		elif grave >= 0 and not _yard.may_dig(grave):
+			_pry_bar.value = 0.0
+			_pry_label.text = "Not this one: the boss wants the marked grave first"
 		elif grave >= 0:
 			# Same prompt + bar, for the dig (host-owned depth, ~40 s solo).
 			_pry_bar.value = _yard.depths[grave]
 			_pry_label.text = "Digging..." if me.digging else "Hold left mouse to dig"
+		_update_first_night(me, _delta)
 		if not me.mouse_captured() and not _pause.visible:
 			_hud.text += "\nClick to look around: WASD walk, Shift jog, Space jump, hold left mouse to dig, Esc pause"
 		# Input -> replicated-state latency probe (client): first time our own body
@@ -628,6 +671,86 @@ func _process(_delta: float) -> void:
 			_input_latency_ms = (Time.get_ticks_usec() - _input_t0) / 1000.0
 	elif not _overview.current:
 		_overview.make_current()
+	if not me:
+		_goal.text = ""
+		_banked_label.visible = false
+
+
+## First night prompts, worked out from replicated state (so they're right for every player):
+## walk to the boss's grave -> dig -> pry the lid -> grab the body -> drag it to the wagon.
+func _update_first_night(me: Node3D, delta: float) -> void:
+	var on_yard := absf(me.global_position.x) < 100.0 and absf(me.global_position.z) < 75.0 # inside the churchyard walls
+	var banked: int = _yard.banked_count()
+	_banked_label.visible = on_yard
+	_banked_label.text = "Bodies banked: %d" % banked
+	if banked > _banked_seen:
+		_banked_flash = 6.0
+	_banked_seen = banked
+	_banked_flash = maxf(0.0, _banked_flash - delta)
+	_boss_marker.visible = on_yard and banked == 0
+	if not on_yard:
+		_goal.text = ""
+		return
+	var boss := Churchyard.BOSS_GRAVE
+	var bpos: Vector3 = _yard.grave_position(boss)
+	var wagon := ChurchyardMap.WAGON
+	var flat := func(a: Vector3, b: Vector3) -> float: return Vector2(a.x - b.x, a.z - b.z).length()
+	if _banked_flash > 0.0:
+		_goal.text = "Body banked at the wagon! The boss is pleased.\nDig another grave, or haul what you have before dawn."
+	elif banked > 0:
+		_goal.text = ""
+	elif me.dragging:
+		var held: int = _yard.body_near(me.global_position, 3.0)
+		var bp: Vector3 = _yard.body_position(held) if held >= 0 else me.global_position
+		_goal.text = "Keep holding E and drag it to the wagon by the gate (%d m)" % roundi(flat.call(bp, wagon))
+	elif _yard.bodies.size() > 0:
+		var near: int = _yard.body_near(me.global_position)
+		var any: int = near if near >= 0 else int(_yard.bodies.keys()[0])
+		if near >= 0:
+			_goal.text = "Hold E to grab the body"
+		else:
+			_goal.text = "Lid's off. Walk up to the body (%d m) and hold E to grab it" % roundi(flat.call(_yard.body_position(any), me.global_position))
+	elif _yard.depths[boss] >= 1.0:
+		_goal.text = "Coffin exposed. Stand at it and hold E to pry the lid"
+	elif flat.call(me.global_position, bpos) <= Player.DIG_REACH:
+		_goal.text = "The boss's grave. Hold left mouse to dig down to the coffin"
+	else:
+		_goal.text = "The boss wants the marked grave dug tonight. Walk to it (%d m)" % roundi(flat.call(me.global_position, bpos))
+
+
+## A tall lantern-lit post and a floating sign over the boss's grave, until the first body is banked.
+func _make_boss_marker(at: Vector3) -> Node3D:
+	var m := Node3D.new()
+	m.name = "BossMarker"
+	m.position = at + Vector3(0.9, 0, -1.3)
+	var post := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.12, 2.6, 0.12)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.35, 0.27, 0.18)
+	pm.material = mat
+	post.mesh = pm
+	post.position.y = 1.3
+	m.add_child(post)
+	var light := OmniLight3D.new()
+	light.position.y = 2.7
+	light.light_color = Color(1.0, 0.72, 0.4)
+	light.light_energy = 2.2
+	light.omni_range = 7.0
+	m.add_child(light)
+	var sign := Label3D.new()
+	sign.text = "THE BOSS'S GRAVE"
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.no_depth_test = true
+	sign.fixed_size = true
+	sign.pixel_size = 0.0012
+	sign.font_size = 28
+	sign.outline_size = 8
+	sign.modulate = Color(1.0, 0.85, 0.55)
+	sign.position.y = 3.2
+	m.add_child(sign)
+	m.visible = false
+	return m
 
 
 func _bot_drive(p: Node3D) -> Array:

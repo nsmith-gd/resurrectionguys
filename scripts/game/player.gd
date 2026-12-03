@@ -43,6 +43,7 @@ var pitch := 0.0
 var swing := 0.0 # 0..1 shovel swing phase, drives the shovel pose
 var digging := false
 var prying := false
+var dragging := false # holding E on a body: it trails behind you
 var grounded := false
 var speed := 0.0 # horizontal, m/s (HUD / debugging)
 ## Movement snapshot, host -> everyone, every tick:
@@ -110,7 +111,7 @@ func setup(id: int, color: Color, display_name := "") -> void:
 	_sync = MultiplayerSynchronizer.new()
 	_sync.name = "Sync"
 	var cfg := SceneReplicationConfig.new()
-	for prop in [":snap", ":pitch", ":swing", ":digging", ":prying", ":grounded", ":speed"]:
+	for prop in [":snap", ":pitch", ":swing", ":digging", ":prying", ":dragging", ":grounded", ":speed"]:
 		var path := NodePath("." + prop)
 		cfg.add_property(path)
 		cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
@@ -539,6 +540,9 @@ func _sim_one(delta: float) -> void:
 	# Prying a lid (hold E at an exposed coffin) takes priority over digging.
 	prying = bool(cmd.use) and _motor.grounded and yard != null \
 		and yard.pry_near(global_position, DIG_REACH, delta)
+	# Away from a closed coffin, holding E grabs the nearest body and drags it along.
+	dragging = bool(cmd.use) and not prying and yard != null and yard.has_method("drag_near") \
+		and yard.drag_near(self, delta)
 	digging = bool(cmd.dig) and _motor.grounded and not prying
 	_motor.step(self, cmd, delta, digging or prying) # plant your feet to work
 	rotation.y = float(cmd.yaw)
