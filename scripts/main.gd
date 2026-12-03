@@ -5,6 +5,8 @@ extends Node3D
 ##   --host            host immediately
 ##   --join=ADDR       join ADDR (ip or ip:port) immediately
 ##   --yard            jump straight into the solo physics test yard
+##   --view=plot       captures: hold a high three-quarter camera over the test plot
+##   --map=plot|churchyard  where Host / Play solo put the crew (default: plot; --bot/--smoke default to churchyard)
 ##   --bot             drive your own player automatically (walk to a grave, dig)
 ##   --smoke           headless self-test (see _smoke_check). Exit 0 on pass, 1 on fail.
 ##   --screenshot=PATH save a PNG of the window after a delay and quit (captures).
@@ -13,11 +15,17 @@ extends Node3D
 const Player := preload("res://scripts/game/player.gd")
 const Churchyard := preload("res://scripts/game/churchyard.gd")
 const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
+const TestPlot := preload("res://scripts/world/test_plot.gd")
+enum MapId { PLOT, CHURCHYARD }
+const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
 var _menu: Control
+var _map: int = MapId.PLOT # host: where the crew spawns (sent with every spawn)
+var _map_pick: OptionButton
+var _view_cam: Camera3D # capture-only fixed camera (--view=...)
 var _status: Label
 var _addr: LineEdit
 var _players: Node3D
@@ -111,6 +119,7 @@ func _build_world() -> void:
 	add_child(moon)
 
 	ChurchyardMap.build(self) # ground, walls, gate, paths, church, wagon, lanterns
+	TestPlot.build(self) # far from the churchyard; the host picks which one the crew spawns on
 
 	_yard = Churchyard.new()
 	_yard.name = "Churchyard"
@@ -150,6 +159,13 @@ func _build_menu() -> void:
 	var title := Label.new()
 	title.text = "RESURRECTION GUYS"
 	_menu.add_child(title)
+
+	_map_pick = OptionButton.new()
+	for i in MAP_NAMES.size():
+		_map_pick.add_item("Map: " + MAP_NAMES[i], i)
+	_map_pick.select(_map)
+	_map_pick.item_selected.connect(func(i: int): _map = i)
+	_menu.add_child(_map_pick)
 
 	var host_btn := Button.new()
 	host_btn.text = "Host (port %d)" % Net.DEFAULT_PORT
@@ -236,6 +252,14 @@ func _handle_cmdline() -> void:
 			_bot = true
 		elif a.begins_with("--shot-delay="):
 			_shot_delay = float(a.trim_prefix("--shot-delay="))
+	if _smoke or _bot: # the bots dig, so they need the churchyard
+		_map = MapId.CHURCHYARD
+	for a in args:
+		if a == "--map=plot":
+			_map = MapId.PLOT
+		elif a == "--map=churchyard":
+			_map = MapId.CHURCHYARD
+	_map_pick.select(_map)
 	for a in args:
 		if a == "--host":
 			_report(Net.host())
@@ -245,6 +269,11 @@ func _handle_cmdline() -> void:
 			_open_test_yard.call_deferred()
 		elif a.begins_with("--screenshot="):
 			_screenshot_later(a.trim_prefix("--screenshot="))
+		elif a == "--view=plot":
+			_view_cam = Camera3D.new()
+			_view_cam.fov = 50
+			add_child(_view_cam)
+			_view_cam.look_at_from_position(TestPlot.ORIGIN + Vector3(17, 15, 24), TestPlot.ORIGIN + Vector3(0, 0, -2))
 	if _smoke:
 		get_tree().create_timer(20.0).timeout.connect(func(): _smoke_fail("timed out"))
 
@@ -254,9 +283,13 @@ func _handle_cmdline() -> void:
 func _spawn_player(data: Variant) -> Node:
 	var id: int = data[0]
 	var slot: int = data[1]
+	var map: int = data[2] if data.size() > 2 else MapId.CHURCHYARD
 	var p := Player.new()
 	p.setup(id, COLORS[slot % COLORS.size()])
-	p.position = ChurchyardMap.SPAWN + Vector3(-2.5 + slot * 1.0, 0.0, 0.0)
+	if map == MapId.PLOT:
+		p.position = TestPlot.spawn_point(slot)
+	else:
+		p.position = ChurchyardMap.SPAWN + Vector3(-2.5 + slot * 1.0, 0.0, 0.0)
 	if id == multiplayer.get_unique_id():
 		p.tree_entered.connect(_on_local_player_spawned.bind(p), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 	return p
@@ -268,7 +301,7 @@ func _host_spawn(id: int) -> void:
 	while slot in used:
 		slot += 1
 	_slots[id] = slot
-	_spawner.spawn([id, slot])
+	_spawner.spawn([id, slot, _map])
 
 
 func _on_local_player_spawned(p: Node3D) -> void:
@@ -292,6 +325,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _view_cam:
+		_view_cam.make_current()
+		return
 	var me := _local_player()
 	_hud.text = ""
 	_pry_box.visible = false
@@ -353,7 +389,7 @@ func _on_session_started(is_host: bool) -> void:
 		_yard.reset()
 		_host_spawn(1)
 	else:
-		_status.text = "Joined the churchyard."
+		_status.text = "Joined the host."
 		_ping_loop()
 	if _smoke:
 		get_tree().create_timer(7.0).timeout.connect(_smoke_check)
