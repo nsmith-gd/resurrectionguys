@@ -41,6 +41,7 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `scripts/net/net.gd` | Session lifecycle (host/join/leave, host drop ends session) |
 | `scripts/net/transport_*.gd` | Pluggable transports (ENet now, Steam later) |
 | `scripts/game/player.gd` | Networked digger: owner sends input, host simulates, state replicated |
+| `scripts/world/test_plot.gd` | Small greybox test plot: 40 x 40 m grid ground, 6 box graves, low wall, 6 spawn points. Host/Play solo use it unless the menu's Map picker says Churchyard (`--map=plot|churchyard`) |
 | `scripts/game/churchyard.gd` | 20-grave greybox churchyard; host-owned dig depths |
 | `scripts/player/` | Solo first-person controller (`player.gd`, class `FirstPersonPlayer`), carry/throw (`carry.gd`), input actions |
 | `scripts/props/grabbable_prop.gd` | Pick-up-able physics props (bodies, crates, skulls) |
