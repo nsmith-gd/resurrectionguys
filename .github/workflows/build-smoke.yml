@@ -74,6 +74,19 @@ jobs:
           Write-Host "SMOKE PASS: build.cmd builds a plain copy without git ($want) and returns on its own"
           exit 0
         timeout-minutes: 15
+      - name: Ballast's own build command (godot --headless --export-release "Web" build/index.html, no Godot installed)
+        shell: cmd
+        run: |
+          rem Ballast runs exactly this in its clone. godot.cmd at the project root answers to "godot" and fetches the
+          rem pinned engine itself; this copy has no engine, no import cache and no build folder, like a new clone.
+          robocopy . "%RUNNER_TEMP%\ballast" /E /XD .git .godot-bin .godot builds build /NFL /NDL /NJH /NJS > nul
+          cd /d "%RUNNER_TEMP%\ballast"
+          godot --headless --export-release "Web" build/index.html
+          set RC=%ERRORLEVEL%
+          for %%f in (index.html index.pck index.wasm index.js) do if not exist "build\%%f" (echo SMOKE FAIL: Ballast's Web export did not write build\%%f ^(exit %RC%^) & exit /b 1)
+          if not "%RC%"=="0" (echo SMOKE FAIL: Ballast's Web export exited %RC% & exit /b 1)
+          echo SMOKE PASS: Ballast's Web export command works with no Godot installed
+        timeout-minutes: 25
       - name: Build log
         if: always()
         shell: powershell
@@ -108,6 +121,12 @@ jobs:
         run: tools/build_smoke.sh
       - name: Project checks (tools/check.sh)
         run: tools/check.sh
+      - name: Web build (Ballast's Play) loads in a browser and Play solo starts
+        run: |
+          tools/godot.sh --headless --export-release "Web" build/index.html > builds/web-export.log 2>&1 || { tail -n 30 builds/web-export.log; exit 1; }
+          npm install --no-save --silent playwright@1.49.1
+          npx playwright install --with-deps chromium > /dev/null
+          node tests/web-build.test.cjs
       - name: Summary
         if: always()
         run: |
