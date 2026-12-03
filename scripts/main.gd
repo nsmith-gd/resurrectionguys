@@ -177,14 +177,14 @@ func _build_menu() -> void:
 	title.text = "RESURRECTION GUYS"
 	_menu.add_child(title)
 
-	# Version + git sha in the bottom-right corner (matches the build zip's name).
+	# Version + git sha in the top-right corner (matches the build zip's name).
 	var ver := Label.new()
 	ver.name = "VersionLabel"
 	ver.text = BuildInfo.text()
 	ver.modulate = Color(1, 1, 1, 0.6)
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	ver.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver.grow_vertical = Control.GROW_DIRECTION_END
 	layer.add_child(ver)
 
 	_map_pick = OptionButton.new()
