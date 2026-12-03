@@ -60,19 +60,12 @@ func check(ok: bool, what: String) -> void:
 func _run() -> void:
 	await ticks(30)
 	victim.catch("Caught in the watchman's lantern!")
-	for k in 5:
-		if OS.has_environment("T14_DEBUG"):
-			for pt in victim.ragdoll.parts:
-				print(k, " ", pt.name, " ", pt.global_position, " ", pt.linear_velocity)
-		await ticks(1)
+	await ticks(5)
 	check(victim.downed, "caught: the crewman is down")
 	check(victim.ragdoll != null and victim.ragdoll.parts.size() == 6, "down means a limp ragdoll body")
 	var start: Vector3 = victim.ragdoll_torso()
 	vcmd.mz = 1.0 # the downed player mashes forward: nothing happens
-	for k in 6:
-		await ticks(10)
-		if OS.has_environment("T14_DEBUG"):
-			print("torso ", victim.ragdoll_torso(), " v ", victim.ragdoll.parts[0].linear_velocity, " res ", rescuer.global_position, " drag ", rescuer.dragging)
+	await ticks(60)
 	check(victim.ragdoll_torso().distance_to(start) < 1.0, "the downed crewman can't walk off on their own")
 	check(victim.global_position.distance_to(victim.ragdoll_torso()) < 0.5, "their view rides with the limp body")
 
