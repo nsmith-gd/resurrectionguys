@@ -23,6 +23,7 @@ extends CharacterBody3D
 
 const CrewMotor := preload("res://scripts/game/crew_motor.gd")
 const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
+const CoffinBody := preload("res://scripts/game/coffin_body.gd")
 
 const DIG_REACH := 1.6
 const MOUSE_SENS := 0.0022
@@ -45,8 +46,13 @@ var swing := 0.0 # 0..1 shovel swing phase, drives the shovel pose
 var digging := false
 var prying := false
 var dragging := false # holding E on a body: it trails behind you
-## Caught by the watch (or otherwise down): can't move or work until revived. Host-owned.
-var downed := false
+## Caught by the watch (or otherwise down): you go limp as a ragdoll that mates must drag
+## to the wagon to bring you round. Host-owned.
+var downed := false: set = _set_downed
+## Every peer, while downed: the limp body (host simulates it, clients follow its pose).
+var ragdoll: Node3D
+var body_color := Color.WHITE
+var _rag_tick := 0
 var down_reason := ""
 var grounded := false
 var speed := 0.0 # horizontal, m/s (HUD / debugging)
@@ -88,7 +94,6 @@ var _delay := 3.0 # ticks behind the newest snapshot we draw
 var _draw_pos := Vector3.INF
 var _draw_yaw := 0.0
 ## Stats for tests / the overlay.
-var _tilt := 0.0 # 0 standing .. 1 lying (drawing only)
 var _down_t := 0.0 # host: seconds spent downed
 var _grace := 0.0 # host: seconds of "just got up" during which the watch can't catch you again
 const DOWN_EYE_HEIGHT := 0.35
@@ -111,6 +116,7 @@ var _sync: MultiplayerSynchronizer
 func setup(id: int, color: Color, display_name := "") -> void:
 	peer_id = id
 	name = "Player_%d" % id
+	body_color = color
 	CrewMotor.setup_body(self)
 	# Crewmen walk through each other (layer 2, colliding only with the world and props on
 	# layer 1): two can share a grave, nobody body-blocks a mate, and the host and a
@@ -139,11 +145,7 @@ func _ready() -> void:
 		_on_snapshot(snap) # late joiner: start where they really are
 	look_yaw = rotation.y
 	_motor.shove = multiplayer.is_server()
-	if not multiplayer.is_server() and not is_local():
-		# On a client, other crewmen are only drawn (their bodies jump to each new host
-		# snapshot); nothing collides with them here.
-		collision_layer = 0
-		collision_mask = 0
+	_apply_collision()
 	# First person: you don't see your own capsule or name tag (they'd block the view).
 	_visual.visible = not is_local()
 
@@ -169,7 +171,17 @@ func catch(reason: String) -> void:
 	downed = true
 	down_reason = reason
 	_down_t = 0.0
-	velocity = Vector3(0, velocity.y, 0)
+	# Go limp: a ragdoll drops where you stood, facing the way you faced, with a little
+	# shove forward so it folds over. You (and your camera) ride along with it.
+	var xf := Transform3D(Basis(Vector3.UP, rotation.y), global_position + Vector3(0, 0.5, 0))
+	_spawn_ragdoll(xf)
+	# (A velocity, not an impulse: the parts' masses aren't on the physics server until
+	# the next step, so an impulse now would fling the body across the yard.)
+	var torso: RigidBody3D = ragdoll.parts[0]
+	torso.linear_velocity = Vector3(-sin(rotation.y), 0.5, -cos(rotation.y)) * 1.8
+	if _online():
+		_rpc_rag_spawn.rpc(xf)
+	velocity = Vector3.ZERO
 	print("[Player] %s is down: %s" % [name, reason])
 
 
@@ -177,12 +189,112 @@ func catch(reason: String) -> void:
 func revive(pos: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
-	downed = false
+	downed = false # (the setter clears the ragdoll on every peer)
 	down_reason = ""
 	_grace = GRACE_AFTER_REVIVE
 	global_position = pos
 	velocity = Vector3.ZERO
 	print("[Player] %s is back up" % name)
+
+
+## Host: dragged to the wagon by a mate: back on your feet beside it.
+func revive_at_wagon() -> void:
+	revive(ChurchyardMap.SPAWN + Vector3(2.0, 0.1, 0.0))
+
+
+func _set_downed(v: bool) -> void:
+	downed = v
+	if not v:
+		_free_ragdoll()
+	if is_inside_tree():
+		_apply_collision()
+
+
+## Who this crewman's capsule collides with. On a client, other crewmen are only drawn
+## (their bodies jump to each new host snapshot), so nothing collides with them there.
+## While downed the capsule just rides the ragdoll and must not shove it (or anyone).
+func _apply_collision() -> void:
+	var solid := not downed and (multiplayer.is_server() or is_local())
+	collision_layer = CREW_LAYER if solid else 0
+	collision_mask = 1 if solid else 0
+
+
+func _online() -> bool:
+	return multiplayer.has_multiplayer_peer() and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+
+
+func _spawn_ragdoll(xf: Transform3D) -> void:
+	_free_ragdoll()
+	var rag := CoffinBody.new()
+	rag.name = "Downed_%d" % peer_id
+	rag.skin_color = body_color
+	rag.head_color = body_color.darkened(0.25)
+	rag.client_solid = false # on clients it's only drawn; your own capsule rides inside it
+	var yard := get_tree().get_first_node_in_group("churchyard")
+	var parent: Node = yard if yard else get_parent()
+	parent.add_child(rag)
+	rag.global_transform = xf
+	rag.build(multiplayer.is_server())
+	rag.parts[0].set_meta("crew", self) # draggable: the churchyard's drag finds it by this
+	rag.add_to_group("downed_ragdoll")
+	ragdoll = rag
+
+
+func _free_ragdoll() -> void:
+	if ragdoll and is_instance_valid(ragdoll):
+		ragdoll.queue_free()
+	ragdoll = null
+
+
+## World position of the limp body's torso (or your feet if there isn't one).
+func ragdoll_torso() -> Vector3:
+	if ragdoll and is_instance_valid(ragdoll):
+		return (ragdoll.parts[0] as RigidBody3D).global_position
+	return global_position
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_rag_spawn(xf: Transform3D) -> void:
+	_spawn_ragdoll(xf)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_rag_pose(pose: PackedFloat32Array) -> void:
+	if ragdoll and is_instance_valid(ragdoll):
+		ragdoll.set_pose(pose)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_rag_pose_reliable(pose: PackedFloat32Array) -> void:
+	_rpc_rag_pose(pose)
+
+
+## Host: send a late joiner the limp body (after the spawner has created us there).
+func send_ragdoll_to(peer: int) -> void:
+	if not downed or ragdoll == null:
+		return
+	await get_tree().create_timer(1.0).timeout
+	if downed and ragdoll and is_inside_tree():
+		_rpc_rag_spawn.rpc_id(peer, ragdoll.global_transform)
+		_rpc_rag_pose_reliable.rpc_id(peer, ragdoll.get_pose())
+
+
+## Host, each tick while downed: stream the limp body's pose (30 Hz while it moves, an
+## exact copy when it settles) and keep the capsule (and so your camera) on it.
+func _host_ragdoll_tick() -> void:
+	if ragdoll == null or not is_instance_valid(ragdoll):
+		return
+	global_position = ragdoll_torso() - Vector3(0, 0.12, 0)
+	velocity = Vector3.ZERO
+	if not _online():
+		return
+	_rag_tick += 1
+	var moving: bool = ragdoll.is_moving()
+	if moving and _rag_tick % 2 == 0:
+		_rpc_rag_pose.rpc(ragdoll.get_pose())
+	elif not moving and ragdoll.get_meta("was_moving", true):
+		_rpc_rag_pose_reliable.rpc(ragdoll.get_pose())
+	ragdoll.set_meta("was_moving", moving)
 
 
 ## While downed, every input is ignored except looking around.
@@ -305,16 +417,16 @@ func smoothed_position() -> Vector3:
 
 func _process(delta: float) -> void:
 	_offset = _offset * exp(-delta / CORRECTION_SMOOTH) if _offset.length() > 0.001 else Vector3.ZERO
-	# Downed: the capsule topples onto its front (eased), lifted so it lies on the turf.
-	_tilt = move_toward(_tilt, 1.0 if downed else 0.0, delta * 4.0)
+	# Downed: the limp ragdoll stands in for the capsule.
+	_visual.visible = not is_local() and not downed
 	if not is_local() and not _buf.is_empty():
 		_interpolate(delta)
-		_visual.global_position = _draw_pos + Vector3(0, CrewMotor.RADIUS * _tilt, 0)
-		_visual.rotation = Vector3(-PI / 2.0 * _tilt, wrapf(_draw_yaw - rotation.y, -PI, PI), 0)
+		_visual.global_position = _draw_pos
+		_visual.rotation = Vector3(0, wrapf(_draw_yaw - rotation.y, -PI, PI), 0)
 		return
-	_visual.global_position = smoothed_position() + Vector3(0, CrewMotor.RADIUS * _tilt, 0)
+	_visual.global_position = smoothed_position()
 	# The local crewman turns with your mouse straight away, not a tick later.
-	_visual.rotation = Vector3(-PI / 2.0 * _tilt, wrapf(look_yaw - rotation.y, -PI, PI) if is_local() else 0.0, 0)
+	_visual.rotation = Vector3(0, wrapf(look_yaw - rotation.y, -PI, PI) if is_local() else 0.0, 0)
 
 
 # --- owner: input ----------------------------------------------------------------
@@ -410,6 +522,8 @@ func _predicted_planted(cmd: Dictionary) -> bool:
 
 
 func _predict(cmd: Dictionary, delta: float) -> void:
+	if downed:
+		return # limp: the host moves you (along with your ragdoll)
 	cmd = _downed_cmd(cmd)
 	var planted := _predicted_planted(cmd)
 	_motor.step(self, cmd, delta, planted)
@@ -528,6 +642,11 @@ func _on_snapshot(v: PackedFloat32Array) -> void:
 	grounded = v[8] > 0.5
 	guesses = int(v[12])
 	if is_local():
+		if downed: # nothing to predict while limp: just ride along
+			global_position = Vector3(v[1], v[2], v[3])
+			velocity = Vector3.ZERO
+			_hist.clear()
+			return
 		_pending_auth = v
 		return
 	# Someone else: the body (collision, F3 ghost) jumps to the newest state; the capsule
@@ -611,7 +730,10 @@ func _sim_one(delta: float) -> void:
 	dragging = bool(cmd.use) and not prying and yard != null and yard.has_method("drag_near") \
 		and yard.drag_near(self, delta)
 	digging = bool(cmd.dig) and _motor.grounded and not prying
-	_motor.step(self, cmd, delta, digging or prying or downed) # plant your feet to work
+	if downed:
+		_host_ragdoll_tick() # limp: you go where the body goes
+	else:
+		_motor.step(self, cmd, delta, digging or prying) # plant your feet to work
 	rotation.y = float(cmd.yaw)
 	pitch = float(cmd.pitch)
 	grounded = _motor.grounded
