@@ -291,6 +291,11 @@ func _leave_lobby() -> void:
 ## Start hosting by direct connect. Returns OK or an Error code.
 func host(port: int = DEFAULT_PORT) -> Error:
 	leave("restart")
+	if OS.has_feature("web"):
+		# Browsers have no ENet/UDP sockets: the web build plays solo on an offline host (peer 1).
+		_start_host(OfflineMultiplayerPeer.new(), "offline")
+		print("[Net] hosting offline (web build: solo only)")
+		return OK
 	if _udp_dev:
 		var wire := BackendUdp.new()
 		var err := wire.open(port)
@@ -368,10 +373,11 @@ func message_peer() -> MessagePeer:
 
 func leave(reason: String = "left") -> void:
 	_leave_lobby()
-	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	elif not in_session:
 		return
-	multiplayer.multiplayer_peer.close()
-	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	var was := in_session
 	in_session = false
 	if was and reason != "restart":

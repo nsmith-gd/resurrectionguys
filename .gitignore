@@ -1,7 +1,8 @@
 # Godot
 .godot/
 *.import.tmp
-/build/
+/build/*
+!/build/.gitkeep
 /.godot-bin/
 export_credentials.cfg
 *.translation

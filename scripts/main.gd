@@ -212,6 +212,19 @@ func _build_menu() -> void:
 	ver.grow_vertical = Control.GROW_DIRECTION_END
 	layer.add_child(ver)
 
+	# The browser build (Ballast's Play) can't open network sockets: solo is its one mode, so it leads.
+	if OS.has_feature("web"):
+		var web_solo := Button.new()
+		web_solo.name = "WebSoloButton"
+		web_solo.text = "Play solo"
+		web_solo.custom_minimum_size = Vector2(0, 36)
+		web_solo.pressed.connect(func(): _report(Net.host()))
+		_menu.add_child(web_solo)
+		var web_note := Label.new()
+		web_note.text = "Browser build: solo only. Co-op needs the Windows download."
+		web_note.modulate = Color(1, 1, 1, 0.6)
+		_menu.add_child(web_note)
+
 	# Online play (Steam relay: works across home networks, no port forwarding).
 	var host_btn := Button.new()
 	host_btn.text = "Host"

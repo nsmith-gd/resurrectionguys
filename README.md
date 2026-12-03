@@ -42,6 +42,14 @@ tools/get_godot.sh --templates   # one-off, ~1 GB of export templates
 tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build/windows/ResurrectionGuys.exe
 ```
 
+## Browser build (Ballast's Play)
+
+Ballast builds the game with `godot --headless --export-release "Web" build/index.html`, run at the project root.
+No Godot install is needed on Windows: `godot.cmd` at the root answers to `godot`, fetches the pinned Godot 4.3
+on first use (into `.godot-bin\`, export templates into `%APPDATA%\Godot`) and passes the arguments through.
+Serve `build/` and open `index.html`. Browsers can't open network sockets, so the browser build is **solo only**:
+its menu leads with **Play solo**. Co-op needs the Windows download. `tests/web-build.test.cjs` checks it loads and starts.
+
 ## One-step Windows package build
 
 ```powershell
