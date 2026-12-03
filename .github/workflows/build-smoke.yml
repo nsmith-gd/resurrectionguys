@@ -60,6 +60,29 @@ jobs:
           }
           Write-Host "SMOKE PASS: $zip boots into the plot"
           "### Windows build smoke: PASS`n``$zip`` boots into the greybox plot." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Look-dev stills from the exported game (keys 1-4 presets, colour + greyscale)
+        # Runs the unzipped Windows build windowed (no GPU on the runner: ANGLE over Direct3D's
+        # software rasteriser) with --stills, which snaps the four camera presets and saves them.
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: powershell
+        run: |
+          $test = Join-Path $env:RUNNER_TEMP 'unzipped'
+          $out = Join-Path $env:RUNNER_TEMP 'stills'
+          $log = Join-Path $env:RUNNER_TEMP 'stills.log'
+          $p = Start-Process (Join-Path $test 'ResurrectionGuys.exe') -ArgumentList '--rendering-driver','opengl3_angle','--resolution','1280x720','--log-file',$log,'--','--lookdev','--stills',"--stills-dir=$out" -Wait -PassThru
+          if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match 'STILLS|ERROR|OpenGL|Godot Engine' -and $_ -notmatch 'mesh_storage|Parameter "m"' } }
+          Get-ChildItem $out -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          if ((Get-ChildItem $out -Filter *.png -ErrorAction SilentlyContinue).Count -ne 8) { Write-Host "STILLS FAIL (exit $($p.ExitCode))"; exit 1 }
+      - name: Upload the look-dev stills
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: lookdev-stills
+          path: ${{ runner.temp }}/stills/*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Build like a build server (plain copy without git, no console input, end-of-build wait reached)
         shell: powershell
         run: |
