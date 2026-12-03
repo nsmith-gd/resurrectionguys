@@ -1,4 +1,4 @@
-class_name Player
+class_name FirstPersonPlayer
 extends CharacterBody3D
 ## First-person body snatcher: walk, sprint with stamina, jump, mouse look.
 ## Origin is at the feet. Carrying is handled by the Carry child node.

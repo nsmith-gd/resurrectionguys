@@ -1,27 +1,70 @@
 extends Node3D
-## Main scene: greybox churchyard + a bare connect menu.
+## Main scene: greybox churchyard, connect menu, networked players.
 ##
 ## Command-line (after `--`):
 ##   --host            host immediately
 ##   --join=ADDR       join ADDR (ip or ip:port) immediately
-##   --smoke           headless self-test: exit 0 once a peer is connected,
-##                     exit 1 after a timeout. Used by tools/check.sh.
 ##   --yard            jump straight into the solo physics test yard
-##   --screenshot=PATH save a PNG of the window after ~1.5s and quit (captures).
+##   --bot             drive your own player automatically (walk to a grave, dig)
+##   --smoke           headless self-test (see _smoke_check). Exit 0 on pass, 1 on fail.
+##   --screenshot=PATH save a PNG of the window after a delay and quit (captures).
+##   --shot-delay=SEC  delay before the screenshot (default 1.5)
+
+const Player := preload("res://scripts/game/player.gd")
+const Churchyard := preload("res://scripts/game/churchyard.gd")
+const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
+		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
 var _menu: Control
 var _status: Label
 var _addr: LineEdit
+var _players: Node3D
+var _spawner: MultiplayerSpawner
+var _yard: Node3D
+var _overview: Camera3D
+var _follow: Camera3D
+var _slots := {}  # peer id -> slot index (host only)
+
 var _smoke := false
+var _bot := false
+var _shot_delay := 1.5
+# Latency probes
+var _ping_ms: Array[float] = []
+var _input_t0 := -1
+var _input_latency_ms := -1.0
+var _spawn_pos := Vector3.INF
 
 
 func _ready() -> void:
+	_setup_input()
 	_build_world()
 	_build_menu()
 	Net.session_started.connect(_on_session_started)
 	Net.session_ended.connect(_on_session_ended)
 	Net.player_joined.connect(_on_player_joined)
+	Net.player_left.connect(_on_player_left)
 	_handle_cmdline()
+
+
+# --- setup -------------------------------------------------------------------
+
+func _setup_input() -> void:
+	var binds := {
+		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"dig": [KEY_SPACE],
+	}
+	for action in binds:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		for k in binds[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(action, ev)
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("dig", mb)
 
 
 func _build_world() -> void:
@@ -30,18 +73,18 @@ func _build_world() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.03, 0.04, 0.07)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.25, 0.28, 0.4)
-	e.ambient_light_energy = 0.6
+	e.ambient_light_color = Color(0.35, 0.38, 0.5)
+	e.ambient_light_energy = 0.7
 	env.environment = e
 	add_child(env)
 
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-55, 30, 0)
 	moon.light_color = Color(0.7, 0.75, 1.0)
-	moon.light_energy = 0.5
+	moon.light_energy = 0.7
+	moon.shadow_enabled = true
 	add_child(moon)
 
-	# Ground: 40x40 m churchyard placeholder.
 	var ground := StaticBody3D.new()
 	ground.name = "Ground"
 	var mesh := MeshInstance3D.new()
@@ -60,11 +103,28 @@ func _build_world() -> void:
 	ground.add_child(col)
 	add_child(ground)
 
-	var cam := Camera3D.new()
-	cam.name = "OverviewCamera"
-	cam.position = Vector3(0, 18, 18)
-	cam.rotation_degrees = Vector3(-45, 0, 0)
-	add_child(cam)
+	_yard = Churchyard.new()
+	_yard.name = "Churchyard"
+	add_child(_yard)
+
+	_players = Node3D.new()
+	_players.name = "Players"
+	add_child(_players)
+	_spawner = MultiplayerSpawner.new()
+	_spawner.name = "PlayerSpawner"
+	add_child(_spawner)
+	_spawner.spawn_path = _spawner.get_path_to(_players)
+	_spawner.spawn_function = _spawn_player
+
+	_overview = Camera3D.new()
+	_overview.name = "OverviewCamera"
+	_overview.position = Vector3(0, 22, 20)
+	_overview.rotation_degrees = Vector3(-48, 0, 0)
+	add_child(_overview)
+	_overview.make_current()
+	_follow = Camera3D.new()
+	_follow.name = "FollowCamera"
+	add_child(_follow)
 
 
 func _build_menu() -> void:
@@ -99,6 +159,10 @@ func _build_menu() -> void:
 	yard_btn.pressed.connect(_open_test_yard)
 	_menu.add_child(yard_btn)
 
+	var help := Label.new()
+	help.text = "WASD move  ·  hold Space / left mouse to dig"
+	_menu.add_child(help)
+
 	_status = Label.new()
 	_status.text = "Not connected."
 	layer.add_child(_status)
@@ -119,6 +183,10 @@ func _handle_cmdline() -> void:
 	for a in args:
 		if a == "--smoke":
 			_smoke = true
+		elif a == "--bot":
+			_bot = true
+		elif a.begins_with("--shot-delay="):
+			_shot_delay = float(a.trim_prefix("--shot-delay="))
 	for a in args:
 		if a == "--host":
 			_report(Net.host())
@@ -129,41 +197,176 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--screenshot="):
 			_screenshot_later(a.trim_prefix("--screenshot="))
 	if _smoke:
-		get_tree().create_timer(10.0).timeout.connect(func():
-			print("SMOKE FAIL: no peer connected within 10s")
-			get_tree().quit(1))
+		get_tree().create_timer(20.0).timeout.connect(func(): _smoke_fail("timed out"))
 
+
+# --- players -----------------------------------------------------------------
+
+func _spawn_player(data: Variant) -> Node:
+	var id: int = data[0]
+	var slot: int = data[1]
+	var p := Player.new()
+	p.setup(id, COLORS[slot % COLORS.size()])
+	p.position = Vector3(-2.5 + slot * 1.0, 0.0, 0.0)
+	if id == multiplayer.get_unique_id():
+		p.tree_entered.connect(_on_local_player_spawned.bind(p), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+	return p
+
+
+func _host_spawn(id: int) -> void:
+	var used := _slots.values()
+	var slot := 0
+	while slot in used:
+		slot += 1
+	_slots[id] = slot
+	_spawner.spawn([id, slot])
+
+
+func _on_local_player_spawned(p: Node3D) -> void:
+	if _bot:
+		p.bot_input = _bot_drive
+	_spawn_pos = p.position
+
+
+func _local_player() -> Node3D:
+	return _players.get_node_or_null("Player_%d" % multiplayer.get_unique_id())
+
+
+func _process(_delta: float) -> void:
+	var me := _local_player()
+	if me:
+		_follow.position = me.position + Vector3(0, 9, 7.5)
+		_follow.look_at(me.position + Vector3(0, 1, 0))
+		if not _follow.current:
+			_follow.make_current()
+		# Input -> replicated-state latency probe (client): first time our own body
+		# moves after we started sending movement.
+		if _input_latency_ms < 0 and _input_t0 >= 0 and _spawn_pos != Vector3.INF \
+				and me.position.distance_to(_spawn_pos) > 0.01:
+			_input_latency_ms = (Time.get_ticks_usec() - _input_t0) / 1000.0
+	elif not _overview.current:
+		_overview.make_current()
+
+
+func _bot_drive(p: Node3D) -> Array:
+	# Host digs grave 7, client digs grave 12 (both beside the middle aisle).
+	var target := 7 if multiplayer.is_server() else 12
+	var gp: Vector3 = _yard.grave_position(target) + Vector3(0, 0, 1.2)
+	var to := Vector3(gp.x - p.position.x, 0, gp.z - p.position.z)
+	var move := Vector2.ZERO
+	var dig := false
+	if to.length() > 0.4:
+		move = Vector2(to.x, to.z).normalized()
+	else:
+		dig = true
+	if _input_t0 < 0 and move != Vector2.ZERO:
+		_input_t0 = Time.get_ticks_usec()
+	return [move, dig]
+
+
+# --- session events ----------------------------------------------------------
 
 func _on_session_started(is_host: bool) -> void:
 	_menu.visible = false
-	_status.text = "Hosting. Waiting for a mate..." if is_host else "Joined the churchyard."
-	if _smoke and not is_host:
-		# Stay connected long enough for the host to see us too.
-		get_tree().create_timer(2.0).timeout.connect(_smoke_pass)
+	if is_host:
+		_status.text = "Hosting. Waiting for a mate..."
+		_slots.clear()
+		_yard.reset()
+		_host_spawn(1)
+	else:
+		_status.text = "Joined the churchyard."
+		_ping_loop()
+	if _smoke:
+		get_tree().create_timer(7.0).timeout.connect(_smoke_check)
 
 
-func _on_player_joined(_id: int) -> void:
+func _on_player_joined(id: int) -> void:
 	if Net.is_host():
+		_host_spawn(id)
 		_status.text = "Crew: %d" % (multiplayer.get_peers().size() + 1)
-		if _smoke:
-			# Give the client a moment to see the connection too.
-			get_tree().create_timer(1.0).timeout.connect(_smoke_pass)
+
+
+func _on_player_left(id: int) -> void:
+	if Net.is_host():
+		_slots.erase(id)
+		var p := _players.get_node_or_null("Player_%d" % id)
+		if p:
+			p.queue_free()
+		_status.text = "Crew: %d" % (multiplayer.get_peers().size() + 1)
 
 
 func _on_session_ended(reason: String) -> void:
+	for p in _players.get_children():
+		p.queue_free()
 	_menu.visible = true
 	_status.text = reason
 
 
-func _smoke_pass() -> void:
-	print("SMOKE PASS (%s)" % ("host" if Net.is_host() else "client"))
-	get_tree().quit(0)
+# --- latency probe -------------------------------------------------------------
+
+func _ping_loop() -> void:
+	while Net.in_session and not Net.is_host():
+		_ping.rpc_id(1, Time.get_ticks_usec())
+		await get_tree().create_timer(0.5).timeout
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ping(t: int) -> void:
+	_pong.rpc_id(multiplayer.get_remote_sender_id(), t)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _pong(t: int) -> void:
+	_ping_ms.append((Time.get_ticks_usec() - t) / 1000.0)
+
+
+# --- smoke test ----------------------------------------------------------------
+
+func _smoke_check() -> void:
+	var role := "host" if Net.is_host() else "client"
+	var others := 0
+	var all_moved := true
+	for p in _players.get_children():
+		if p.name != "Player_%d" % multiplayer.get_unique_id():
+			others += 1
+		var start := Vector3(-2.5 + (0 if p.peer_id == 1 else 1) * 1.0, 0, 0)
+		if Vector2(p.position.x, p.position.z).distance_to(Vector2(start.x, start.z)) < 1.0:
+			all_moved = false
+	var dug := 0
+	for d in _yard.depths:
+		if d > 0.05:
+			dug += 1
+	print("[Smoke:%s] players=%d others=%d all_moved=%s graves_dug=%d depths(7,12)=%.2f,%.2f"
+			% [role, _players.get_child_count(), others, all_moved, dug, _yard.depths[7], _yard.depths[12]])
+	if not Net.is_host():
+		var avg := 0.0
+		for x in _ping_ms:
+			avg += x
+		if _ping_ms.size() > 0:
+			avg /= _ping_ms.size()
+		print("[Smoke:client] rtt_avg_ms=%.1f samples=%d input_to_visible_ms=%.1f"
+				% [avg, _ping_ms.size(), _input_latency_ms])
+		if _input_latency_ms < 0 or _input_latency_ms > 100.0:
+			_smoke_fail("input-to-visible latency %.1f ms" % _input_latency_ms)
+			return
+	if others < 1 or not all_moved or dug < 2:
+		_smoke_fail("state not in sync")
+		return
+	print("SMOKE PASS (%s)" % role)
+	# Client leaves first; host lingers so the client's last frames arrive.
+	get_tree().create_timer(0.5 if not Net.is_host() else 3.0).timeout.connect(func(): get_tree().quit(0))
+
+
+func _smoke_fail(why: String) -> void:
+	print("SMOKE FAIL: %s" % why)
+	get_tree().quit(1)
 
 
 func _screenshot_later(path: String) -> void:
-	await get_tree().create_timer(1.5).timeout
+	await get_tree().create_timer(_shot_delay).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	print("[Main] screenshot saved: %s" % path)
-	get_tree().quit(0)
+	if not _smoke:
+		get_tree().quit(0)

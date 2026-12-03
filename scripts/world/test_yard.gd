@@ -14,7 +14,7 @@ var pits: Array[Dictionary] = [
 	{"x0": -4.6, "x1": -3.4, "z0": -7.2, "z1": -4.8, "depth": 1.0},
 ]
 var spawn := Vector3(0, 0, 6)
-var player: Player
+var player: FirstPersonPlayer
 var props: Array[GrabbableProp] = []
 
 var _mats := {}
@@ -23,7 +23,7 @@ var _mats := {}
 func _ready() -> void:
 	_env()
 	_build()
-	player = Player.new()
+	player = FirstPersonPlayer.new()
 	player.name = "Player"
 	add_child(player)
 	player.global_position = spawn

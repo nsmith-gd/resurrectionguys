@@ -21,13 +21,13 @@ var held: GrabbableProp = null
 var looking_at: GrabbableProp = null
 var throws := 0
 
-var _player: Player
+var _player: FirstPersonPlayer
 var _grab_local := Vector3.ZERO
 var _hold_dist := 1.5
 
 
 func _ready() -> void:
-	_player = get_parent() as Player
+	_player = get_parent() as FirstPersonPlayer
 
 
 func _physics_process(delta: float) -> void:

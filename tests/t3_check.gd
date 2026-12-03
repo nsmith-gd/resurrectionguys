@@ -6,7 +6,7 @@ extends Node
 ## and numbered frames for a GIF.
 
 var yard: TestYard
-var p: Player
+var p: FirstPersonPlayer
 var capture_dir := ""
 var frame_n := 0
 var results := {}

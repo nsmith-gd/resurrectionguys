@@ -2,7 +2,7 @@ class_name PlayerHud
 extends CanvasLayer
 ## Minimal greybox HUD: crosshair, grab/carry prompt, stamina bar, controls help.
 
-var player: Player
+var player: FirstPersonPlayer
 
 var _cross: ColorRect
 var _prompt: Label

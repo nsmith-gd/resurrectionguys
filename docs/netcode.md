@@ -19,3 +19,15 @@ Why Steam: free relay + NAT traversal with no servers to run, built-in lobbies a
 running, so ENet stays as the always-available fallback and test transport.
 
 **Testing:** `tools/check.sh` launches a headless host and client on localhost and requires both to connect.
+
+## What is synced (L0)
+
+| State | Owner | How | Rate |
+|---|---|---|---|
+| Player spawn/despawn | host | `MultiplayerSpawner` (`Main/PlayerSpawner`, spawn data `[peer_id, slot]`); late joiners get existing players | on change |
+| Player input (move vector, dig held) | owning peer | `Player.submit_input` RPC to host, unreliable-ordered; host checks sender == owner | every physics tick (60 Hz) |
+| Player position, rotation, shovel swing, digging | host | `MultiplayerSynchronizer` per player | every physics tick |
+| Grave dig depth (0..1 per grave) | host | `Churchyard._recv_depths` reliable RPC, changed graves only; full snapshot to each new peer | 20 Hz while digging |
+
+No client-side prediction yet; on LAN input→visible is one round trip (~15 ms measured on loopback).
+`tools/check.sh` asserts: both peers see both players move, both dug graves, and client input→visible ≤ 100 ms.
