@@ -6,9 +6,19 @@ extends CharacterBody3D
 ##   - Only the host simulates: each tick it consumes one queued command per crewman and
 ##     steps movement (walk / sprint / jump) and digging. All game state lives here on the
 ##     host body; a MultiplayerSynchronizer (authority = host) snapshots it to every peer.
-##   - Every peer, the host's own player included, draws from that state. The local
-##     player's first-person camera (main.gd) takes its look straight from local input so
-##     looking around never waits on the network.
+##   - Movement reaches every peer as one snapshot per tick (`snap`: the host's position,
+##     velocity, yaw, motor state, and the seq of the last input it applied).
+##   - Your own crewman on a client is PREDICTED: your input moves it at once with the same
+##     CrewMotor the host runs. Each snapshot says which of your inputs the host has applied;
+##     if the host's result differs from what you predicted for that input, the body is reset
+##     to the host's state and your newer inputs are replayed on top (reconciliation). Any
+##     visible difference is blended out over ~0.1 s instead of snapping.
+##   - Everyone else's crewman is INTERPOLATED: snapshots are buffered and drawn a short,
+##     jitter-adaptive delay behind the newest one, on the timeline of that player's own input
+##     seq (one step per their tick), so uneven arrival never shows as stutter. Jumps (takeoff,
+##     arc, landing) are just positions on that timeline.
+##   - The body itself (collision, the F3 ghost) sits at the newest host state; only the drawn
+##     capsule is smoothed. The camera takes its look straight from local input.
 ## Single player is simply hosting with nobody joined: same code path.
 
 const CrewMotor := preload("res://scripts/game/crew_motor.gd")
@@ -16,7 +26,14 @@ const CrewMotor := preload("res://scripts/game/crew_motor.gd")
 const DIG_REACH := 1.6
 const MOUSE_SENS := 0.0022
 const MAX_PITCH := PI / 2.0 - 0.01
-const MAX_QUEUED_CMDS := 4 # cap a client's input backlog so latency can't build up
+const MAX_QUEUED_CMDS := 30 # cap a client's input backlog (0.5 s) so latency can't build up
+const SEND_REDUNDANCY := 3 # each input packet repeats the last 3 commands: loss can't drop one
+const STARVE_HOLD := 4 # host: ticks to wait for a late input before reusing the last one
+const SNAP_SIZE := 13
+const TELEPORT_DIST := 3.0 # corrections bigger than this snap (respawn, stuck): no blending
+const RECONCILE_EPS := 0.02 # metres; smaller prediction errors are ignored
+const CORRECTION_SMOOTH := 0.1 # s, time constant for blending out a correction
+const EXTRAPOLATE_MAX := 6.0 # ticks a remote crewman may be extrapolated past its newest snapshot
 
 ## Peer that controls this body (set from spawn data before entering the tree).
 var peer_id := 1
@@ -27,6 +44,9 @@ var digging := false
 var prying := false
 var grounded := false
 var speed := 0.0 # horizontal, m/s (HUD / debugging)
+## Movement snapshot, host -> everyone, every tick:
+## [ack_seq, px, py, pz, vx, vy, vz, yaw, grounded, since_ground, jump_buffer, last_jumps, _]
+var snap := PackedFloat32Array(): set = _set_snap
 
 ## Owner-only look, applied to the local camera immediately.
 var look_yaw := 0.0
@@ -38,11 +58,28 @@ var bot_input: Callable
 # Owner-side command building
 var _seq := 0
 var _jumps := 0
+var _sent: Array[Dictionary] = [] # last few commands, resent for redundancy
 # Host-side
 var _motor := CrewMotor.new()
 var _queue: Array[Dictionary] = []
 var _last_cmd := CrewMotor.empty_command()
 var _last_seq := 0
+var _ack := 0 # seq of the last command applied
+var _starved := 0
+# Client: prediction of your own crewman
+var _hist: Array = [] # [seq, cmd, planted, pos, vel, motor_state] per predicted tick
+var _offset := Vector3.ZERO # drawn - true, blended to zero after a correction
+var _last_snap_seq := -1
+# Remote crewmen: interpolation buffer, on that player's input-seq timeline
+var _buf: Array = [] # [seq, pos, yaw, vel]
+var _clock := NAN # newest-seq minus local tick count, for the earliest-arriving snapshot
+var _jitter := 0.0 # ticks
+var _delay := 3.0 # ticks behind the newest snapshot we draw
+var _draw_pos := Vector3.INF
+var _draw_yaw := 0.0
+## Stats for tests / the overlay.
+var corrections := 0
+var max_correction := 0.0
 
 var _visual: Node3D
 var _tag: Label3D
@@ -63,7 +100,7 @@ func setup(id: int, color: Color, display_name := "") -> void:
 	_sync = MultiplayerSynchronizer.new()
 	_sync.name = "Sync"
 	var cfg := SceneReplicationConfig.new()
-	for prop in [":position", ":rotation", ":pitch", ":swing", ":digging", ":prying", ":grounded", ":speed"]:
+	for prop in [":snap", ":pitch", ":swing", ":digging", ":prying", ":grounded", ":speed"]:
 		var path := NodePath("." + prop)
 		cfg.add_property(path)
 		cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
@@ -75,7 +112,10 @@ func setup(id: int, color: Color, display_name := "") -> void:
 
 func _ready() -> void:
 	_motor.spawn_point = position
+	if snap.size() >= SNAP_SIZE and not multiplayer.is_server():
+		_on_snapshot(snap) # late joiner: start where they really are
 	look_yaw = rotation.y
+	_motor.shove = multiplayer.is_server()
 	# First person: you don't see your own capsule or name tag (they'd block the view).
 	_visual.visible = not is_local()
 
@@ -180,14 +220,22 @@ func display_name() -> String:
 	return _tag.text
 
 
-## Where to draw the body this frame (between physics ticks).
+## Where the capsule is drawn this frame.
 func smoothed_position() -> Vector3:
+	if not is_local() and _draw_pos != Vector3.INF and not _buf.is_empty():
+		return _draw_pos # someone else: interpolated
 	if _pos_prev == Vector3.INF:
-		return global_position
-	return _pos_prev.lerp(_pos_cur, Engine.get_physics_interpolation_fraction())
+		return global_position + _offset
+	return _pos_prev.lerp(_pos_cur, Engine.get_physics_interpolation_fraction()) + _offset
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_offset = _offset * exp(-delta / CORRECTION_SMOOTH) if _offset.length() > 0.001 else Vector3.ZERO
+	if not is_local() and not _buf.is_empty():
+		_interpolate(delta)
+		_visual.global_position = _draw_pos
+		_visual.rotation.y = wrapf(_draw_yaw - rotation.y, -PI, PI)
+		return
 	_visual.global_position = smoothed_position()
 	# The local crewman turns with your mouse straight away, not a tick later.
 	_visual.rotation.y = wrapf(look_yaw - rotation.y, -PI, PI) if is_local() else 0.0
@@ -253,7 +301,11 @@ func _physics_process(delta: float) -> void:
 		if multiplayer.is_server():
 			submit_command(cmd)
 		else:
-			_rpc_command.rpc_id(1, cmd)
+			_sent.append(cmd)
+			while _sent.size() > SEND_REDUNDANCY:
+				_sent.pop_front()
+			_rpc_commands.rpc_id(1, _sent)
+			_predict(cmd, delta)
 	if multiplayer.is_server():
 		_simulate(delta)
 	_pose_shovel()
@@ -261,12 +313,154 @@ func _physics_process(delta: float) -> void:
 	_pos_cur = global_position
 
 
+# --- client: prediction of your own crewman ---------------------------------------
+
+func _predicted_planted(cmd: Dictionary) -> bool:
+	if not _motor.grounded:
+		return false
+	if bool(cmd.dig):
+		return true
+	var yard := get_tree().get_first_node_in_group("churchyard")
+	return bool(cmd.use) and yard != null and yard.coffin_near(global_position, DIG_REACH) >= 0
+
+
+func _predict(cmd: Dictionary, delta: float) -> void:
+	var planted := _predicted_planted(cmd)
+	_motor.step(self, cmd, delta, planted)
+	rotation.y = float(cmd.yaw)
+	_hist.append([int(cmd.seq), cmd, planted, global_position, velocity, _motor.save_state()])
+	while _hist.size() > 240:
+		_hist.pop_front()
+
+
+## A snapshot of our own crewman: compare with what we predicted for that input.
+func _reconcile(v: PackedFloat32Array) -> void:
+	var ack := int(v[0])
+	var auth := Vector3(v[1], v[2], v[3])
+	var i := -1
+	for k in _hist.size():
+		if _hist[k][0] == ack:
+			i = k
+			break
+	if i < 0:
+		# Nothing predicted for that input (just spawned, or the host respawned us).
+		if _hist.is_empty() or ack > int(_hist[-1][0]) or global_position.distance_to(auth) > TELEPORT_DIST:
+			if global_position.distance_to(auth) > RECONCILE_EPS:
+				_apply_auth(v)
+				_hist.clear()
+		return
+	var predicted: Vector3 = _hist[i][3]
+	_hist = _hist.slice(i + 1)
+	var err := predicted.distance_to(auth)
+	if err < RECONCILE_EPS:
+		return
+	var before := global_position
+	_apply_auth(v)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for h in _hist: # replay the inputs the host hasn't applied yet
+		_motor.step(self, h[1], dt, h[2])
+		h[3] = global_position
+		h[4] = velocity
+		h[5] = _motor.save_state()
+	var moved := global_position - before
+	if moved.length() > TELEPORT_DIST:
+		_offset = Vector3.ZERO
+	else:
+		_offset -= moved # keep drawing where we were; blend to the corrected spot
+	if _pos_cur != Vector3.INF:
+		_pos_prev += moved
+		_pos_cur += moved
+	if err > 0.1:
+		corrections += 1
+		Net.corrections += 1
+	max_correction = maxf(max_correction, err)
+
+
+func _apply_auth(v: PackedFloat32Array) -> void:
+	global_position = Vector3(v[1], v[2], v[3])
+	velocity = Vector3(v[4], v[5], v[6])
+	_motor.load_state([v[8], v[9], v[10], v[11]])
+
+
+# --- remote crewmen: interpolation ------------------------------------------------
+
+func _local_ticks() -> float:
+	return Time.get_ticks_usec() * 1e-6 * Engine.physics_ticks_per_second
+
+
+## Buffer one state on this player's input timeline (seq), for drawing a little later.
+func _push_remote(seq: int, pos: Vector3, yaw: float, vel: Vector3) -> void:
+	if not _buf.is_empty() and seq <= int(_buf[-1][0]):
+		return
+	_buf.append([seq, pos, yaw, vel])
+	while _buf.size() > 120:
+		_buf.pop_front()
+	var off := seq - _local_ticks()
+	if is_nan(_clock) or off > _clock:
+		_clock = off # the quickest arrival so far sets the clock
+	else:
+		_jitter = maxf(_jitter, _clock - off)
+	_clock -= 0.004 # drift down slowly so a route change can't leave us drawing too late
+
+
+func _interpolate(delta: float) -> void:
+	_jitter = maxf(_jitter - delta * 0.5, 0.0) # forget old jitter over a few seconds
+	var want := clampf(1.5 + _jitter * 1.1, 2.0, 24.0)
+	_delay = move_toward(_delay, want, delta * 6.0) # change pace gently, never jump
+	var rt := _local_ticks() + _clock - _delay
+	while _buf.size() >= 2 and float(_buf[1][0]) <= rt:
+		_buf.pop_front()
+	var a: Array = _buf[0]
+	if rt <= float(a[0]):
+		_draw_pos = a[1]
+		_draw_yaw = a[2]
+	elif _buf.size() >= 2:
+		var b: Array = _buf[1]
+		var t := (rt - float(a[0])) / (float(b[0]) - float(a[0]))
+		_draw_pos = (a[1] as Vector3).lerp(b[1], t)
+		_draw_yaw = lerp_angle(a[2], b[2], t)
+	else: # past the newest: carry on along its velocity for a moment, then hold
+		var ahead := minf(rt - float(a[0]), EXTRAPOLATE_MAX) / Engine.physics_ticks_per_second
+		_draw_pos = (a[1] as Vector3) + (a[3] as Vector3) * ahead
+		_draw_yaw = a[2]
+
+
+# --- snapshots ---------------------------------------------------------------------
+
+func _set_snap(v: PackedFloat32Array) -> void:
+	snap = v
+	if v.size() < SNAP_SIZE or not is_inside_tree() or multiplayer.is_server():
+		return # before _ready: applied there
+	_on_snapshot(v)
+
+
+func _on_snapshot(v: PackedFloat32Array) -> void:
+	var seq := int(v[0])
+	if seq < _last_snap_seq:
+		return
+	_last_snap_seq = seq
+	grounded = v[8] > 0.5
+	if is_local():
+		_reconcile(v)
+		return
+	# Someone else: the body (collision, F3 ghost) jumps to the newest state; the capsule
+	# is drawn from the buffer.
+	global_position = Vector3(v[1], v[2], v[3])
+	velocity = Vector3(v[4], v[5], v[6])
+	rotation.y = v[7]
+	_push_remote(seq, global_position, v[7], velocity)
+
+
 # --- host: simulation ------------------------------------------------------------
 
+## Inputs from the owning client: the newest command plus the previous couple (redundant,
+## so a lost packet loses nothing).
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _rpc_command(cmd: Dictionary) -> void:
-	if multiplayer.is_server() and multiplayer.get_remote_sender_id() == peer_id:
-		submit_command(cmd)
+func _rpc_commands(cmds: Array) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id or cmds.size() > 8:
+		return
+	for c in cmds:
+		submit_command(c)
 
 
 ## Host only: queue one input command for this crewman.
@@ -280,8 +474,40 @@ func submit_command(cmd: Dictionary) -> void:
 
 
 func _simulate(delta: float) -> void:
-	# One command per tick; with none this tick, keep the last held input.
-	var cmd: Dictionary = _queue.pop_front() if not _queue.is_empty() else _last_cmd
+	# One command per tick, as the owner sampled them. A backlog (after a lag spike) drains
+	# at up to 3 per tick. With nothing queued we wait a few ticks for the late input (so we
+	# step exactly once per input and the owner's prediction stays right), then fall back to
+	# repeating the last input (the owner gets a small, smoothed correction).
+	var steps := 1
+	if _queue.size() > 2:
+		steps = 2
+	if _queue.size() > 10:
+		steps = 3
+	if _queue.is_empty():
+		_starved += 1
+		if _starved <= STARVE_HOLD and not is_local():
+			_write_snap()
+			return
+	else:
+		_starved = 0
+	for i in steps:
+		if i > 0 and _queue.is_empty():
+			break
+		_sim_one(delta)
+	_write_snap()
+
+
+func _write_snap() -> void:
+	var m := _motor.save_state()
+	snap = PackedFloat32Array([_ack, position.x, position.y, position.z, velocity.x, velocity.y, velocity.z,
+		rotation.y, m[0], m[1], m[2], m[3], 0.0])
+
+
+func _sim_one(delta: float) -> void:
+	var cmd: Dictionary = _last_cmd
+	if not _queue.is_empty():
+		cmd = _queue.pop_front()
+		_ack = int(cmd.seq)
 	_last_cmd = cmd
 	var yard := get_tree().get_first_node_in_group("churchyard")
 	# Prying a lid (hold E at an exposed coffin) takes priority over digging.
@@ -293,6 +519,9 @@ func _simulate(delta: float) -> void:
 	pitch = float(cmd.pitch)
 	grounded = _motor.grounded
 	speed = Vector2(velocity.x, velocity.z).length()
+
+	if not is_local() and _ack > 0:
+		_push_remote(_ack, global_position, rotation.y, velocity)
 
 	if digging:
 		swing = fmod(swing + delta * 1.6, 1.0)

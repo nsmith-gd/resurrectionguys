@@ -1,5 +1,5 @@
 extends RefCounted
-## Crew movement, run ONLY by the host simulation. Steps a CharacterBody3D (origin at
+## Crew movement: the host's simulation, and a client's prediction of its own crewman. Steps a CharacterBody3D (origin at
 ## the feet) one tick from one input command. Holds per-body movement state (coyote
 ## time, jump buffer), so give each crew body its own CrewMotor.
 ##
@@ -30,6 +30,9 @@ const KILL_Y := -10.0 # fell out of the world: back to spawn
 
 var grounded := false
 var spawn_point := Vector3.ZERO
+## Shove loose props while walking. Off for a client predicting its own crewman (the host
+## owns the props; a prediction replay must not push anything).
+var shove := true
 var _since_ground := 0.0
 var _jump_buffer := 0.0
 var _last_jumps := -1
@@ -90,11 +93,24 @@ func step(body: CharacterBody3D, cmd: Dictionary, dt: float, planted := false) -
 	body.velocity = v
 	body.move_and_slide()
 	grounded = body.is_on_floor()
-	_shove_props(body, wish)
+	if shove:
+		_shove_props(body, wish)
 
 	if body.global_position.y < KILL_Y:
 		body.global_position = spawn_point
 		body.velocity = Vector3.ZERO
+
+
+## Movement state beyond the body's position and velocity (for snapshots / replay).
+func save_state() -> Array:
+	return [1.0 if grounded else 0.0, _since_ground, _jump_buffer, float(_last_jumps)]
+
+
+func load_state(st: Array) -> void:
+	grounded = st[0] > 0.5
+	_since_ground = st[1]
+	_jump_buffer = st[2]
+	_last_jumps = int(st[3])
 
 
 ## Walking into a loose prop shoves it: this tick's slide contacts plus a short probe
