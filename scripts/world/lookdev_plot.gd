@@ -40,11 +40,15 @@ func _ready() -> void:
 	player.global_position = spawn_point()
 	player.set_look(deg_to_rad(-38.0), deg_to_rad(-12.0)) # looking at the grave and its lantern
 	player.lantern.visible = false # the post lantern is the only warm light in the look-dev plot
+	_crew_body()
+	_ots_setup()
+	if OS.get_cmdline_user_args().has("--lookdev-ots"):
+		set_ots(true)
 	var hud := PlayerHud.new()
 	hud.player = player
 	add_child(hud)
 	var tag := Label.new()
-	tag.text = "Look-dev: night plot  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
 	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	tag.position = Vector2(16, -36)
 	tag.modulate = Color(1, 1, 1, 0.55)
@@ -59,6 +63,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		set_ots(not is_ots())
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
 		set_greyscale(not is_greyscale())
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_BACKSPACE:
@@ -85,6 +91,11 @@ func _boot_check() -> void:
 	lights.sort()
 	if lights != ["LanternLight", "Moon"]:
 		fails.append("lights should be just the moon and the lantern, got %s" % [lights])
+	set_ots(true)
+	await get_tree().process_frame
+	if not _ots_cam.current or _ots_cam.global_position.distance_to(player.global_position) < 1.0:
+		fails.append("over-the-shoulder camera didn't take over")
+	set_ots(false)
 	if not has_node("GreyView"):
 		fails.append("no F2 greyscale view")
 	if not player.is_on_floor() or absf(player.global_position.y) > 0.05:
@@ -327,4 +338,99 @@ func set_greyscale(on: bool) -> void:
 
 func is_greyscale() -> bool:
 	return _grey.visible
+
+
+## Placeholder crew body (#58): a 1.8 m figure in shroud linen, a capsule with a head block and a
+## nose that points where the crew faces. Drawn on layer 2 like the player's own body, so the
+## first-person camera doesn't see it; the over-the-shoulder camera does.
+const BODY_LAYER := 2
+var crew_body: Node3D
+
+func _crew_body() -> void:
+	player.body_mesh.visible = false # replaced by the figure below
+	var cloth := NightPalette.material("cloth", "cloth", NightPalette.CLOTH)
+	var dark := NightPalette.material("cloth_dark", "cloth", NightPalette.shade(NightPalette.CLOTH, 0.62))
+	crew_body = Node3D.new()
+	crew_body.name = "CrewBody"
+	player.add_child(crew_body)
+	var torso := CapsuleMesh.new() # feet to neck: 1.52 m
+	torso.radius = 0.3
+	torso.height = 1.52
+	_body_part(torso, Vector3(0, 0.76, 0), cloth)
+	var head := BoxMesh.new() # neck to crown: the figure tops out at 1.8 m
+	head.size = Vector3(0.26, 0.28, 0.26)
+	_body_part(head, Vector3(0, 1.66, 0), cloth)
+	var nose := BoxMesh.new() # on the face, pointing the way the crew faces (-Z)
+	nose.size = Vector3(0.08, 0.08, 0.16)
+	_body_part(nose, Vector3(0, 1.64, -0.2), dark)
+	var belt := CylinderMesh.new() # a darker band so the figure's height reads at a glance
+	belt.top_radius = 0.31
+	belt.bottom_radius = 0.31
+	belt.height = 0.08
+	_body_part(belt, Vector3(0, 0.95, 0), dark)
+
+
+func _body_part(mesh: Mesh, at: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = at
+	mi.layers = BODY_LAYER
+	crew_body.add_child(mi)
+
+
+## Over-the-shoulder camera (#58), toggled with V: 2.5 m behind and 0.6 m right of the head,
+## following the mouse look. It sphere-casts from the head to the shoulder point and then
+## back, so it slides in rather than clipping into grave walls, the wall or the wagon.
+const OTS_BACK := 2.5
+const OTS_RIGHT := 0.6
+const OTS_UP := 0.15
+const OTS_RADIUS := 0.2
+var _ots_cam: Camera3D
+var _ots_shape: SphereShape3D
+
+func _ots_setup() -> void:
+	_ots_cam = Camera3D.new()
+	_ots_cam.name = "OtsCamera"
+	_ots_cam.fov = 70
+	_ots_cam.near = 0.05
+	add_child(_ots_cam)
+	_ots_shape = SphereShape3D.new()
+	_ots_shape.radius = OTS_RADIUS
+
+
+func set_ots(on: bool) -> void:
+	if on:
+		_place_ots()
+		_ots_cam.make_current()
+	else:
+		player.camera.make_current()
+
+
+func is_ots() -> bool:
+	return _ots_cam != null and _ots_cam.current
+
+
+func _process(_delta: float) -> void:
+	if is_ots():
+		_place_ots()
+
+
+func _place_ots() -> void:
+	var b := Basis(Vector3.UP, player.rotation.y) * Basis(Vector3.RIGHT, player.head.rotation.x)
+	var pivot: Vector3 = player.head.global_position
+	var shoulder := _cast(pivot, pivot + b.x * OTS_RIGHT + Vector3.UP * OTS_UP)
+	var cam_pos := _cast(shoulder, shoulder + b.z * OTS_BACK)
+	_ots_cam.global_transform = Transform3D(b, cam_pos)
+
+
+## Furthest point from `from` toward `to` the camera sphere can reach without touching the world.
+func _cast(from: Vector3, to: Vector3) -> Vector3:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _ots_shape
+	q.transform = Transform3D(Basis(), from)
+	q.motion = to - from
+	q.exclude = [player.get_rid()]
+	var r := get_world_3d().direct_space_state.cast_motion(q)
+	return from + (to - from) * r[0]
 
