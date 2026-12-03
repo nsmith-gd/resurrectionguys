@@ -1,0 +1,90 @@
+# Build smoke check: on every merge to main (and on PRs), run the one-step package build and
+# boot the packaged game headless into the greybox plot. A red run means the director's build
+# is broken; the job log ends with BUILD FAILED / SMOKE FAIL and the relevant engine output.
+# The tested Windows zip is attached to each run as an artifact.
+name: Build smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows package (build.cmd) + boot
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot + export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            .godot-bin
+            ~\AppData\Roaming\Godot\export_templates
+          key: godot-4.3-stable-windows-v1
+      - name: One-step package build (build.cmd, stock Windows PowerShell)
+        shell: cmd
+        run: build.cmd Shipping
+      - name: Boot the packaged game headless into the plot
+        shell: powershell
+        run: |
+          $zip = Get-Content builds\latest.txt
+          $dir = Join-Path builds ([IO.Path]::GetFileNameWithoutExtension($zip))
+          $test = Join-Path $env:RUNNER_TEMP 'unzipped'
+          Expand-Archive (Join-Path builds $zip) $test -Force      # boot what the director would unzip
+          $log = Join-Path $env:RUNNER_TEMP 'boot.log'
+          $p = Start-Process (Join-Path $test 'ResurrectionGuys.exe') -ArgumentList '--headless','--log-file',$log,'--','--boot-check' -Wait -PassThru
+          $text = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+          $text -split "`n" | Where-Object { $_ -match 'BOOT CHECK|SCRIPT ERROR|Parse Error|ERROR' -and $_ -notmatch 'mesh_storage|Parameter "m"' }
+          if ($p.ExitCode -ne 0 -or $text -notmatch 'BOOT CHECK PASS' -or $text -match 'SCRIPT ERROR|Parse Error') {
+            Write-Host '--- boot log ---'; $text
+            Write-Host "SMOKE FAIL: $zip did not boot into the plot (exit $($p.ExitCode))"
+            exit 1
+          }
+          Write-Host "SMOKE PASS: $zip boots into the plot"
+          "### Windows build smoke: PASS`n``$zip`` boots into the greybox plot." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Build log
+        if: always()
+        shell: powershell
+        run: if (Test-Path builds\build.log) { Get-Content builds\build.log -Tail 60 }
+      - name: Upload the tested zip
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: builds/*.zip
+          retention-days: 14
+      - name: Summary on failure
+        if: failure()
+        shell: powershell
+        run: |
+          "### Windows build smoke: FAIL`nThe one-step package build or its boot check failed. Open the job log: it ends with BUILD FAILED / SMOKE FAIL and the engine output." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+  linux:
+    name: Linux build.sh + boot + project checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot + export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            .godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-4.3-stable-linux-v1
+      - name: Package build + headless boot (tools/build_smoke.sh)
+        run: tools/build_smoke.sh
+      - name: Project checks (tools/check.sh)
+        run: tools/check.sh
+      - name: Summary
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = success ]; then r=PASS; else r=FAIL; fi
+          echo "### Linux build smoke + project checks: $r" >> "$GITHUB_STEP_SUMMARY"

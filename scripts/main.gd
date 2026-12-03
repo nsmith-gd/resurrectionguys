@@ -8,6 +8,8 @@ extends Node3D
 ##   --view=plot       captures: hold a high three-quarter camera over the test plot
 ##   --map=plot|churchyard  where Host / Play solo put the crew (default: plot; --bot/--smoke default to churchyard)
 ##   --bot             drive your own player automatically (walk to a grave, dig)
+##   --boot-check      packaged-build smoke test: host solo on the plot, check the crew member
+##                     spawned on it, print BOOT CHECK PASS/FAIL, exit 0/1 (used by CI)
 ##   --smoke           headless self-test (see _smoke_check). Exit 0 on pass, 1 on fail.
 ##   --screenshot=PATH save a PNG of the window after a delay and quit (captures).
 ##   --shot-delay=SEC  delay before the screenshot (default 1.5)
@@ -335,6 +337,8 @@ func _handle_cmdline() -> void:
 		elif a == "--map=churchyard":
 			_map = MapId.CHURCHYARD
 	_map_pick.select(_map)
+	if args.has("--boot-check"):
+		_boot_check.call_deferred()
 	for a in args:
 		if a == "--host":
 			_report(Net.host())
@@ -551,6 +555,35 @@ func _smoke_check() -> void:
 	print("SMOKE PASS (%s)" % role)
 	# Client leaves first; host lingers so the client's last frames arrive.
 	get_tree().create_timer(0.5 if not Net.is_host() else 3.0).timeout.connect(func(): get_tree().quit(0))
+
+
+func _boot_check() -> void:
+	print("BOOT CHECK start %s" % BuildInfo.text())
+	get_tree().create_timer(20.0).timeout.connect(func():
+		print("BOOT CHECK FAIL: timed out")
+		get_tree().quit(1))
+	var err := Net.host()
+	if err != OK:
+		print("BOOT CHECK FAIL: could not host (%s)" % error_string(err))
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(3.0).timeout
+	var me := _players.get_node_or_null("Player_1") as Node3D
+	if me == null:
+		print("BOOT CHECK FAIL: no crew member spawned")
+		get_tree().quit(1)
+		return
+	var off := me.global_position - TestPlot.ORIGIN if _map == MapId.PLOT else Vector3.ZERO
+	if _map == MapId.PLOT and Vector2(off.x, off.z).length() > 40.0:
+		print("BOOT CHECK FAIL: crew member is not on the plot (%s)" % me.global_position)
+		get_tree().quit(1)
+		return
+	if me.global_position.y < -5.0:
+		print("BOOT CHECK FAIL: crew member fell through the ground (%s)" % me.global_position)
+		get_tree().quit(1)
+		return
+	print("BOOT CHECK PASS map=%s pos=%s version=%s" % [MAP_NAMES[_map], me.global_position.snapped(Vector3.ONE * 0.01), BuildInfo.text()])
+	get_tree().quit(0)
 
 
 func _smoke_fail(why: String) -> void:

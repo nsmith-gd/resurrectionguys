@@ -6,5 +6,5 @@ if "%CFG%"=="" set CFG=Shipping
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1" -Config %CFG%
 set RC=%ERRORLEVEL%
 if "%RC%"=="0" (echo Build finished OK.) else (echo Build FAILED - see builds\build.log)
-if /i "%CMDCMDLINE:/c=%" neq "%CMDCMDLINE%" pause
+if not defined CI if /i "%CMDCMDLINE:/c=%" neq "%CMDCMDLINE%" pause
 exit /b %RC%

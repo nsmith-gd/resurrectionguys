@@ -1,25 +1,34 @@
 #!/usr/bin/env bash
 # Linux/macOS/CI twin of build.ps1: same output, builds/ResurrectionGuys-<version>-<gitsha>.zip.
+# Full engine output goes to builds/build.log; a failure prints BUILD FAILED and the log tail.
 # Usage: ./build.sh [Shipping|Development]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"; cd "$ROOT"
 CONFIG="${1:-Shipping}"
+mkdir -p builds; LOG="$ROOT/builds/build.log"; echo "Resurrection Guys build log $(date -u)" > "$LOG"
+fail() { echo; echo "BUILD FAILED: $*"; echo "--- last lines of builds/build.log ---"; tail -n 40 "$LOG"; exit 1; }
+step() { echo "== $*"; echo "== $*" >> "$LOG"; }
 VERSION="$(tr -d '[:space:]' < VERSION)"
-SHA="$(git rev-parse --short=7 HEAD)"
+SHA="$(git rev-parse --short=7 HEAD)" || fail "not a git checkout"
 [ -n "$(git status --porcelain --untracked-files=no)" ] && SHA="$SHA-dirty"
 NAME="ResurrectionGuys-$VERSION-$SHA"; [ "$CONFIG" = Development ] && NAME="$NAME-dev"
-echo "== Building $NAME ($CONFIG)"
-tools/get_godot.sh --templates >/dev/null
+step "Building $NAME ($CONFIG)"
+tools/get_godot.sh --templates >> "$LOG" 2>&1 || fail "could not fetch Godot or its export templates"
 OUT="$ROOT/builds/$NAME"; rm -rf "$OUT"; mkdir -p "$OUT"
 trap 'rm -f "$ROOT/build_info.json"' EXIT
 printf '{"version":"%s","sha":"%s","config":"%s","built":"%s"}\n' "$VERSION" "$SHA" "$CONFIG" "$(date -u +%FT%TZ)" > build_info.json
-tools/godot.sh --headless --import >/dev/null 2>&1 || true
+step "Importing project"
+tools/godot.sh --headless --import 2>&1 | grep -vE 'mesh_storage\.h|Parameter "m" is null|savepack: |^\s*\[ *[0-9]+% \]' >> "$LOG" || true
+step "Exporting Windows build"
 MODE=--export-release; [ "$CONFIG" = Development ] && MODE=--export-debug
-tools/godot.sh --headless "$MODE" Windows "$OUT/ResurrectionGuys.exe" 2>&1 | grep -vE "mesh_storage|Parameter \"m\"" || true
-[ -f "$OUT/ResurrectionGuys.exe" ] || { echo "Export failed"; exit 1; }
+set +e; tools/godot.sh --headless "$MODE" Windows "$OUT/ResurrectionGuys.exe" > "$LOG.export" 2>&1; CODE=$?; set -e
+grep -vE 'mesh_storage\.h|Parameter "m" is null|savepack: |^\s*\[ *[0-9]+% \]' "$LOG.export" >> "$LOG"; rm -f "$LOG.export"
+grep -qE "SCRIPT ERROR|Parse Error|Failed to load script" "$LOG" && fail "a game script failed to compile (see SCRIPT ERROR / Parse Error above)"
+[ "$CODE" -eq 0 ] && [ -f "$OUT/ResurrectionGuys.exe" ] || fail "Godot export failed (exit code $CODE)"
 printf 480 > "$OUT/steam_appid.txt"
-if [ -d third_party/steam/win64 ]; then cp -r third_party/steam/win64/. "$OUT/"; else echo "WARNING: Steam runtime not found in third_party/steam/win64; packaging without it."; fi
+if [ -d third_party/steam/win64 ]; then cp -r third_party/steam/win64/. "$OUT/"; else echo "Note: Steam runtime not in third_party/steam/win64; packaging without it."; fi
 cp VERSION "$OUT/"
+step "Zipping"
 rm -f "builds/$NAME.zip"; (cd "$OUT" && zip -qr "../$NAME.zip" .)
 printf '%s.zip' "$NAME" > builds/latest.txt
-echo "== Done: builds/$NAME.zip"
+echo "BUILD OK: builds/$NAME.zip"
