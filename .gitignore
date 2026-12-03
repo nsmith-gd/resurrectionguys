@@ -8,3 +8,4 @@ export_credentials.cfg
 /builds/
 /build_info.json
 /.audio-src/
+/tools/audio/raw/

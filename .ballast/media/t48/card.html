@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Churchyard night bed</title>
+<style>
+:root{--bg:#14161c;--fg:#e8e4da;--mut:#a39d90;--card:#1e2129;--acc:#d9a441}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f4f1ea;--fg:#1d1b17;--mut:#625d52;--card:#fff;--acc:#8a5a00}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:820px;margin-inline:auto}
+h1{font-size:1.4rem;margin:0 0 4px}p.sub{color:var(--mut);margin:0 0 20px}
+.c{background:var(--card);border-radius:10px;padding:16px;margin:0 0 16px}
+.c h2{font-size:1.1rem;margin:0 0 8px}.c h2 span{color:var(--acc);font-weight:600;margin-right:6px}
+audio{width:100%;margin:6px 0 10px}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0}
+dt{color:var(--mut)}dd{margin:0}.f{font-size:.85rem;color:var(--mut)}
+</style></head><body>
+<h1>Tier 4: the churchyard night bed</h1>
+<p class="sub">Rank 10. Nothing here should sound like a threat. Wind and owl say "nothing is happening"; the bell and the horse say where things are. Check: the wind loop (set to loop) has no audible seam, and the bell and horse sound like landmarks.</p>
+
+<div class="c"><h2><span>Rank 10</span>Wind through the trees and over the stones (bed, loop)</h2>
+<audio controls loop preload="none" src="wind_loop.ogg"></audio>
+<p class="f">Late-night thin version (body gone, leaves and hiss over the stones left):</p><audio controls loop preload="none" src="wind_thin_loop.ogg"></audio>
+<dl><dt>Decision</dt><dd>None by itself: the quiet that makes every other cue stand out.</dd><dt>Where</dt><dd>The bed: everywhere in the churchyard, not from a place</dd><dt>Night phase</dt><dd>Early, mid (full); late and dawn (thin)</dd><dt>Carry distance</dt><dd>Everywhere</dd><dt>Level</dt><dd>-38 LUFS (thin -42), 14 dB under the Coffin stirring knock (-23.7)</dd></dl><p class="f">Seam test: <a href="wind_loop_x4_seam_test.ogg">the loop four times back to back</a> (joins at 1:06, 2:13, 3:19) · <a href="wind_seam_spectrum.png">spectrum across the join</a> (join at the centre: no line)</p></div>
+
+<div class="c"><h2><span>Rank 10</span>Distant owl (bed, one-shots)</h2>
+<audio controls preload="none" src="owl_hoot_1.ogg"></audio>
+<audio controls preload="none" src="owl_hoot_2.ogg"></audio>
+<audio controls preload="none" src="owl_hoot_3.ogg"></audio>
+<audio controls preload="none" src="owl_hoot_4.ogg"></audio>
+<dl><dt>Decision</dt><dd>None by itself: the quiet that makes every other cue stand out.</dd><dt>Where</dt><dd>The bed: heard everywhere, at long irregular gaps (no more than one call every 20–60 s)</dd><dt>Night phase</dt><dd>Early; less often in mid; gone in late and dawn</dd><dt>Carry distance</dt><dd>Everywhere</dd><dt>Level</dt><dd>-36 LUFS each</dd></dl></div>
+
+<div class="c"><h2><span>Rank 10</span>Church bell: one cracked toll (landmark)</h2>
+<audio controls preload="none" src="bell_toll.ogg"></audio>
+<dl><dt>Decision</dt><dd>Where am I, and how late is it: marks the church and the hour</dd><dt>Where</dt><dd>The church tower</dd><dt>Night phase</dt><dd>All night: tolls the hour, and once at each phase change</dd><dt>Carry distance</dt><dd>80 m (the whole churchyard and beyond)</dd><dt>Level</dt><dd>-20 LUFS at the source; you hear it from afar</dd></dl></div>
+
+<div class="c"><h2><span>Rank 10</span>Wagon horse (landmark)</h2>
+<p class="f">Snorts:</p><audio controls preload="none" src="horse_snort_1.ogg"></audio>
+<audio controls preload="none" src="horse_snort_2.ogg"></audio>
+<audio controls preload="none" src="horse_snort_3.ogg"></audio>
+<p class="f">Hoof shift:</p><audio controls preload="none" src="horse_hoof_shift.ogg"></audio>
+<p class="f">Harness jingle:</p><audio controls preload="none" src="horse_harness_1.ogg"></audio>
+<audio controls preload="none" src="horse_harness_2.ogg"></audio>
+<p class="f">Long sigh:</p><audio controls preload="none" src="horse_sigh.ogg"></audio>
+<dl><dt>Decision</dt><dd>Where the wagon is in the dark: haul toward it by ear</dd><dt>Where</dt><dd>The wagon, by the gate</dd><dt>Night phase</dt><dd>All night (never silenced; at dawn it is most of what is left)</dd><dt>Carry distance</dt><dd>25 m (you hear it as you get near the wagon)</dd><dt>Level</dt><dd>Snorts and sigh -27 LUFS, hooves -29, harness -31</dd></dl></div>
+
+<p class="f">Sources and licences (all CC0): docs/audio/sources.md, "Tier 4". Rebuild: tools/audio/build_tier4.py.</p>
+</body></html>
