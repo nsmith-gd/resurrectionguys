@@ -57,14 +57,23 @@ gets the same build from the same commit. `builds/latest.txt` names the newest z
 
 The zip is self-contained: unzip and run `ResurrectionGuys.exe`, which opens straight to the main menu.
 The version (from `VERSION`) and git sha are stamped into the build and shown in the top-right corner;
-a `-dirty` suffix means the build had uncommitted changes. Steam runtime: files placed in `third_party/steam/win64/`
-(GodotSteam + `steam_api64.dll`) are copied next to the exe, with `steam_appid.txt` = 480 (Spacewar dev App ID).
+a `-dirty` suffix means the build had uncommitted changes. Steam runtime: the GodotSteam
+GDExtension in `addons/godotsteam/` exports its DLL and `steam_api64.dll` next to the exe, with `steam_appid.txt` = 480 (Spacewar dev App ID).
 
-## Playing together (L0: direct connect)
+## Playing together (online, Steam)
 
-- One player clicks **Host** (UDP port `24680`; on the internet the host must forward it, on a LAN it just works).
-- The other types the host's IP (or `ip:port`) and clicks **Join**.
-- If the host quits, the session ends for everyone.
+Everyone needs Steam running and signed in. Up to 6 players; join any time.
+
+- One player clicks **Host**. A 6-character **join code** appears at the top of the screen, with **Copy** and
+  **Invite (Steam)** (press **Esc** first to free the mouse).
+- Others type the code into the box next to **Join by Code**, or accept a Steam invite (Shift+Tab, Invite, or the
+  friends list's "Join Game").
+- Traffic goes through Steam's relay: no port forwarding, works between different home networks.
+- If the host leaves, everyone returns to the main menu with "Host ended the session". If anyone else leaves,
+  their capsule vanishes and the game goes on.
+
+Direct connect (LAN, no Steam): open **Direct connect (LAN) and tools**, click **Host direct** (UDP port `24680`),
+and the other player types the host's IP and clicks **Join direct**.
 - Controls (first person): click to lock the mouse, **WASD** walk, **Shift** sprint, **Space** jump, mouse look, hold **left mouse** to dig the grave you're standing at, hold **E** at the uncovered coffin to pry the lid, **Esc** frees the mouse.
 - **Play solo** hosts a game with nobody else in it (the same host-authoritative path; mates can still join).
 
@@ -77,7 +86,8 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 |---|---|
 | `project.godot` | Godot project; main scene `scenes/main.tscn`, autoload `Net` |
 | `scripts/net/net.gd` | Session lifecycle (host/join/leave, host drop ends session) |
-| `scripts/net/transport_*.gd` | Pluggable transports (ENet now, Steam later) |
+| `scripts/net/message_peer.gd`, `backend_steam.gd`, `backend_udp.gd`, `transport_enet.gd` | Transports: Steam relay (online), ENet (direct connect), UDP dev wire (tests) |
+| `addons/godotsteam/` | GodotSteam 4.15 GDExtension (Godot 4.1–4.3), Windows + Linux x86_64, MIT |
 | `scripts/game/player.gd` | Networked digger: owner sends input, host simulates, state replicated |
 | `scripts/world/test_plot.gd` | Small greybox test plot: 40 x 40 m grid ground, 6 box graves, low wall, 6 spawn points. Host/Play solo use it unless the menu's Map picker says Churchyard (`--map=plot|churchyard`) |
 | `scripts/game/churchyard.gd` | 20-grave greybox churchyard; host-owned dig depths |
