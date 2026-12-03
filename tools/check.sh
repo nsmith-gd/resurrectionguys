@@ -29,7 +29,8 @@ echo "== gameplay checks (tests/*_check.tscn)"
 for t in "$ROOT"/tests/*_check.tscn; do
   [ -e "$t" ] || continue
   name="$(basename "$t" .tscn)"
-  if ! "$G" --headless "res://tests/$name.tscn" >"$LOG/$name.log" 2>&1 || grep -q "SCRIPT ERROR" "$LOG/$name.log"; then
+  # A hung check fails (after 5 min) instead of stalling CI until its job timeout.
+  if ! timeout 300 "$G" --headless "res://tests/$name.tscn" >"$LOG/$name.log" 2>&1 || grep -q "SCRIPT ERROR" "$LOG/$name.log"; then
     grep -E "PASS|FAIL|RESULTS|SCRIPT ERROR" "$LOG/$name.log" || true
     echo "CHECK FAILED: $name (logs in $LOG)"; exit 1
   fi
