@@ -1,6 +1,6 @@
 # Audio priorities: the threats of a churchyard night
 
-Status: L0 Greybox. This is the ranked list of what the player must be able to hear
+Status: L0 Greybox. Where each cue plays in the build: open `index.html?audio&restless` (the churchyard; see **In the build** at the end). This is the ranked list of what the player must be able to hear
 over everything else on a night in the churchyard, and which decision each sound
 drives. It is a design contract for the mix, not a sound list: if two cues fight,
 the higher rank wins.
@@ -21,7 +21,7 @@ write "none" if something genuinely does not apply.
 | **What the player hears** | The sound itself, in plain words, plus its signature (what makes it unmistakable). |
 | **Decision it drives** | The one thing the player should do when they hear it. |
 | **World or UI** | World-positioned (comes from a place in the churchyard) or UI (heard flat, not from anywhere). |
-| **Where** | Which grave, route or the wagon the sound comes from. |
+| **Where** | The real place in the build it comes from: a named grave (the boss's grave), the watchman's patrol route, the wagon at the gate, or a moving thing (the chaser, a downed crewman). |
 | **Night phase** | When it can play: early / mid / late / dawn. |
 | **Carry distance** | How far away a player can still pick it out, in metres. |
 | **Ducks / ducked by** | What it pushes down in the mix while it plays, and what pushes it down. |
@@ -65,7 +65,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **What the player hears** | A rhythmic, slightly asthmatic wheeze-honk on every other step ("hhhee-HONK ... hhhee-HONK"), over a lopsided flappy footfall, like a man in one boot and one bare foot. It speeds up as it closes on its target. Signature: the steady two-beat rhythm and the honk; nothing else in the churchyard is rhythmic. |
 | **Decision it drives** | Run. If a mate is down or slow, grab them and drag them toward the wagon. |
 | **World or UI** | World-positioned, on the creature. |
-| **Where** | Follows the creature from the grave it rose from toward the nearest player; often across the route to the wagon. |
+| **Where** | On the chaser. In the build it climbs out of the boss's grave (13.5 m north of the gate) and comes straight for the nearest player, so it usually crosses the open ground between the grave and the wagon at the gate. Speeds up within 10 m. |
 | **Night phase** | Mid, late (not early: nothing rises in the first minutes; not at dawn: the dead go back down). |
 | **Carry distance** | 30 m (heard well before it reaches you; louder and faster within 10 m). |
 | **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient wind and all lower-rank cues by about half. Ducked by nothing. |
@@ -80,7 +80,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **What the player hears** | The lid splits with a long wet-wood splinter, then a big, theatrical, yawning groan, like an old man getting out of a very low armchair, ending in a joint-pop and an indignant "hmph". Signature: wood splintering plus the long rising yawn; it is one event, about 2 seconds, not a loop. |
 | **Decision it drives** | Drop the shovel and scatter, away from the open grave. Do not stand in the pit. |
 | **World or UI** | World-positioned, at the cracked coffin. |
-| **Where** | The grave whose lid was just cracked. |
+| **Where** | At the coffin of the grave whose lid just came off and held a creature. In the build: the boss's grave, the marked grave with the orange post 13.5 m north of the gate (with `?restless` it always holds a creature). |
 | **Night phase** | Mid, late. |
 | **Carry distance** | 40 m (the whole crew should hear it from anywhere in a corner of the churchyard, so the ones away from the grave know to keep clear). |
 | **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient and Coffin stirring by about half for its 2 seconds. Ducked by Creature hunting and Spotted alarm. |
@@ -95,7 +95,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **What the player hears** | Muffled knocking from under the soil, polite and irregular, like someone knocking on a door they suspect is the wrong door ("tok ... tok-tok ... tok?"). Occasionally a muffled cough. Gets clearer the deeper the dig. Signature: dull, low, muffled knocks coming from below the player's feet; it is the only cue that comes up through the ground. |
 | **Decision it drives** | Stop digging. Skip this grave, or decide as a crew to press on and crack it anyway. |
 | **World or UI** | World-positioned, from underground at the coffin. |
-| **Where** | A grave being dug whose occupant is restless. Can be faintly heard when reading the grave, before the first shovel goes in. |
+| **Where** | Under a creature grave once its dig is past halfway, from the coffin 1.45 m down. In the build: the boss's grave (the marked grave with the orange post, 13.5 m north of the gate) when `?restless` is on. Stops when the lid comes off. (Faint knocking while reading a grave, before digging, is not in yet.) |
 | **Night phase** | Early, mid, late (not dawn). |
 | **Carry distance** | 8 m (only the diggers and whoever stands at the graveside hear it; the digger has to tell the crew). |
 | **Ducks / ducked by** | Ducks ambient wind slightly so the knocks read. Ducked by Creature hunting, Spotted alarm and Creature rising. Not ducked by Watchman approaching (one comes up through the ground, the other from along the path, so both stay readable). Never ducked by digging: the shovel sound ducks itself under the knocks when both play. |
@@ -119,7 +119,7 @@ and a human voice; the dead are wood, soil and wheezing.**
 | **What the player hears** | A shrill, slightly out-of-breath police-rattle whistle (two long blasts), then the watchman bellowing a pompous "OI! RESURRECTIONISTS!" with his voice cracking on the last word. Signature: the whistle; it is the only high-pitched, piercing sound in the churchyard. |
 | **Decision it drives** | Run, you're about to go down. Get out of the light now; drop what you're dragging if you have to. |
 | **World or UI** | World-positioned, on the watchman, so everyone can tell which way to run from. A short flat UI sting under it for the player who was spotted, so they know it's them. |
-| **Where** | Wherever the watchman is on his patrol loop when a player steps into his lantern cone; most often on the route between the graves and the wagon. |
+| **Where** | On the watchman, wherever he is on his patrol route when a player steps into his lantern cone (9 m ahead of him); the flat sting is only in the spotted player's ears. The route's south leg runs 6 m in front of the wagon gate, so most catches happen between the graves and the wagon. |
 | **Night phase** | Mid, late, dawn (the watch wakes after the first graves; at dawn he is at his most alert). |
 | **Carry distance** | 60 m (the whole churchyard: every player hears it wherever they are). |
 | **Ducks / ducked by** | Ducks everything except Creature hunting, by about half, for its 3 seconds: digging, shovel, cart, ambient, Creature rising, Coffin stirring, Watchman approaching. Ducked by Creature hunting only. |
@@ -134,7 +134,7 @@ and a human voice; the dead are wood, soil and wheezing.**
 | **What the player hears** | A slow, regular crunch of boots on gravel, plus the lantern's squeaky iron handle creaking on every swing, and now and then the watchman humming a tuneless hymn to himself or muttering ("...bloody students..."). Signature: the creak-crunch pair on a walking rhythm, steady and unhurried, plainly human, never wheezy. |
 | **Decision it drives** | Kill your light, hide the cart, lie down and play dead among the bodies until he's passed. |
 | **World or UI** | World-positioned, on the watchman as he walks. |
-| **Where** | Along his patrol loop: the gravel path round the church and past the wagon gate. |
+| **Where** | On the watchman as he walks his patrol route: a loop round the churchyard, east along the path 6 m in front of the wagon gate, north up the east fence, west behind the back row of graves, south down the west fence (about a minute a round). The hymn layer only within 15 m of him. |
 | **Night phase** | Mid, late, dawn. |
 | **Carry distance** | 35 m: footsteps and creak carry about three times further than his lantern cone (about 12 m), so players always hear him before he can see them. The humming carries only 15 m, so hearing the hymn means he's close. |
 | **Ducks / ducked by** | Ducks ambient wind slightly so the footsteps read. Ducked by Creature hunting, Spotted alarm and Creature rising. Does not duck Coffin stirring and is not ducked by it. |
@@ -161,7 +161,7 @@ Covers: Man down.
 | **What the player hears** | In the world: a heavy sack-of-potatoes thud as the body hits the ground, then a long, deflating, self-pitying groan ("ohhhh... not again...") that repeats softly every few seconds while they lie there. In everyone's ears: a short flat sting, two descending notes on an out-of-tune church organ, so the whole crew knows someone is down even if they're across the churchyard. Signature: the organ sting; no other cue uses it. |
 | **Decision it drives** | Go and get them: drag the downed mate to the wagon to bring them back. |
 | **World or UI** | Both: world-positioned thud and repeating groan at the downed player (so you can find them in the dark), plus a UI sting heard by every crew member. |
-| **Where** | Wherever the player went down: usually at a grave or on the route to the wagon. |
+| **Where** | At the downed crewman's body, wherever they went down: in the build usually by the boss's grave (the chaser catches you there), on the watchman's patrol route, or on the way to the wagon at the gate. The organ sting is flat for everyone. |
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | Thud and groan 50 m (findable from anywhere in the churchyard; louder as you close in). The UI sting has no distance: everyone hears it. Hearing radius for others: none (a downed player draws no extra attention; the dead and the watch are already busy). |
 | **Ducks / ducked by** | Ducks dig noise, rising night and ambient for the 1 second of the sting. Ducked by Creature hunting, Spotted alarm and Creature rising. The repeating groan is never fully pushed down, so the downed player can always be found. |
@@ -178,7 +178,7 @@ Covers: Crack the lid.
 | **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid clattering aside. Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
 | **Decision it drives** | Is everyone ready before we open it? Get the cart close, get mates clear of the pit, decide who runs if it wakes. |
 | **World or UI** | World-positioned, at the coffin. |
-| **Where** | The grave being opened. |
+| **Where** | The grave being opened: in the build, the boss's grave first. |
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | 30 m for players. Who else hears it: **the dead**: always wakes a stirring occupant in this coffin, and has a 1 in 3 chance to start stirring in any restless grave within 6 m; **the watch**: hears it from 25 m and turns toward it. |
 | **Ducks / ducked by** | Ducks dig noise and ambient briefly on the pop. Ducked by Creature hunting, Spotted alarm and Creature rising (which plays on top if the occupant wakes). |
@@ -193,7 +193,7 @@ Covers: Crack the lid.
 | **What the player hears** | Each digger: shovel bite into wet soil, a scrape, the thump of earth thrown on the pile, plus heavy breathing that gets more theatrical the longer they dig. Each digger has a slightly different rhythm, so two diggers clatter out of step and three sounds like a brass band warming up. Signature: the out-of-step chorus; more shovels plainly sounds like more noise. |
 | **Decision it drives** | How many of us dig at once? More diggers is faster but louder. |
 | **World or UI** | World-positioned, at the grave, one source per digger. |
-| **Where** | Any grave being dug. |
+| **Where** | The grave being dug: in the build, the boss's grave first, then any of the churchyard's graves. |
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | 20 m for players. Who else hears it: **the watch**: 15 m for one digger, +8 m for each extra digger (2 = 23 m, 3 = 31 m, cap 40 m); **the dead**: 8 m for one digger, +4 m per extra digger; a restless occupant within that radius may start stirring. |
 | **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. Ducks itself under Coffin stirring so the knocks always read. |
@@ -233,7 +233,7 @@ the way of everything above it. It carries no threat; two parts of it are landma
 | **What the player hears** | **The bed** (not from anywhere): a soft, gusty wind through yew trees and over headstones, with leaves skittering now and then, and a distant owl hooting at long, irregular gaps. **Church bell** (world-positioned): one deep, slightly cracked bell tolling the hour from the tower, with a lazy wobble on the last stroke. **Wagon horse** (world-positioned): a bored horse at the wagon, snorting, shifting its hooves, jingling its harness and occasionally letting out a long, judgemental sigh. Signature: wind + owl is "nothing is happening"; the bell and the horse are the only sounds that tell you where things are. |
 | **Decision it drives** | None by itself: it's the quiet that makes every other cue stand out. The bell and horse help with where am I: the bell marks the church and how far through the night it is; the horse marks the wagon in the dark, so the crew can haul toward it by ear. |
 | **World or UI** | Wind and owl: the bed, heard everywhere, not from a place. Church bell: world-positioned at the church tower. Wagon horse: world-positioned at the wagon. |
-| **Where** | Bed: the whole churchyard. Bell: the church tower. Horse: the wagon spot by the gate. |
+| **Where** | Bed: the whole churchyard. Bell: the church tower, beyond the north fence. Horse: the wagon in the gate (south fence). |
 | **Night phase** | Early, mid, late, dawn. The bell tolls the hour (and once at each phase change); the horse is there all night. |
 | **Carry distance** | Bed: everywhere. Church bell: 80 m (the whole churchyard and beyond). Wagon horse: 25 m (you hear it as you get near the wagon, not from the far graves). Hearing radius for the dead and the watch: none; the night itself draws no attention. |
 | **Ducks / ducked by** | Ducks nothing. Ducked by everything in tiers 1-3 (see the headroom rules below). |
@@ -344,3 +344,20 @@ Voice isn't in the table: it sits outside the ranking (see **Proximity voice**).
 | 7:30 | Still hunted, and the watch spots the crew dragging the downed mate. | Creature hunting (1) · Spotted alarm (2) · Crewmate down (6) · Rising night (9) · Night bed (10) | **1** Creature hunting | 2 Spotted alarm |
 | 8:15 | Late, high attention: a mate falls into an open grave as the watchman walks past. | Watchman approaching (5) · Crewmate down (6) · Rising night (9) · Night bed (10) | **5** Watchman approaching | 6 Crewmate down |
 | 9:20 | The dawn warning: cockerel crowing while the crew hauls the cart to the wagon. | Rising night, dawn stage (9) · Night bed with the wagon horse (10) | **9** Rising night | 10 Night bed |
+
+## In the build
+
+`index.html?audio&restless` opens the greybox churchyard with the night audio on and the boss's grave holding a creature, so every threat cue can be reached on the first grave. Click once to start the sound. A readout under the controls names the loudest cue playing right now, and how far you are from the knocking, the creature, the watchman and any downed crewman.
+
+| Rank | Cue | Where it plays now | How to reach it |
+|---|---|---|---|
+| 1 | Creature hunting | On the chaser, from the boss's grave toward you | Pry the boss's grave's lid; it comes for you. Faster within 10 m |
+| 2 | Spotted alarm | On the watchman, on his patrol route; flat sting for you | Step in front of him (grey post with an orange lantern) within 9 m, or key 2 |
+| 3 | Creature rising | The boss's grave's coffin | Key 1 (pry the lid) |
+| 4 | Coffin stirring | Under the boss's grave | Key 4 (dig past halfway); lost 8 m away |
+| 5 | Watchman approaching | On the watchman, round his patrol route; hymn within 15 m | Always on; walk toward him |
+| 6 | Crewmate down | Thud and groan at your body; organ sting for everyone | Let the creature reach you, or key 3 |
+| 10 | Night bed | Everywhere; bell from the church tower north; horse at the wagon in the gate | Always on |
+
+Until the real chaser, watchman, dig, lid and downed state are in `index.html`, sound-only stand-ins fire the same game events: a grey post with an orange lantern walks the patrol route, a green post is the creature, and keys 4 / 1 / 2 / 3 stand in for dig past halfway / pry the lid / spotted / go down. When the gameplay lands it fires those events itself and the stand-ins step aside. `index.html?audio` on its own is still the look-dev night plot from #50.
+
