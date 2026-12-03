@@ -1,0 +1,52 @@
+// Host-side wagon delivery: a load-bed volume on the wagon. A body that has been let go and
+// touches (or comes to rest in) the bed is counted once, laid in the bed and locked there.
+// `state` is the replicated part: clients only read state.bodiesDelivered.
+import { Quaternion, Vector3 } from 'three';
+
+export class WagonDelivery {
+  /**
+   * @param system BodySystem (owns bodies and grabs)
+   * @param bed { cx, cz, floorY, hx, hz, height } wagon load-bed interior, axis-aligned, world space
+   */
+  constructor(system, bed) {
+    this.system = system;
+    this.bed = bed;
+    this.state = { bodiesDelivered: 0 };
+    this.onDeliver = null; // (ragdoll, count) => void
+  }
+
+  isHeld(body) {
+    for (const g of this.system.grabs.values()) if (g.ragdoll === body) return true;
+    return false;
+  }
+
+  /** A part counts as in the bed if it overlaps the bed volume (inside the boards, above the deck). */
+  partInBed(p) {
+    const b = this.bed, t = p.rb.translation(), r = p.radius;
+    return Math.abs(t.x - b.cx) < b.hx + r && Math.abs(t.z - b.cz) < b.hz + r &&
+      t.y > b.floorY - r && t.y < b.floorY + b.height + r;
+  }
+
+  /** Call once per host physics step, after world.step(). */
+  step() {
+    for (const body of this.system.bodies) {
+      if (body.delivered || body.locked || this.isHeld(body)) continue;
+      if (!body.parts.some((p) => this.partInBed(p))) continue;
+      this.deliver(body);
+    }
+  }
+
+  deliver(body) {
+    body.delivered = true;
+    const n = this.state.bodiesDelivered++;
+    // Lay it on its back along the bed, side by side if more arrive, then lock it in place.
+    const b = this.bed;
+    const along = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2); // head toward -Z
+    const slots = 2, w = (2 * b.hx) / slots;
+    const x = b.cx - b.hx + w * (0.5 + (n % slots));
+    const y = b.floorY + 0.13 + Math.floor(n / slots) * 0.25;
+    body.reset(new Vector3(x, y, b.cz + b.hz - 0.08), along); // feet by the headboard, head under the tarp
+    body.lock();
+    this.onDeliver?.(body, this.state.bodiesDelivered);
+  }
+}

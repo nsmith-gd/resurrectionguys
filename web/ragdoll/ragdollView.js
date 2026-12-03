@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { PARTS } from './ragdoll.js';
 
 export class RagdollView {
-  constructor(scene, color = 0xb9a58a) {
+  /** opts: { color, material, headMaterial } — pass materials to match a scene's palette. */
+  constructor(scene, opts = {}) {
+    if (typeof opts === 'number') opts = { color: opts };
     this.group = new THREE.Group();
     this.meshes = [];
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xd8c8b0, roughness: 0.9 });
+    const mat = opts.material || new THREE.MeshStandardMaterial({ color: opts.color ?? 0xb9a58a, roughness: 0.9 });
+    const headMat = opts.headMaterial || new THREE.MeshStandardMaterial({ color: 0xd8c8b0, roughness: 0.9 });
     for (const p of PARTS) {
       let geo;
       if (p.shape.box) geo = new THREE.BoxGeometry(p.shape.box[0] * 2, p.shape.box[1] * 2, p.shape.box[2] * 2);
@@ -31,8 +33,5 @@ export class RagdollView {
     });
   }
 
-  highlight(partName) {
-    for (const m of this.meshes) m.material.emissive?.setHex(0);
-    this.material.emissive.setHex(partName ? 0x221a10 : 0);
-  }
+
 }
