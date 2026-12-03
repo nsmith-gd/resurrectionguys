@@ -6,6 +6,7 @@ extends Node3D
 ##   --join=ADDR       join ADDR (ip or ip:port) immediately
 ##   --yard            jump straight into the solo physics test yard
 ##   --lookdev         open the solo look-dev night plot (with --boot-check: check it loads, then quit)
+##   --lookdev-ots     the same, starting in the over-the-shoulder camera (V switches)
 ##   --view=plot       captures: hold a high three-quarter camera over the test plot
 ##   --map=plot|churchyard  where Host / Play solo put the crew (default: plot; --bot/--smoke default to churchyard)
 ##   --bot             drive your own player automatically (walk to a grave, dig)
@@ -524,7 +525,7 @@ func _handle_cmdline() -> void:
 		if a.begins_with("--capture-code="):
 			var code := a.get_slice("=", 1)
 			Net.session_started.connect(func(_h): Net.join_code = code; _refresh_code_panel.call_deferred(), CONNECT_DEFERRED)
-	if args.has("--lookdev"): # the look-dev plot runs its own --boot-check
+	if args.has("--lookdev") or args.has("--lookdev-ots"): # the look-dev plot runs its own --boot-check
 		_open_lookdev.call_deferred()
 		return
 	if args.has("--boot-check"):
