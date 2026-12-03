@@ -57,6 +57,7 @@ function Run($exe, [string[]]$argv) {
   Add-Content $Log "> $exe $($quoted -join ' ')"
   $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -PassThru `
        -RedirectStandardOutput $out -RedirectStandardError $err
+  $null = $p.Handle   # Windows PowerShell 5 only keeps ExitCode if the handle is opened while the process runs
   if (-not $p.WaitForExit(900000)) {   # 15 min: never hang forever
     try { $p.Kill() } catch {}
     Add-Content $Log "(timed out after 15 minutes)"; $p.WaitForExit(); Remove-Item $out, $err -ErrorAction SilentlyContinue; return 124
@@ -64,7 +65,8 @@ function Run($exe, [string[]]$argv) {
   $p.WaitForExit()
   Get-Content $out, $err | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null|savepack: ' } | Add-Content $Log
   Remove-Item $out, $err -ErrorAction SilentlyContinue
-  return $p.ExitCode
+  $code = $p.ExitCode; if ($null -eq $code) { $code = -1 }
+  return $code
 }
 
 # (Not named "Git": PowerShell names are case-insensitive, so that would shadow git itself.)
@@ -189,7 +191,8 @@ try {
   $mode = if ($Config -eq 'Development') { '--export-debug' } else { '--export-release' }
   $code = Run $Godot @('--headless', '--path', $Root, $mode, 'Windows', $Exe)
   if (Select-String -Path $Log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script' -Quiet) { Fail 'A game script failed to compile (see SCRIPT ERROR / Parse Error above).' }
-  if ($code -ne 0 -or -not (Test-Path $Exe)) { Fail "Godot export failed (exit code $code)." }
+  if (-not (Test-Path $Exe)) { Fail "Godot export failed: no exe was written (exit code $code)." }
+  if ($code -ne 0 -and $code -ne -1) { Fail "Godot export failed (exit code $code)." }  # -1 = exit code unavailable; the exe exists
   Set-Content (Join-Path $Out 'steam_appid.txt') '480' -NoNewline   # Valve's Spacewar dev App ID until we have our own
   Copy-Item (Join-Path $Root 'VERSION') $Out
   $steam = if (Test-Path (Join-Path $Out 'steam_api64.dll')) { 'bundled' } else { 'not bundled' }
