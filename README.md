@@ -29,7 +29,7 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 - If the host quits, the session ends for everyone.
 - Controls: **WASD** move, hold **Space** / **left mouse** to dig the grave you're standing at.
 
-Command-line shortcuts (after `--`): `--host`, `--join=192.168.1.20`, `--bot`, `--smoke`, `--screenshot=out.png`.
+Command-line shortcuts (after `--`): `--yard` (solo physics test yard), `--host`, `--join=192.168.1.20`, `--bot`, `--smoke`, `--screenshot=out.png`.
 Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for two windows on one machine.
 
 ## Layout
@@ -41,5 +41,9 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `scripts/net/transport_*.gd` | Pluggable transports (ENet now, Steam later) |
 | `scripts/game/player.gd` | Networked digger: owner sends input, host simulates, state replicated |
 | `scripts/game/churchyard.gd` | 20-grave greybox churchyard; host-owned dig depths |
+| `scripts/player/` | Solo first-person controller (`player.gd`, class `FirstPersonPlayer`), carry/throw (`carry.gd`), input actions |
+| `scripts/props/grabbable_prop.gd` | Pick-up-able physics props (bodies, crates, skulls) |
+| `scenes/test_yard.tscn` | Solo greybox physics test yard (open graves, bodies to throw) |
+| `tests/*_check.tscn` | Scripted gameplay checks, run by `tools/check.sh` |
 | `tools/` | Godot download, check, export scripts |
 | `docs/netcode.md` | Netcode stack and decisions |

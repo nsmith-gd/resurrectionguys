@@ -4,6 +4,7 @@ extends Node3D
 ## Command-line (after `--`):
 ##   --host            host immediately
 ##   --join=ADDR       join ADDR (ip or ip:port) immediately
+##   --yard            jump straight into the solo physics test yard
 ##   --bot             drive your own player automatically (walk to a grave, dig)
 ##   --smoke           headless self-test (see _smoke_check). Exit 0 on pass, 1 on fail.
 ##   --screenshot=PATH save a PNG of the window after a delay and quit (captures).
@@ -153,6 +154,11 @@ func _build_menu() -> void:
 	join_btn.pressed.connect(func(): _report(Net.join(_addr.text)))
 	_menu.add_child(join_btn)
 
+	var yard_btn := Button.new()
+	yard_btn.text = "Physics test yard (solo)"
+	yard_btn.pressed.connect(_open_test_yard)
+	_menu.add_child(yard_btn)
+
 	var help := Label.new()
 	help.text = "WASD move  ·  hold Space / left mouse to dig"
 	_menu.add_child(help)
@@ -161,6 +167,10 @@ func _build_menu() -> void:
 	_status.text = "Not connected."
 	layer.add_child(_status)
 	_status.position = Vector2(24, 680)
+
+
+func _open_test_yard() -> void:
+	get_tree().change_scene_to_file("res://scenes/test_yard.tscn")
 
 
 func _report(err: Error) -> void:
@@ -182,6 +192,8 @@ func _handle_cmdline() -> void:
 			_report(Net.host())
 		elif a.begins_with("--join="):
 			_report(Net.join(a.trim_prefix("--join=")))
+		elif a == "--yard":
+			_open_test_yard.call_deferred()
 		elif a.begins_with("--screenshot="):
 			_screenshot_later(a.trim_prefix("--screenshot="))
 	if _smoke:
