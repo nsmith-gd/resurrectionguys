@@ -52,7 +52,7 @@ const NAMES = { 1: 'wide-wall-corner', 2: 'ots-grave-mouth', 3: 'lantern-closeup
 
   const log = [];
   for (const grey of [false, true]) {
-    const page = await open(`/index.html${grey ? '?grey=1' : ''}`);
+    const page = await open(`/index.html${grey ? '?grey=1' : '?night'}`);
     for (const n of [1, 2, 3, 4]) log.push(await snapByKey(page, n, `still${n}-${NAMES[n]}${grey ? '-grey' : ''}.png`));
     await page.close();
   }

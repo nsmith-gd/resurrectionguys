@@ -33,7 +33,7 @@ const serve = () => new Promise((res) => {
     window.requestAnimationFrame = (cb) => { q.push(cb); return q.length; };
     window.__pump = (n = 1) => { for (let i = 0; i < n; i++) { t += 1000 / 60; const c = q; q = []; c.forEach((f) => f(t)); } };
   });
-  await page.goto(`http://localhost:${server.address().port}/index.html`);
+  await page.goto(`http://localhost:${server.address().port}/index.html?night`); // the night plot this test was written for
   await page.waitForFunction(() => window.rg && window.rg.haul, null, { timeout: 30000, polling: 100 }); // rAF is pumped by hand here
   const shot = async (name) => { if (shots) { await page.evaluate(() => window.__pump(1)); await page.screenshot({ path: path.join(shots, name) }); } };
 

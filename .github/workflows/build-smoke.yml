@@ -129,6 +129,8 @@ jobs:
           node tests/web-build.test.cjs
       - name: Ballast build (builds/index.html) boots to "Click to start" and shows errors on screen
         run: node tests/web-boot.test.cjs --dir builds
+      - name: Greybox churchyard (index.html) layout, spawn, fence and headstone collisions
+        run: node tests/yard-layout.test.cjs
       - name: Summary
         if: always()
         run: |
