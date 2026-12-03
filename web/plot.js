@@ -34,17 +34,19 @@ rt.texture.colorSpace = THREE.SRGBColorSpace;
 const blitScene = new THREE.Scene();
 const blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMat = new THREE.ShaderMaterial({
-  uniforms: { tDiffuse: { value: rt.texture }, res: { value: new THREE.Vector2(4, 4) } },
+  uniforms: { tDiffuse: { value: rt.texture }, res: { value: new THREE.Vector2(4, 4) },
+              exposure: { value: 1 }, grey: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 res; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 res; uniform float exposure; uniform float grey; varying vec2 vUv;
     float bayer(vec2 p){ int x=int(mod(p.x,4.0)); int y=int(mod(p.y,4.0)); int i=x+y*4;
       float m[16]; m[0]=0.;m[1]=8.;m[2]=2.;m[3]=10.;m[4]=12.;m[5]=4.;m[6]=14.;m[7]=6.;
       m[8]=3.;m[9]=11.;m[10]=1.;m[11]=9.;m[12]=15.;m[13]=7.;m[14]=13.;m[15]=5.;
       for(int k=0;k<16;k++){ if(k==i) return m[k]/16.0-0.5; } return 0.0; }
     void main(){
       vec2 px = floor(vUv*res);
-      vec3 c = texture2D(tDiffuse, (px+0.5)/res).rgb;
+      vec3 c = texture2D(tDiffuse, (px+0.5)/res).rgb * exposure;
+      c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), grey); // value check: greyscale
       float levels = 24.0;                       // ~5-bit colour, PS1-era banding
       c = floor(c*levels + bayer(px) + 0.5)/levels;
       gl_FragColor = vec4(clamp(c,0.0,1.0), 1.0);
@@ -56,7 +58,7 @@ blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMat));
 // ---------- scene ----------
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(hex('VOID'));
-scene.fog = new THREE.FogExp2(hex('VOID'), 0.028);
+scene.fog = new THREE.FogExp2(hex('VOID'), 0.045);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
 
 // Palette colours only. A material may use a lighter or darker shade of its own colour
@@ -146,11 +148,11 @@ for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.02, 0.24, 0.0
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.008, 4, 10), M.iron);
   ring.position.set(LANT.x, LANT.y + 0.4, LANT.z); add(ring, { collide: false, cast: false });
 }
-const lantern = new THREE.PointLight(hex('LANTERN'), 5, 8, 1.6);
-lantern.position.set(LANT.x, LANT.y + 0.22, LANT.z); lantern.castShadow = true;
-lantern.shadow.mapSize.set(512, 512); lantern.shadow.bias = -0.004;
+const lantern = new THREE.PointLight(hex('LANTERN'), 1, 4, 1.3); // low decay: soft, wide falloff
+lantern.position.set(LANT.x, LANT.y + 0.4, LANT.z); lantern.castShadow = true;
+lantern.shadow.mapSize.set(512, 512); lantern.shadow.bias = -0.004; lantern.shadow.radius = 4;
+lantern.shadow.camera.near = 0.05;
 scene.add(lantern);
-const LANT_I = lantern.intensity;
 
 // ---------- headstones: four, mixed shapes ----------
 function stoneGroup(x, z, ry = 0, lean = 0) {
@@ -234,16 +236,48 @@ function wheel(parent, x, y, z, r) {
   for (let i = 0; i < 6; i++) box((r - 0.08) * 2, 0.095, 0.04, M.wood, 0, 0, 0, i * Math.PI / 6, { collide: false }, w);
 }
 
-// Moon: cold key light, plus a faint sky fill.
-const moon = new THREE.DirectionalLight(hex('MOON'), 2.6);
-moon.position.set(-14, 22, -10); moon.castShadow = true;
-moon.shadow.mapSize.set(1024, 1024);
-Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-moon.shadow.bias = -0.002;
-scene.add(moon);
-scene.add(new THREE.HemisphereLight(hex('MOON'), hex('DIRT'), 1.6));
-const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20), new THREE.MeshBasicMaterial({ color: hex('MOON'), fog: false }));
-moonDisc.position.set(-50, 62, -60); moonDisc.lookAt(0, 0, 0); scene.add(moonDisc);
+// ---------- lighting ----------
+// One cold moon with shadows, a low cold ambient, light fog toward the edges, and the lantern's
+// warm pool round the grave mouth. These are the baked values; gyms/lighting.html tunes them live.
+export const LIGHT_DEFAULTS = {
+  moonColor: '#9fb4e8',   // palette MOON
+  moonIntensity: 4.2,
+  moonElevation: 32,      // degrees above the horizon
+  moonAzimuth: 290,       // degrees, 0 = +Z (south), 90 = +X (toward the wagon)
+  ambient: 1.2,           // cold sky fill (hemisphere: moon blue above, night void below)
+  fogDensity: 0.045,
+  lanternColor: '#f2a144', // palette LANTERN
+  lanternIntensity: 22,
+  lanternRadius: 4.0,     // metres to where the pool fades to nothing
+  exposure: 1.0,
+  valueCheck: false,      // greyscale render
+  darkScreen: false,      // exposure -30% to mimic a dim monitor
+};
+const LIGHT = { ...LIGHT_DEFAULTS };
+const moon = new THREE.DirectionalLight(hex('MOON'), 1);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 80 });
+moon.shadow.bias = -0.0015; moon.shadow.normalBias = 0.02;
+scene.add(moon); scene.add(moon.target);
+const ambient = new THREE.HemisphereLight(hex('MOON'), hex('VOID'), 1);
+scene.add(ambient);
+function applyLight(patch = {}) {
+  Object.assign(LIGHT, patch);
+  const el = THREE.MathUtils.degToRad(LIGHT.moonElevation), az = THREE.MathUtils.degToRad(LIGHT.moonAzimuth);
+  moon.color.set(LIGHT.moonColor); moon.intensity = LIGHT.moonIntensity;
+  moon.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(30);
+  moonDisc.position.copy(moon.position).normalize().multiplyScalar(110); moonDisc.lookAt(0, 0, 0);
+  moonDisc.material.color.set(LIGHT.moonColor);
+  ambient.intensity = LIGHT.ambient;
+  if (scene.fog) scene.fog.density = LIGHT.fogDensity;
+  lantern.color.set(LIGHT.lanternColor); lantern.intensity = LIGHT.lanternIntensity; lantern.distance = LIGHT.lanternRadius;
+  flame.material.color.set(LIGHT.lanternColor);
+  blitMat.uniforms.exposure.value = LIGHT.exposure * (LIGHT.darkScreen ? 0.7 : 1);
+  blitMat.uniforms.grey.value = LIGHT.valueCheck ? 1 : 0;
+}
+const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshBasicMaterial({ color: hex('MOON'), fog: false }));
+scene.add(moonDisc);
 // Sky dome: void overhead, fading to a moonlit haze at the horizon (both palette colours).
 {
   const g = new THREE.SphereGeometry(150, 24, 12), c = [], top = new THREE.Color(hex('VOID')), low = new THREE.Color(hex('VOID')).lerp(new THREE.Color(hex('MOON')), 0.32);
@@ -263,6 +297,8 @@ const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 21
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: hex('MOON'), size: 1.3, sizeAttenuation: false, fog: false })));
 }
+
+applyLight();
 
 // ---------- placeholder crew body ----------
 const bodyGroup = new THREE.Group();
@@ -452,7 +488,7 @@ function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
   flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
-  lantern.intensity = LANT_I * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
+  lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
@@ -464,5 +500,5 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { player, keys, setCam, get camMode() { return camMode; }, groundHeight,
+window.rg = { LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, get camMode() { return camMode; }, groundHeight,
   layout: { PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, LANT: LANT.toArray() } };
