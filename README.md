@@ -56,6 +56,13 @@ file, WebAssembly blocked, the page opened from disk as `file://`), a plain-text
 instead of a blank screen. The bottom-right corner shows the version and commit (`dev (not a build)` when served
 straight from the repo). `tests/web-boot.test.cjs` checks all of this (`--dir builds` to check the copied build).
 
+**The scene** is the greybox churchyard: a flat 30 x 30 m yard in bright, even light with a fence all round and
+the box wagon standing in the gate gap. Seven closed graves have grey box headstones. One grave is marked with a
+tall orange post and starts as an undug mound. You spawn by the wagon, facing the marked grave 13.5 m ahead.
+The fence, the wagon and the headstones stop the player and the dragged body (`tests/yard-layout.test.cjs`).
+URL options: `?night` opens the look-dev night plot (open grave, lantern, moon; `?still=1..4`, `?grey=1` and
+`?audio` imply it). `?dug` starts the marked grave dug out with the body in it. `?view=top` gives a plan view.
+
 **The Godot build is a separate track**: the Windows zip (co-op, Steam lobby) described below and in
 "Play the latest good build". The old Godot Web export (`godot --headless --export-release "Web" build/index.html`,
 via `godot.cmd`) still works but is not what Ballast plays.
