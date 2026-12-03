@@ -45,15 +45,21 @@ var _last_cmd := CrewMotor.empty_command()
 var _last_seq := 0
 
 var _visual: Node3D
+var _tag: Label3D
+## Smoothed drawing: the body moves once per physics tick; the visual is drawn between
+## the last two tick positions so it glides at any frame rate.
+var _pos_prev := Vector3.INF
+var _pos_cur := Vector3.INF
 var _shovel: Node3D
 var _sync: MultiplayerSynchronizer
 
 
-func setup(id: int, color: Color) -> void:
+func setup(id: int, color: Color, display_name := "") -> void:
 	peer_id = id
 	name = "Player_%d" % id
 	CrewMotor.setup_body(self)
 	_build_body(color)
+	_build_tag(display_name if display_name != "" else "Player", color)
 	_sync = MultiplayerSynchronizer.new()
 	_sync.name = "Sync"
 	var cfg := SceneReplicationConfig.new()
@@ -70,8 +76,8 @@ func setup(id: int, color: Color) -> void:
 func _ready() -> void:
 	_motor.spawn_point = position
 	look_yaw = rotation.y
-	# First person: you don't see your own capsule.
-	_visual.visible = not is_local()
+	# Third person: you see your own capsule, but not your own name tag.
+	_tag.visible = not is_local()
 
 
 func is_local() -> bool:
@@ -105,6 +111,17 @@ func _build_body(color: Color) -> void:
 	body.mesh = cm
 	body.position.y = CrewMotor.HEIGHT * 0.5
 	_visual.add_child(body)
+
+	# Nose: a block sticking out of the face so you can see which way it faces.
+	var nose := MeshInstance3D.new()
+	var nm := BoxMesh.new()
+	nm.size = Vector3(0.14, 0.14, 0.32)
+	var nmat := StandardMaterial3D.new()
+	nmat.albedo_color = color.darkened(0.45)
+	nm.material = nmat
+	nose.mesh = nm
+	nose.position = Vector3(0, 1.5, -CrewMotor.RADIUS - 0.08)
+	_visual.add_child(nose)
 
 	# Hat brim so facing is readable.
 	var hat := MeshInstance3D.new()
@@ -141,6 +158,41 @@ func _build_body(color: Color) -> void:
 	_visual.add_child(_shovel)
 
 
+## Floating name tag over the head, in the crewman's colour; always readable, even
+## through a grave or wall, so you can find your mate.
+func _build_tag(text: String, color: Color) -> void:
+	_tag = Label3D.new()
+	_tag.name = "NameTag"
+	_tag.text = text
+	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tag.no_depth_test = true
+	_tag.fixed_size = false
+	_tag.pixel_size = 0.006
+	_tag.font_size = 64
+	_tag.outline_size = 14
+	_tag.modulate = color.lightened(0.35)
+	_tag.outline_modulate = Color(0, 0, 0, 0.85)
+	_tag.position.y = 2.35
+	_visual.add_child(_tag)
+
+
+func display_name() -> String:
+	return _tag.text
+
+
+## Where to draw the body this frame (between physics ticks).
+func smoothed_position() -> Vector3:
+	if _pos_prev == Vector3.INF:
+		return global_position
+	return _pos_prev.lerp(_pos_cur, Engine.get_physics_interpolation_fraction())
+
+
+func _process(_delta: float) -> void:
+	_visual.global_position = smoothed_position()
+	# The local crewman turns with your mouse straight away, not a tick later.
+	_visual.rotation.y = wrapf(look_yaw - rotation.y, -PI, PI) if is_local() else 0.0
+
+
 # --- owner: input ----------------------------------------------------------------
 
 static func mouse_captured() -> bool:
@@ -164,10 +216,7 @@ func _input(event: InputEvent) -> void:
 		look_yaw = wrapf(look_yaw - event.relative.x * MOUSE_SENS, -PI, PI)
 		look_pitch = clampf(look_pitch - event.relative.y * MOUSE_SENS, -MAX_PITCH, MAX_PITCH)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_SPACE:
+		if event.physical_keycode == KEY_SPACE: # (Esc opens the pause menu: main.gd)
 			_jumps += 1
 
 
@@ -208,6 +257,8 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		_simulate(delta)
 	_pose_shovel()
+	_pos_prev = global_position if _pos_cur == Vector3.INF else _pos_cur
+	_pos_cur = global_position
 
 
 # --- host: simulation ------------------------------------------------------------

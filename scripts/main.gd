@@ -16,9 +16,13 @@ const Player := preload("res://scripts/game/player.gd")
 const Churchyard := preload("res://scripts/game/churchyard.gd")
 const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
 const TestPlot := preload("res://scripts/world/test_plot.gd")
+const CrewMotor := preload("res://scripts/game/crew_motor.gd")
 enum MapId { PLOT, CHURCHYARD }
 const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
+const CAM_DISTANCE := 3.6       # third-person camera, metres behind your head
+const CAM_SHOULDER := 0.45      # ... and this far to the right, over the shoulder
+const CAM_PITCH := Vector2(-1.25, 0.95) # look down / up limits for the camera
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
@@ -32,7 +36,9 @@ var _players: Node3D
 var _spawner: MultiplayerSpawner
 var _yard: Node3D
 var _overview: Camera3D
-var _follow: Camera3D # local first-person camera
+var _follow: Camera3D # local third-person camera, on the end of _arm
+var _arm: SpringArm3D # pulls the camera in when a grave, wall or mate is behind you
+var _pause: Control
 var _hud: Label
 var _pry_box: VBoxContainer # "Hold E to pry" prompt + progress bar
 var _pry_bar: ProgressBar
@@ -140,12 +146,23 @@ func _build_world() -> void:
 	_overview.rotation_degrees = Vector3(-42, 0, 0)
 	add_child(_overview)
 	_overview.make_current()
+	# Third-person follow camera: a spring arm from just above your shoulder back toward the
+	# camera. It sweeps a small sphere, so it slides in front of graves and walls instead of
+	# poking through them.
+	_arm = SpringArm3D.new()
+	_arm.name = "CameraArm"
+	_arm.spring_length = CAM_DISTANCE
+	_arm.margin = 0.15
+	var probe := SphereShape3D.new()
+	probe.radius = 0.25
+	_arm.shape = probe
+	_arm.rotation_order = EULER_ORDER_YXZ
+	add_child(_arm)
 	_follow = Camera3D.new()
-	_follow.name = "FirstPersonCamera"
-	_follow.fov = 75
+	_follow.name = "FollowCamera"
+	_follow.fov = 70
 	_follow.near = 0.05
-	_follow.rotation_order = EULER_ORDER_YXZ
-	add_child(_follow)
+	_arm.add_child(_follow)
 
 
 func _build_menu() -> void:
@@ -193,7 +210,7 @@ func _build_menu() -> void:
 	_menu.add_child(yard_btn)
 
 	var help := Label.new()
-	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift sprint  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc frees the mouse"
+	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift jog  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc: pause menu (leave session, quit)"
 	_menu.add_child(help)
 
 	_status = Label.new()
@@ -232,6 +249,54 @@ func _build_menu() -> void:
 	_pry_bar.show_percentage = false
 	_pry_bar.custom_minimum_size = Vector2(220, 10)
 	_pry_box.add_child(_pry_bar)
+	_build_pause(layer)
+
+
+## Esc in a session: Resume / Leave Session / Quit. The game keeps running underneath
+## (it's online), you just stop sending input while the mouse is free.
+func _build_pause(layer: CanvasLayer) -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(280, 0)
+	panel.position = Vector2(-140, -90)
+	panel.visible = false
+	layer.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Paused"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	for item in [["Resume", _resume], ["Leave Session", _leave_session], ["Quit", func(): get_tree().quit()]]:
+		var b := Button.new()
+		b.text = item[0]
+		b.custom_minimum_size = Vector2(0, 36)
+		b.pressed.connect(item[1])
+		box.add_child(b)
+	_pause = panel
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		if _local_player() == null:
+			return
+		if _pause.visible:
+			_resume()
+		else:
+			_pause.visible = true
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().set_input_as_handled()
+
+
+func _resume() -> void:
+	_pause.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _leave_session() -> void:
+	_pause.visible = false
+	Net.leave("You left the session." if not Net.is_host() else "You left. The session ended for everyone.")
 
 
 func _open_test_yard() -> void:
@@ -285,7 +350,7 @@ func _spawn_player(data: Variant) -> Node:
 	var slot: int = data[1]
 	var map: int = data[2] if data.size() > 2 else MapId.CHURCHYARD
 	var p := Player.new()
-	p.setup(id, COLORS[slot % COLORS.size()])
+	p.setup(id, COLORS[slot % COLORS.size()], "Player %d" % (slot + 1))
 	if map == MapId.PLOT:
 		p.position = TestPlot.spawn_point(slot)
 	else:
@@ -332,14 +397,17 @@ func _process(_delta: float) -> void:
 	_hud.text = ""
 	_pry_box.visible = false
 	if me:
-		# First person: position smoothed between physics ticks, look straight from input.
-		if _eye_cur != Vector3.INF:
-			_follow.position = _eye_prev.lerp(_eye_cur, Engine.get_physics_interpolation_fraction())
-		else:
-			_follow.position = me.eye_position()
-		_follow.rotation = Vector3(me.look_pitch, me.look_yaw, 0)
+		# Third person: pivot above your head, smoothed between physics ticks; look straight
+		# from input so turning never waits on the network.
+		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + 0.15, 0)
+		var right := Vector3(cos(me.look_yaw), 0, -sin(me.look_yaw))
+		_arm.add_excluded_object(me.get_rid())
+		_arm.global_position = head + right * CAM_SHOULDER
+		_arm.rotation = Vector3(clampf(me.look_pitch, CAM_PITCH.x, CAM_PITCH.y), me.look_yaw, 0)
 		if not _follow.current:
 			_follow.make_current()
+		if _pause.visible and me.mouse_captured(): # clicked back into the game
+			_pause.visible = false
 		_hud.text = "%.1f m/s  %s" % [me.speed, "grounded" if me.grounded else "airborne"]
 		# Standing at an exposed, unopened coffin: prompt + pry progress (host-owned).
 		var coffin: int = _yard.coffin_near(me.global_position, Player.DIG_REACH)
@@ -352,8 +420,8 @@ func _process(_delta: float) -> void:
 			# Same prompt + bar, for the dig (host-owned depth, ~40 s solo).
 			_pry_bar.value = _yard.depths[grave]
 			_pry_label.text = "Digging..." if me.digging else "Hold left mouse to dig"
-		if not me.mouse_captured():
-			_hud.text += "\nClick to look around: WASD walk, Shift sprint, Space jump, hold left mouse to dig"
+		if not me.mouse_captured() and not _pause.visible:
+			_hud.text += "\nClick to look around: WASD walk, Shift jog, Space jump, hold left mouse to dig, Esc pause"
 		# Input -> replicated-state latency probe (client): first time our own body
 		# moves after we started sending movement.
 		if _input_latency_ms < 0 and _input_t0 >= 0 and _spawn_pos != Vector3.INF \
@@ -411,6 +479,7 @@ func _on_player_left(id: int) -> void:
 
 
 func _on_session_ended(reason: String) -> void:
+	_pause.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for p in _players.get_children():
 		p.queue_free()
