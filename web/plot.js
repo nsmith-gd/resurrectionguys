@@ -2,7 +2,8 @@
 // grey box headstones, a fence with the wagon at the gate and one marked grave (orange post) as an
 // undug mound. ?dug opens the marked grave with the body in it.
 // ?night: the look-dev night plot (one open grave, lantern, moon); ?still, ?grey and ?audio imply it,
-// and gyms/lighting.html sets window.RG_SCENE = 'night'.
+// and gyms/lighting.html sets window.RG_SCENE = 'night'. ?audio&restless keeps the churchyard, with the threat
+// cues placed in it and the boss's grave holding a creature (#84, see web/audio.js).
 // WASD walk, Shift sprint, Space jump, mouse look, V toggles first person / over-the-shoulder.
 // ?cam=ots starts in the over-the-shoulder view.
 // Photo mode: P saves a PNG of the gameplay camera (debug text hidden); 1-4 jump to the look-dev
@@ -10,9 +11,10 @@
 import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
+import { gameEvents, graveOutcome } from './game/events.js';
 
 const params = new URLSearchParams(location.search);
-export const NIGHT = ['night', 'still', 'grey', 'audio'].some((k) => params.has(k)) || globalThis.RG_SCENE === 'night';
+export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
 // The yard's marked grave is dug in play (#62): hold left mouse at it. ?dug starts it dug out with the lid off,
 // ?dig=fast digs it in about 3 s. The night plot's grave is simply open.
 const DUG = !NIGHT && params.has('dug');
@@ -516,8 +518,21 @@ if (params.has('audio')) {
   const { setupAudio } = await import('./audio.js');
   const el = document.createElement('span'); el.id = 'audio';
   document.getElementById('hud').append(document.createElement('br'), el);
-  el.textContent = 'Audio: click to start · keys 1 Creature rising, 2 Spotted alarm, 3 Crewmate down';
-  audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT }, hudEl: el });
+  el.textContent = NIGHT ? 'Audio: click to start · keys 1 Creature rising, 2 Spotted alarm, 3 Crewmate down'
+    : 'Audio: click to start · dig the boss\'s grave (or key 4) · keys 1 pry the lid, 2 spotted, 3 go down';
+  // Churchyard: marker posts for the sound-only stand-ins (until the real watchman and chaser are in index.html).
+  const markerMeshes = {};
+  if (!NIGHT) {
+    const post = (color, h) => { const g = new THREE.Group(); const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.35), m); b.position.y = h / 2; b.castShadow = true; g.add(b);
+      const n = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.3), m); n.position.set(0, h - 0.2, -0.3); g.add(n);
+      g.visible = false; scene.add(g); return g; };
+    markerMeshes.watch = post(0x3a3f4a, 1.85);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), M.marker); lamp.position.set(0.32, 0.95, -0.25); markerMeshes.watch.add(lamp);
+    markerMeshes.chaser = post(0x6f9a52, 1.4);
+  }
+  const markers = { set(name, pos, yaw = 0) { const m = markerMeshes[name]; if (!m) return; m.visible = !!pos; if (pos) { m.position.set(pos[0], 0, pos[2]); m.rotation.y = yaw; } } };
+  audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT, GRAVE: { cx: GRAVE.cx, cz: GRAVE.cz, depth: GRAVE.depth } }, hudEl: el, night: NIGHT, player, markers });
 }
 
 // ---------- input ----------
@@ -527,7 +542,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
-  if (n && !e.repeat) { if (audio && n <= 3) audio.trigger(n); else goStill(n); } // ?audio: 1-3 fire cues
+  if (n && !e.repeat) {
+    // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
+    if (audio && n === 1 && dig && dig.state.progress >= 1 && dig.state.lidOn) dig.removeLid();
+    else if (audio && (n <= 3 || !NIGHT)) audio.trigger(n); else goStill(n);
+  }
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -720,6 +739,16 @@ function updateHaulHud() {
     }
   }
 }
+// The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
+// creature grave (?restless), Creature rising when its lid comes off.
+let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false;
+function digEvents() {
+  if (!dig) return;
+  const s = dig.state;
+  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress }); }
+  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', outcome: graveOutcome('boss', 'body') });
+  lastLid = s.lidOn;
+}
 function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   const frameDt = dt;
@@ -729,6 +758,7 @@ function frame(now) {
   updateCamera(); updateReadout();
   haul.setPry(keys.has('KeyE'));
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); updateHaulHud();
+  digEvents();
   audio?.tick();
   render();
   requestAnimationFrame(frame);
