@@ -25,9 +25,22 @@ const EnetTransport := preload("res://scripts/net/transport_enet.gd")
 
 var transport_name := "enet"
 var in_session := false
+## Net Test: when true, the next host/join wraps its connection in a LagPeer driven by
+## lag_settings (sliders on the F4 panel). Off for normal play.
+var lag_enabled := false
+var lag_settings := {"latency_ms": 0.0, "jitter_ms": 0.0, "loss_pct": 0.0}
+## Running count of position corrections / desyncs. Smoothing code may add to it
+## (Net.corrections += 1); the F3 overlay also counts visible snaps itself.
+var corrections := 0
+var session_started_usec := 0
+var overlay: Node
 
 
 func _ready() -> void:
+	overlay = preload("res://scripts/net/net_overlay.gd").new()
+	overlay.name = "NetOverlay"
+	add_child(overlay)
+	session_started.connect(func(_h): session_started_usec = Time.get_ticks_usec())
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -45,7 +58,7 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	var result: Array = EnetTransport.create_host(port, MAX_PLAYERS - 1)
 	if result[0] != OK:
 		return result[0]
-	multiplayer.multiplayer_peer = result[1]
+	multiplayer.multiplayer_peer = _wrap(result[1])
 	in_session = true
 	print("[Net] hosting on port %d" % port)
 	session_started.emit(true)
@@ -65,9 +78,21 @@ func join(address: String) -> Error:
 	var result: Array = EnetTransport.create_client(ip, port)
 	if result[0] != OK:
 		return result[0]
-	multiplayer.multiplayer_peer = result[1]
+	multiplayer.multiplayer_peer = _wrap(result[1])
 	print("[Net] joining %s:%d" % [ip, port])
 	return OK
+
+
+func _wrap(peer: MultiplayerPeer) -> MultiplayerPeer:
+	if not lag_enabled:
+		return peer
+	print("[Net] lag simulation on (Net Test)")
+	return LagPeer.new(peer, lag_settings)
+
+
+## The LagPeer in use, or null.
+func lag_peer() -> LagPeer:
+	return multiplayer.multiplayer_peer as LagPeer
 
 
 func leave(reason: String = "left") -> void:
