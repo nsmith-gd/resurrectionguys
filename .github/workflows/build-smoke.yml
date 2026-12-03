@@ -48,6 +48,16 @@ jobs:
             Write-Host "SMOKE FAIL: $zip did not boot into the plot (exit $($p.ExitCode))"
             exit 1
           }
+          # The Play build must also open the look-dev night plot.
+          $log2 = Join-Path $env:RUNNER_TEMP 'boot-lookdev.log'
+          $p2 = Start-Process (Join-Path $test 'ResurrectionGuys.exe') -ArgumentList '--headless','--log-file',$log2,'--','--lookdev','--boot-check' -Wait -PassThru
+          $text2 = if (Test-Path $log2) { Get-Content $log2 -Raw } else { '' }
+          $text2 -split "`n" | Where-Object { $_ -match 'LOOKDEV CHECK|SCRIPT ERROR|Parse Error' }
+          if ($p2.ExitCode -ne 0 -or $text2 -notmatch 'LOOKDEV CHECK PASS' -or $text2 -match 'SCRIPT ERROR|Parse Error') {
+            Write-Host '--- look-dev boot log ---'; $text2
+            Write-Host "SMOKE FAIL: $zip did not open the look-dev night plot (exit $($p2.ExitCode))"
+            exit 1
+          }
           Write-Host "SMOKE PASS: $zip boots into the plot"
           "### Windows build smoke: PASS`n``$zip`` boots into the greybox plot." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Build like a build server (plain copy without git, no console input, end-of-build wait reached)
