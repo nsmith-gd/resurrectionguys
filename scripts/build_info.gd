@@ -7,7 +7,7 @@ extends RefCounted
 
 static func data() -> Dictionary:
 	if FileAccess.file_exists("res://build_info.json"):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://build_info.json"))
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://build_info.json").trim_prefix("\uFEFF"))
 		if parsed is Dictionary:
 			return parsed
 	var ver := "0.0.0"

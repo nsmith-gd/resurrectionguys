@@ -5,14 +5,18 @@
   Fetches the pinned Godot 4.3 editor + export templates (first run only, ~1 GB),
   stamps the version and git sha into the game, exports the Windows build and zips it as
     builds\ResurrectionGuys-<version>-<gitsha>.zip
-  (Development builds get a "-dev" suffix). builds\latest.txt names the newest zip.
+  (Development builds get a "-dev" suffix). builds\latest.txt names the newest zip and
+  builds\build.log holds the full engine output of the last run.
   The zip is self-contained: unzip anywhere and run ResurrectionGuys.exe (no editor needed).
+
+  Works in Windows PowerShell 5.1 (stock Windows) and PowerShell 7+ (Windows/Linux/macOS).
+  On Windows, build.cmd runs this script without needing to change the execution policy.
 .PARAMETER Config
   Shipping (release export, default) or Development (debug export: console + error output).
 .PARAMETER Release
   Also upload the zip as a GitHub release asset (needs the gh CLI, logged in).
 .EXAMPLE
-  .\build.ps1
+  .\build.cmd
   .\build.ps1 -Config Development
 #>
 param(
@@ -20,19 +24,54 @@ param(
   [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # PS 5.1's progress bar makes a 1 GB download crawl
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $Root = $PSScriptRoot
 $GodotVer = '4.3-stable'
 $TplVer = '4.3.stable'
-$OnWindows = $IsWindows -or ($env:OS -eq 'Windows_NT')
+$OnWindows = ($env:OS -eq 'Windows_NT')    # $IsWindows doesn't exist in PS 5.1
+$OnMac = (-not $OnWindows) -and ((uname) -eq 'Darwin')
 Set-Location $Root
+$Builds = Join-Path $Root 'builds'
+New-Item -ItemType Directory -Force $Builds | Out-Null
+$Log = Join-Path $Builds 'build.log'
+Set-Content $Log "Resurrection Guys build log $((Get-Date).ToString('u'))"
 
-function Step($m) { Write-Host "== $m" -ForegroundColor Cyan }
+function Step($m) { Write-Host "== $m" -ForegroundColor Cyan; Add-Content $Log "== $m" }
+function Fail($m) {
+  Write-Host ''
+  Write-Host "BUILD FAILED: $m" -ForegroundColor Red
+  Write-Host "--- last lines of $Log ---" -ForegroundColor Red
+  Get-Content $Log -Tail 40 | ForEach-Object { Write-Host $_ }
+  exit 1
+}
+
+# Run a native program with its stdout+stderr going to the log file, never to PowerShell's
+# error stream. (PS 5.1 + $ErrorActionPreference='Stop' turns any stderr line, e.g. Godot's
+# harmless headless renderer warnings, into a terminating error: that broke the first build.ps1.)
+function Run($exe, [string[]]$argv) {
+  $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
+  $quoted = $argv | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
+  Add-Content $Log "> $exe $($quoted -join ' ')"
+  $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
+       -RedirectStandardOutput $out -RedirectStandardError $err
+  Get-Content $out, $err | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null' } | Add-Content $Log
+  Remove-Item $out, $err -ErrorAction SilentlyContinue
+  return $p.ExitCode
+}
+
+function Git([string[]]$argv) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $r = & git -C $Root @argv 2>$null } finally { $ErrorActionPreference = $prev }
+  return $r
+}
 
 # --- version + git sha --------------------------------------------------------
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'git is not installed or not on PATH (the git sha is part of the build name).' }
 $Version = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
-$Sha = (git -C $Root rev-parse --short=7 HEAD).Trim()
-if (-not $Sha) { throw 'Not a git checkout: the git sha is part of the build name.' }
-if (git -C $Root status --porcelain --untracked-files=no) { $Sha = "$Sha-dirty" }
+$Sha = "$(Git @('rev-parse', '--short=7', 'HEAD'))".Trim()
+if (-not $Sha) { Fail 'Not a git checkout: the git sha is part of the build name.' }
+if (Git @('status', '--porcelain', '--untracked-files=no')) { $Sha = "$Sha-dirty" }
 $Name = "ResurrectionGuys-$Version-$Sha" + $(if ($Config -eq 'Development') { '-dev' } else { '' })
 Step "Building $Name ($Config)"
 
@@ -40,68 +79,82 @@ Step "Building $Name ($Config)"
 $BinDir = Join-Path $Root '.godot-bin'
 New-Item -ItemType Directory -Force $BinDir | Out-Null
 $Base = "https://github.com/godotengine/godot/releases/download/$GodotVer"
-if ($env:GODOT) { $Godot = $env:GODOT }
-elseif ($OnWindows) {
-  $Godot = Join-Path $BinDir "Godot_v${GodotVer}_win64_console.exe"
-  if (-not (Test-Path $Godot)) {
-    Step 'Downloading Godot editor'
-    $zip = Join-Path $BinDir 'godot.zip'
-    Invoke-WebRequest "$Base/Godot_v${GodotVer}_win64.exe.zip" -OutFile $zip
-    Expand-Archive $zip -DestinationPath $BinDir -Force; Remove-Item $zip
+function Unzip($archive, $dest) {
+  # Expand-Archive in PS 5.1 only accepts files named *.zip; Godot's templates come as .tpz.
+  $zip = $archive
+  if ([IO.Path]::GetExtension($archive) -ne '.zip') { $zip = "$archive.zip"; Move-Item $archive $zip -Force }
+  Expand-Archive -Path $zip -DestinationPath $dest -Force
+  Remove-Item $zip -Force
+}
+try {
+  if ($env:GODOT) { $Godot = $env:GODOT }
+  elseif ($OnWindows) {
+    $Godot = Join-Path $BinDir "Godot_v${GodotVer}_win64_console.exe"
+    if (-not (Test-Path $Godot)) {
+      Step 'Downloading Godot editor (~50 MB, first run only)'
+      $zip = Join-Path $BinDir 'godot.zip'
+      Invoke-WebRequest "$Base/Godot_v${GodotVer}_win64.exe.zip" -OutFile $zip -UseBasicParsing
+      Unzip $zip $BinDir
+    }
+  } else {
+    if ((Run 'bash' @((Join-Path $Root 'tools/get_godot.sh'))) -ne 0) { Fail 'Downloading Godot failed.' }
+    $Godot = Join-Path $BinDir 'godot'
   }
-} else {
-  & bash (Join-Path $Root 'tools/get_godot.sh') | Out-Null
-  $Godot = Join-Path $BinDir 'godot'
-}
-$TplDir = if ($OnWindows) { Join-Path $env:APPDATA "Godot/export_templates/$TplVer" }
-          elseif ($IsMacOS) { Join-Path $HOME "Library/Application Support/Godot/export_templates/$TplVer" }
-          else { Join-Path $HOME ".local/share/godot/export_templates/$TplVer" }
-if (-not (Test-Path (Join-Path $TplDir 'windows_release_x86_64.exe'))) {
-  Step 'Downloading export templates (~1 GB, first run only)'
-  $tpz = Join-Path $BinDir 'templates.tpz'
-  Invoke-WebRequest "$Base/Godot_v${GodotVer}_export_templates.tpz" -OutFile $tpz
-  $tmp = Join-Path $BinDir 'tpl'
-  Expand-Archive $tpz -DestinationPath $tmp -Force   # .tpz is a zip
-  New-Item -ItemType Directory -Force $TplDir | Out-Null
-  Move-Item (Join-Path $tmp 'templates/*') $TplDir -Force
-  Remove-Item $tmp, $tpz -Recurse -Force
-}
+  $TplDir = if ($OnWindows) { Join-Path $env:APPDATA "Godot\export_templates\$TplVer" }
+            elseif ($OnMac) { Join-Path $HOME "Library/Application Support/Godot/export_templates/$TplVer" }
+            else { Join-Path $HOME ".local/share/godot/export_templates/$TplVer" }
+  if (-not (Test-Path (Join-Path $TplDir 'windows_release_x86_64.exe'))) {
+    Step 'Downloading export templates (~1 GB, first run only)'
+    $tpz = Join-Path $BinDir 'templates.tpz'
+    Invoke-WebRequest "$Base/Godot_v${GodotVer}_export_templates.tpz" -OutFile $tpz -UseBasicParsing
+    $tmp = Join-Path $BinDir 'tpl'
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    Unzip $tpz $tmp
+    New-Item -ItemType Directory -Force $TplDir | Out-Null
+    Get-ChildItem (Join-Path $tmp 'templates') | Move-Item -Destination $TplDir -Force
+    Remove-Item $tmp -Recurse -Force
+  }
+} catch { Fail "Could not fetch Godot or its export templates: $($_.Exception.Message)" }
+if (-not (Test-Path $Godot)) { Fail "Godot not found at $Godot" }
 
 # --- stamp, import, export ----------------------------------------------------
 $Info = Join-Path $Root 'build_info.json'
-$Out = Join-Path $Root "builds/$Name"
+$Out = Join-Path $Builds $Name
+$ZipPath = Join-Path $Builds "$Name.zip"
 try {
-  @{ version = $Version; sha = $Sha; config = $Config; built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } |
-    ConvertTo-Json | Set-Content $Info -Encoding utf8
+  $json = '{"version":"' + $Version + '","sha":"' + $Sha + '","config":"' + $Config + '","built":"' + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + '"}'
+  [IO.File]::WriteAllText($Info, $json, (New-Object Text.UTF8Encoding $false))   # no BOM (PS 5.1 -Encoding utf8 adds one)
   if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
   New-Item -ItemType Directory -Force $Out | Out-Null
 
   Step 'Importing project'
-  & $Godot --headless --path $Root --import 2>&1 | Out-Null
+  Run $Godot @('--headless', '--path', $Root, '--import') | Out-Null   # exit code is unreliable on first import; export checks below
   Step 'Exporting Windows build'
   $mode = if ($Config -eq 'Development') { '--export-debug' } else { '--export-release' }
-  & $Godot --headless --path $Root $mode 'Windows' (Join-Path $Out 'ResurrectionGuys.exe') 2>&1 | Write-Host
-  if (-not (Test-Path (Join-Path $Out 'ResurrectionGuys.exe'))) { throw 'Export failed: no ResurrectionGuys.exe produced.' }
+  $code = Run $Godot @('--headless', '--path', $Root, $mode, 'Windows', (Join-Path $Out 'ResurrectionGuys.exe'))
+  if (Select-String -Path $Log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script' -Quiet) { Fail 'A game script failed to compile (see SCRIPT ERROR / Parse Error above).' }
+  if ($code -ne 0 -or -not (Test-Path (Join-Path $Out 'ResurrectionGuys.exe'))) { Fail "Godot export failed (exit code $code)." }
 
   # P2P SDK runtime: Steam (dev App ID 480 "Spacewar" until we have our own).
   Set-Content (Join-Path $Out 'steam_appid.txt') '480' -NoNewline
   $steam = Join-Path $Root 'third_party/steam/win64'
   if (Test-Path $steam) { Copy-Item (Join-Path $steam '*') $Out -Recurse -Force }
-  else { Write-Warning 'Steam runtime not found in third_party/steam/win64; packaging without it (direct-connect play still works).' }
+  else { Write-Host 'Note: Steam runtime not in third_party/steam/win64; packaging without it (direct-connect play still works).' -ForegroundColor Yellow }
   Copy-Item (Join-Path $Root 'VERSION') $Out
 
   Step 'Zipping'
-  $ZipPath = Join-Path $Root "builds/$Name.zip"
-  if (Test-Path $ZipPath) { Remove-Item $ZipPath }
+  if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
   Compress-Archive -Path (Join-Path $Out '*') -DestinationPath $ZipPath
-  Set-Content (Join-Path $Root 'builds/latest.txt') "$Name.zip" -NoNewline
+  Set-Content (Join-Path $Builds 'latest.txt') "$Name.zip" -NoNewline
+} catch {
+  Fail $_.Exception.Message
 } finally {
-  if (Test-Path $Info) { Remove-Item $Info }
+  if (Test-Path $Info) { Remove-Item $Info -Force }
 }
 
 if ($Release) {
   Step 'Uploading GitHub release'
   $tag = "build-$Version-$Sha"
-  gh release create $tag $ZipPath --title $Name --notes "Packaged Windows $Config build $Name." --target (git rev-parse HEAD)
+  & gh release create $tag $ZipPath --title $Name --notes "Packaged Windows $Config build $Name." --target "$(Git @('rev-parse', 'HEAD'))"
 }
-Step "Done: builds/$Name.zip"
+Write-Host "BUILD OK: builds/$Name.zip" -ForegroundColor Green
