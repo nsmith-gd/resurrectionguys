@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night watch cues</title>
+<style>
+:root{--bg:#14161c;--fg:#e8e4da;--mut:#a39d90;--card:#1e2129;--acc:#d9a441}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f4f1ea;--fg:#1d1b17;--mut:#625d52;--card:#fff;--acc:#8a5a00}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:820px;margin-inline:auto}
+h1{font-size:1.4rem;margin:0 0 4px}p.sub{color:var(--mut);margin:0 0 20px}
+.c{background:var(--card);border-radius:10px;padding:16px;margin:0 0 16px}
+.c h2{font-size:1.1rem;margin:0 0 8px}.c h2 span{color:var(--acc);font-weight:600;margin-right:6px}
+audio{width:100%;margin:6px 0 10px}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0}
+dt{color:var(--mut)}dd{margin:0}.f{font-size:.85rem;color:var(--mut)}
+</style></head><body>
+<h1>Tier 2: the night watch</h1>
+<p class="sub">Metal, gravel and a human voice, never wood or wheezing. The whistle should be the one piercing high sound in the set; the footsteps loop should play with no seam (it's set to loop below).</p>
+
+<div class="c"><h2><span>Rank 2</span>Spotted alarm</h2>
+<audio controls preload="none" src="spotted_alarm.ogg"></audio>
+<dl><dt>Decision</dt><dd>Run: get out of the light now, drop what you're dragging if you have to.</dd>
+<dt>Where on the patrol loop</dt><dd>Wherever the watchman is when someone steps into his lantern cone; most often on the gravel path between the graves and the wagon gate.</dd>
+<dt>Night phase</dt><dd>Mid, late, dawn</dd><dt>Carry distance</dt><dd>60 m (the whole churchyard)</dd>
+<dt>Sound</dt><dd>Two long blasts on an old London police whistle, then a cracking "HEY!" bark.</dd></dl>
+<p class="f">Parts: <a href="spotted_whistle.ogg">whistle only</a> · <a href="spotted_shout.ogg">bark only</a> · <a href="spotted_alarm-spectrum.png">spectrum</a></p></div>
+
+<div class="c"><h2><span>Rank 5</span>Watchman approaching: footsteps + lantern (loop)</h2>
+<audio controls loop preload="none" src="watchman_footsteps_loop.ogg"></audio>
+<dl><dt>Decision</dt><dd>Kill your light, hide the cart, lie down and play dead until he's passed.</dd>
+<dt>Where on the patrol loop</dt><dd>All along it: the gravel path round the church and past the wagon gate.</dd>
+<dt>Night phase</dt><dd>Mid, late, dawn</dd><dt>Carry distance</dt><dd>35 m (about three times his 12 m lantern cone)</dd>
+<dt>Sound</dt><dd>Slow, steady boots on gravel; the lantern's iron handle squeaks on every swing.</dd></dl>
+<p class="f"><a href="watchman_footsteps_loop_x4_check.ogg">Same loop played 4× in a row</a> (to listen for the seam) · <a href="watchman_footsteps_loop_x4_check-spectrum.png">spectrum</a></p></div>
+
+<div class="c"><h2><span>Rank 5</span>Watchman approaching: humming (close layer)</h2>
+<audio controls preload="none" src="watchman_humming.ogg"></audio>
+<dl><dt>Decision</dt><dd>He's close: stop talking now.</dd>
+<dt>Where on the patrol loop</dt><dd>Anywhere on the path, now and then, on top of the footsteps.</dd>
+<dt>Night phase</dt><dd>Mid, late, dawn</dd><dt>Carry distance</dt><dd>15 m (hearing it means he's near)</dd>
+<dt>Sound</dt><dd>A man humming tunelessly to himself.</dd></dl></div>
+
+<p class="f">Sources: Freesound, CC0 and CC BY 4.0 (whistle and bark by klankbeeld; credit required). Full list in docs/audio/sources.md.</p>
+</body></html>
