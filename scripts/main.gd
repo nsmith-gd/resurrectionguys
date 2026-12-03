@@ -30,6 +30,10 @@ const Churchyard := preload("res://scripts/game/churchyard.gd")
 const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
 const TestPlot := preload("res://scripts/world/test_plot.gd")
 const CrewMotor := preload("res://scripts/game/crew_motor.gd")
+const Watchman := preload("res://scripts/game/watchman.gd")
+## The night watch (L0): one watchman walking the cross path and back, between the gate and
+## the church, so any trip north has to slip past his lantern. (x, z) waypoints, looped.
+const WATCH_ROUTE: Array[Vector2] = [Vector2(-30, 20), Vector2(30, 20), Vector2(30, 32), Vector2(-30, 32)]
 enum MapId { PLOT, CHURCHYARD }
 const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
@@ -165,6 +169,14 @@ func _build_world() -> void:
 	add_child(_yard)
 	_boss_marker = _make_boss_marker(_yard.grave_position(Churchyard.BOSS_GRAVE))
 	add_child(_boss_marker)
+
+	var watch := Node3D.new()
+	watch.name = "Watch"
+	add_child(watch)
+	var w := Watchman.new()
+	w.name = "Watchman_0" # same path on every peer: the host streams his patrol to it
+	w.waypoints = WATCH_ROUTE
+	watch.add_child(w)
 
 	_players = Node3D.new()
 	_players.name = "Players"
@@ -322,7 +334,7 @@ func _build_menu() -> void:
 	lan.add_child(yard_btn)
 
 	var help := Label.new()
-	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift jog  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc: pause menu (leave session, quit)"
+	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift jog  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nstay out of the watchman\'s lantern  ·  Esc: pause menu (leave session, quit)"
 	_menu.add_child(help)
 
 	_status = Label.new()
@@ -638,7 +650,7 @@ func _process(_delta: float) -> void:
 	if me:
 		# Eyes (or the arm's pivot), smoothed between physics ticks; look straight
 		# from input so turning never waits on the network.
-		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
+		var head: Vector3 = me.smoothed_position() + Vector3(0, me.eye_height() + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
 		var right := Vector3(cos(me.look_yaw), 0, -sin(me.look_yaw))
 		_arm.add_excluded_object(me.get_rid())
 		_arm.global_position = head + right * CAM_SHOULDER
@@ -663,6 +675,9 @@ func _process(_delta: float) -> void:
 			_pry_bar.value = _yard.depths[grave]
 			_pry_label.text = "Digging..." if me.digging else "Hold left mouse to dig"
 		_update_first_night(me, _delta)
+		if me.downed:
+			_pry_box.visible = false
+			_goal.text = "%s\nYou're down. If the whole crew goes down, you all come round at the wagon." % me.down_reason
 		if not me.mouse_captured() and not _pause.visible:
 			_hud.text += "\nClick to look around: WASD walk, Shift jog, Space jump, hold left mouse to dig, Esc pause"
 		# Input -> replicated-state latency probe (client): first time our own body

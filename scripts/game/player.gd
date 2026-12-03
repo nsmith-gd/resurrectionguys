@@ -22,6 +22,7 @@ extends CharacterBody3D
 ## Single player is simply hosting with nobody joined: same code path.
 
 const CrewMotor := preload("res://scripts/game/crew_motor.gd")
+const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
 
 const DIG_REACH := 1.6
 const MOUSE_SENS := 0.0022
@@ -44,6 +45,9 @@ var swing := 0.0 # 0..1 shovel swing phase, drives the shovel pose
 var digging := false
 var prying := false
 var dragging := false # holding E on a body: it trails behind you
+## Caught by the watch (or otherwise down): can't move or work until revived. Host-owned.
+var downed := false
+var down_reason := ""
 var grounded := false
 var speed := 0.0 # horizontal, m/s (HUD / debugging)
 ## Movement snapshot, host -> everyone, every tick:
@@ -84,6 +88,13 @@ var _delay := 3.0 # ticks behind the newest snapshot we draw
 var _draw_pos := Vector3.INF
 var _draw_yaw := 0.0
 ## Stats for tests / the overlay.
+var _tilt := 0.0 # 0 standing .. 1 lying (drawing only)
+var _down_t := 0.0 # host: seconds spent downed
+var _grace := 0.0 # host: seconds of "just got up" during which the watch can't catch you again
+const DOWN_EYE_HEIGHT := 0.35
+const ALL_DOWN_WAKE := 6.0 # s: if the whole crew is down, everyone wakes at the wagon after this
+const GRACE_AFTER_REVIVE := 3.0
+
 var corrections := 0
 var max_correction := 0.0
 
@@ -111,7 +122,7 @@ func setup(id: int, color: Color, display_name := "") -> void:
 	_sync = MultiplayerSynchronizer.new()
 	_sync.name = "Sync"
 	var cfg := SceneReplicationConfig.new()
-	for prop in [":snap", ":pitch", ":swing", ":digging", ":prying", ":dragging", ":grounded", ":speed"]:
+	for prop in [":snap", ":pitch", ":swing", ":digging", ":prying", ":dragging", ":grounded", ":speed", ":downed", ":down_reason"]:
 		var path := NodePath("." + prop)
 		cfg.add_property(path)
 		cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
@@ -122,6 +133,7 @@ func setup(id: int, color: Color, display_name := "") -> void:
 
 
 func _ready() -> void:
+	add_to_group("crew")
 	_motor.spawn_point = position
 	if snap.size() >= SNAP_SIZE and not multiplayer.is_server():
 		_on_snapshot(snap) # late joiner: start where they really are
@@ -140,8 +152,54 @@ func is_local() -> bool:
 	return peer_id == multiplayer.get_unique_id()
 
 
+## Eye height above the feet: lower while lying downed.
+func eye_height() -> float:
+	return DOWN_EYE_HEIGHT if downed else CrewMotor.EYE_HEIGHT
+
+
+## Host: can the watch catch this crewman right now?
+func can_be_caught() -> bool:
+	return not downed and _grace <= 0.0
+
+
+## Host: knock this crewman down (caught by the watch, ...). Replicates to everyone.
+func catch(reason: String) -> void:
+	if not multiplayer.is_server() or not can_be_caught():
+		return
+	downed = true
+	down_reason = reason
+	_down_t = 0.0
+	velocity = Vector3(0, velocity.y, 0)
+	print("[Player] %s is down: %s" % [name, reason])
+
+
+## Host: back on your feet at pos.
+func revive(pos: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	downed = false
+	down_reason = ""
+	_grace = GRACE_AFTER_REVIVE
+	global_position = pos
+	velocity = Vector3.ZERO
+	print("[Player] %s is back up" % name)
+
+
+## While downed, every input is ignored except looking around.
+func _downed_cmd(cmd: Dictionary) -> Dictionary:
+	if not downed:
+		return cmd
+	var c := cmd.duplicate()
+	c.mx = 0.0
+	c.mz = 0.0
+	c.sprint = false
+	c.dig = false
+	c.use = false
+	return c
+
+
 func eye_position() -> Vector3:
-	return global_position + Vector3(0, CrewMotor.EYE_HEIGHT, 0)
+	return global_position + Vector3(0, eye_height(), 0)
 
 
 func _build_body(color: Color) -> void:
@@ -247,14 +305,16 @@ func smoothed_position() -> Vector3:
 
 func _process(delta: float) -> void:
 	_offset = _offset * exp(-delta / CORRECTION_SMOOTH) if _offset.length() > 0.001 else Vector3.ZERO
+	# Downed: the capsule topples onto its front (eased), lifted so it lies on the turf.
+	_tilt = move_toward(_tilt, 1.0 if downed else 0.0, delta * 4.0)
 	if not is_local() and not _buf.is_empty():
 		_interpolate(delta)
-		_visual.global_position = _draw_pos
-		_visual.rotation.y = wrapf(_draw_yaw - rotation.y, -PI, PI)
+		_visual.global_position = _draw_pos + Vector3(0, CrewMotor.RADIUS * _tilt, 0)
+		_visual.rotation = Vector3(-PI / 2.0 * _tilt, wrapf(_draw_yaw - rotation.y, -PI, PI), 0)
 		return
-	_visual.global_position = smoothed_position()
+	_visual.global_position = smoothed_position() + Vector3(0, CrewMotor.RADIUS * _tilt, 0)
 	# The local crewman turns with your mouse straight away, not a tick later.
-	_visual.rotation.y = wrapf(look_yaw - rotation.y, -PI, PI) if is_local() else 0.0
+	_visual.rotation = Vector3(-PI / 2.0 * _tilt, wrapf(look_yaw - rotation.y, -PI, PI) if is_local() else 0.0, 0)
 
 
 # --- owner: input ----------------------------------------------------------------
@@ -339,6 +399,8 @@ func _physics_process(delta: float) -> void:
 # --- client: prediction of your own crewman ---------------------------------------
 
 func _predicted_planted(cmd: Dictionary) -> bool:
+	if downed:
+		return true
 	if not _motor.grounded:
 		return false
 	if bool(cmd.dig):
@@ -348,6 +410,7 @@ func _predicted_planted(cmd: Dictionary) -> bool:
 
 
 func _predict(cmd: Dictionary, delta: float) -> void:
+	cmd = _downed_cmd(cmd)
 	var planted := _predicted_planted(cmd)
 	_motor.step(self, cmd, delta, planted)
 	rotation.y = float(cmd.yaw)
@@ -536,6 +599,10 @@ func _sim_one(delta: float) -> void:
 	else:
 		guesses += 1
 	_last_cmd = cmd
+	cmd = _downed_cmd(cmd)
+	_grace = maxf(0.0, _grace - delta)
+	if downed:
+		_tick_downed(delta)
 	var yard := get_tree().get_first_node_in_group("churchyard")
 	# Prying a lid (hold E at an exposed coffin) takes priority over digging.
 	prying = bool(cmd.use) and _motor.grounded and yard != null \
@@ -544,7 +611,7 @@ func _sim_one(delta: float) -> void:
 	dragging = bool(cmd.use) and not prying and yard != null and yard.has_method("drag_near") \
 		and yard.drag_near(self, delta)
 	digging = bool(cmd.dig) and _motor.grounded and not prying
-	_motor.step(self, cmd, delta, digging or prying) # plant your feet to work
+	_motor.step(self, cmd, delta, digging or prying or downed) # plant your feet to work
 	rotation.y = float(cmd.yaw)
 	pitch = float(cmd.pitch)
 	grounded = _motor.grounded
@@ -559,6 +626,21 @@ func _sim_one(delta: float) -> void:
 			yard.dig_near(global_position, DIG_REACH, delta)
 	else:
 		swing = move_toward(swing, 0.0, delta * 3.0)
+
+
+## Host, each tick while downed. If the whole crew is down there's nobody to drag anyone
+## back, so after a few seconds everyone comes round at the wagon (keeps solo playable).
+func _tick_downed(delta: float) -> void:
+	_down_t += delta
+	if _down_t < ALL_DOWN_WAKE:
+		return
+	for p in get_tree().get_nodes_in_group("crew"):
+		if not p.downed:
+			return
+	var i := 0
+	for p in get_tree().get_nodes_in_group("crew"):
+		p.revive(ChurchyardMap.SPAWN + Vector3(-2.0 + i * 1.0, 0.1, 0.0))
+		i += 1
 
 
 func _pose_shovel() -> void:
