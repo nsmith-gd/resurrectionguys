@@ -19,7 +19,7 @@ func _ready() -> void:
 	var ground := StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(40, 0.2, 40)
+	box.size = Vector3(120, 0.2, 120)
 	col.shape = box
 	col.position.y = -0.1
 	ground.add_child(col)

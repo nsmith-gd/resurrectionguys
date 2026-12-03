@@ -1,14 +1,24 @@
 extends Node3D
-## Greybox churchyard: 20 graves in a 4x5 grid. Host owns every grave's dig depth
+## Greybox churchyard: 20 graves placed around the walled yard (see GRAVE_SPOTS and
+## scripts/world/churchyard_map.gd for the walls, paths, church and wagon). Host owns every grave's dig depth
 ## and pushes changes to clients (reliable, only on change, ~20 Hz). Late joiners
 ## get a full snapshot. Depth 0 = untouched, 1 = down to the coffin.
 ## Once the coffin is exposed, holding E at it pries the lid (pry 0..1, host-owned, pauses
 ## when released). At 1 the lid flips off and a body ragdoll lies inside (host simulates
 ## it and streams its pose to clients).
 
-const COLS := 5
-const ROWS := 4
-const SPACING := Vector2(5.0, 6.0)
+## Grave centres (x, z). Headstones stand at the north (-Z) end. Grouped by how far
+## the haul back to the wagon (by the south gate) is:
+const GRAVE_SPOTS: Array[Vector2] = [
+	# 0-4  by the gate: a short haul, the obvious first picks
+	Vector2(8, 16), Vector2(12.5, 15.5), Vector2(17, 16.5), Vector2(10, 21), Vector2(15, 21.5),
+	# 5-9  the paupers' corner, south-west: scattered, uneven rows
+	Vector2(-8, 18), Vector2(-14, 16.5), Vector2(-20, 19.5), Vector2(-27, 16), Vector2(-35, 22),
+	# 10-14 east of the church
+	Vector2(16, -2), Vector2(22, 0.5), Vector2(28, -3), Vector2(36, 2), Vector2(42, -12),
+	# 15-19 west of the church and the far north-west corner: the long, risky walk back
+	Vector2(-16, -2), Vector2(-22, -12), Vector2(-30, -20), Vector2(-38, -28), Vector2(-42, -6),
+]
 const DIG_SECONDS := 40.0      # one digger, untouched grave to coffin
 const DIG_STEPS := 8           # the grave fill visibly drops in this many steps
 const MOUND_H := 0.45          # fresh grave fill heaped above the turf (m)
@@ -39,15 +49,14 @@ signal dig_step(grave: int, step: int)
 func _ready() -> void:
 	add_to_group("churchyard")
 	process_physics_priority = -100 # roll the digger count before players dig this tick
-	depths.resize(COLS * ROWS)
-	pry.resize(COLS * ROWS)
-	for r in ROWS:
-		for c in COLS:
-			var g := _make_grave(r * COLS + c)
-			g.position = Vector3((c - (COLS - 1) / 2.0) * SPACING.x, 0, (r - (ROWS - 1) / 2.0) * SPACING.y)
-			add_child(g)
-			_graves.append(g)
-			_apply(r * COLS + c)
+	depths.resize(GRAVE_SPOTS.size())
+	pry.resize(GRAVE_SPOTS.size())
+	for i in GRAVE_SPOTS.size():
+		var g := _make_grave(i)
+		g.position = Vector3(GRAVE_SPOTS[i].x, 0, GRAVE_SPOTS[i].y)
+		add_child(g)
+		_graves.append(g)
+		_apply(i)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 
 

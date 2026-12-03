@@ -12,7 +12,8 @@ extends Node3D
 
 const Player := preload("res://scripts/game/player.gd")
 const Churchyard := preload("res://scripts/game/churchyard.gd")
-const YardFence := preload("res://scripts/world/yard_fence.gd")
+const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
+const BOT_GRAVES := [0, 1]
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
@@ -79,40 +80,37 @@ func _setup_input() -> void:
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.03, 0.04, 0.07)
+	# Night sky: deep navy overhead, a dim violet band at the horizon for silhouettes.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.02, 0.025, 0.08)
+	sky_mat.sky_horizon_color = Color(0.13, 0.12, 0.26)
+	sky_mat.ground_horizon_color = Color(0.08, 0.08, 0.16)
+	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.04)
+	sky_mat.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.35, 0.38, 0.5)
-	e.ambient_light_energy = 0.7
+	e.ambient_light_color = Color(0.30, 0.32, 0.52)
+	e.ambient_light_energy = 0.55
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.07, 0.08, 0.16)
+	e.fog_density = 0.018
+	e.fog_sky_affect = 0.25
 	env.environment = e
 	add_child(env)
 
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-55, 30, 0)
 	moon.light_color = Color(0.7, 0.75, 1.0)
-	moon.light_energy = 0.7
+	moon.light_energy = 0.55
 	moon.shadow_enabled = true
+	moon.directional_shadow_max_distance = 80.0
+	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(moon)
 
-	var ground := StaticBody3D.new()
-	ground.name = "Ground"
-	var mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(40, 40)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.18, 0.22, 0.12)
-	plane.material = mat
-	mesh.mesh = plane
-	ground.add_child(mesh)
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(40, 0.2, 40)
-	col.shape = box
-	col.position.y = -0.1
-	ground.add_child(col)
-	add_child(ground)
-
-	YardFence.build(self)
+	ChurchyardMap.build(self) # ground, walls, gate, paths, church, wagon, lanterns
 
 	_yard = Churchyard.new()
 	_yard.name = "Churchyard"
@@ -129,8 +127,8 @@ func _build_world() -> void:
 
 	_overview = Camera3D.new()
 	_overview.name = "OverviewCamera"
-	_overview.position = Vector3(0, 22, 20)
-	_overview.rotation_degrees = Vector3(-48, 0, 0)
+	_overview.position = Vector3(0, 52, 66)
+	_overview.rotation_degrees = Vector3(-42, 0, 0)
 	add_child(_overview)
 	_overview.make_current()
 	_follow = Camera3D.new()
@@ -258,7 +256,7 @@ func _spawn_player(data: Variant) -> Node:
 	var slot: int = data[1]
 	var p := Player.new()
 	p.setup(id, COLORS[slot % COLORS.size()])
-	p.position = Vector3(-2.5 + slot * 1.0, 0.0, 0.0)
+	p.position = ChurchyardMap.SPAWN + Vector3(-2.5 + slot * 1.0, 0.0, 0.0)
 	if id == multiplayer.get_unique_id():
 		p.tree_entered.connect(_on_local_player_spawned.bind(p), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 	return p
@@ -330,8 +328,8 @@ func _process(_delta: float) -> void:
 
 
 func _bot_drive(p: Node3D) -> Array:
-	# Host digs grave 7, client digs grave 12 (both beside the middle aisle).
-	var target := 7 if multiplayer.is_server() else 12
+	# Host digs grave 0, client digs grave 1 (the two nearest the gate).
+	var target := BOT_GRAVES[0] if multiplayer.is_server() else BOT_GRAVES[1]
 	var gp: Vector3 = _yard.grave_position(target) + Vector3(0, 0, 1.2)
 	var to := Vector3(gp.x - p.position.x, 0, gp.z - p.position.z)
 	var move := Vector2.ZERO
@@ -411,15 +409,16 @@ func _smoke_check() -> void:
 	for p in _players.get_children():
 		if p.name != "Player_%d" % multiplayer.get_unique_id():
 			others += 1
-		var start := Vector3(-2.5 + (0 if p.peer_id == 1 else 1) * 1.0, 0, 0)
+		var start := ChurchyardMap.SPAWN + Vector3(-2.5 + (0 if p.peer_id == 1 else 1) * 1.0, 0, 0)
 		if Vector2(p.position.x, p.position.z).distance_to(Vector2(start.x, start.z)) < 1.0:
 			all_moved = false
 	var dug := 0
 	for d in _yard.depths:
-		if d > 0.05:
+		if d > 0.01: # any digging at all (a grave takes ~40 s; this checks sync, not speed)
 			dug += 1
-	print("[Smoke:%s] players=%d others=%d all_moved=%s graves_dug=%d depths(7,12)=%.2f,%.2f"
-			% [role, _players.get_child_count(), others, all_moved, dug, _yard.depths[7], _yard.depths[12]])
+	print("[Smoke:%s] players=%d others=%d all_moved=%s graves_dug=%d depths(%d,%d)=%.2f,%.2f"
+			% [role, _players.get_child_count(), others, all_moved, dug, BOT_GRAVES[0], BOT_GRAVES[1],
+			_yard.depths[BOT_GRAVES[0]], _yard.depths[BOT_GRAVES[1]]])
 	if not Net.is_host():
 		var avg := 0.0
 		for x in _ping_ms:
