@@ -74,6 +74,14 @@ export class GraveDig {
     this._drop('lid');
   }
 
+  /** Dig again (#64): the grave filled back in, lid back on the coffin, nobody digging or prying. */
+  reset() {
+    this.held.clear(); this.pry.clear();
+    Object.assign(this.state, { progress: 0, lidOn: true, digging: false, lid: 0, prying: false });
+    if (!this.colliders.lid) this._addLid();
+    this._apply(0);
+  }
+
   /** Walker footing inside the pit footprint at the current state (y of the surface you stand on). */
   surfaceAt(x, z) {
     const top = this.fillTop();
@@ -123,6 +131,10 @@ export class GraveDig {
     box(0, y0 + W / 2, 0, c.l / 2, W / 2, c.w / 2);                                     // bottom
     for (const s of [-1, 1]) box(0, y0 + c.h / 2, s * (c.w / 2 - W / 2), c.l / 2, c.h / 2, W / 2); // long sides
     for (const s of [-1, 1]) box(s * (c.l / 2 - W / 2), y0 + c.h / 2, 0, W / 2, c.h / 2, c.w / 2); // head and foot
-    if (this.state.lidOn) this.colliders.lid = box(0, this.coffinTop - W / 2, 0, c.l / 2, W / 2, c.w / 2);
+    if (this.state.lidOn) this._addLid();
+  }
+  _addLid() {
+    const pt = this.pit, c = this.p.coffin, W = c.wall;
+    this.colliders.lid = addStaticBox(this.world, { x: pt.cx, y: this.coffinTop - W / 2, z: pt.cz }, { x: c.l / 2, y: W / 2, z: c.w / 2 });
   }
 }

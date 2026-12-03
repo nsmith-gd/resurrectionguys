@@ -1,7 +1,11 @@
 // Host-side wagon delivery: a load-bed volume on the wagon. A body that has been let go and
 // touches (or comes to rest in) the bed is counted once, laid in the bed and locked there.
+// The volume reaches DROP_HEIGHT above the deck: letting go of a body held up over the wagon
+// counts too, even if the rest of it still hangs over the side boards.
 // `state` is the replicated part: clients only read state.bodiesDelivered.
 import { Quaternion, Vector3 } from 'three';
+
+const DROP_HEIGHT = 2.2; // m above the deck: anything let go over the bed up to here counts
 
 export class WagonDelivery {
   /**
@@ -24,7 +28,7 @@ export class WagonDelivery {
   partInBed(p) {
     const b = this.bed, t = p.rb.translation(), r = p.radius;
     return Math.abs(t.x - b.cx) < b.hx + r && Math.abs(t.z - b.cz) < b.hz + r &&
-      t.y > b.floorY - r && t.y < b.floorY + b.height + r;
+      t.y > b.floorY - r && t.y < b.floorY + Math.max(b.height, DROP_HEIGHT) + r;
   }
 
   /** Call once per host physics step, after world.step(). */
@@ -34,6 +38,12 @@ export class WagonDelivery {
       if (!body.parts.some((p) => this.partInBed(p))) continue;
       this.deliver(body);
     }
+  }
+
+  /** Take a delivered body back out of the wagon (another pass); the count is kept. */
+  undeliver(body) {
+    body.delivered = false;
+    if (body.locked) body.unlock();
   }
 
   deliver(body) {
