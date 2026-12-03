@@ -1,12 +1,14 @@
 <#
-  Runs the pinned Godot (console build) with the given arguments for godot.cmd, the way build.ps1
+  Runs the pinned Godot with the given arguments for godot.cmd, the way build.ps1
   does: through Start-Process with its output going to files, then printed. Run straight from a
   batch file, Godot's exit sends the console a Ctrl+C that leaves cmd asking "Terminate batch job
   (Y/N)?" and waiting forever. Exit code = Godot's. A run longer than 30 minutes is stopped (124).
 #>
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
-$Godot = Join-Path $Root '.godot-bin\Godot_v4.3-stable_win64_console.exe'
+# The plain (windowed) build, not the _console wrapper: the wrapper shares the console and on exit
+# sends it a Ctrl+C/Break, which stops cmd at "Terminate batch job (Y/N)?" (seen on CI).
+$Godot = Join-Path $Root '.godot-bin\Godot_v4.3-stable_win64.exe'
 $argv = @($args | ForEach-Object { "$_" })
 $quoted = $argv | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
 $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
