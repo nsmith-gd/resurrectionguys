@@ -2,6 +2,26 @@
 
 Co-op 1820s body snatching for 1–6 players. Engine: **Godot 4.3** (GDScript, GL Compatibility renderer).
 
+## Play the latest good build (no building needed)
+
+**Download:** https://github.com/nsmith-gd/resurrectionguys/releases/download/latest-good/ResurrectionGuys-latest-windows.zip
+(the release page, with the exact version, is https://github.com/nsmith-gd/resurrectionguys/releases/tag/latest-good).
+
+This is the newest build that passed the automatic build check: every merge to `main` is built with `build.cmd`
+on a clean Windows machine and launched until the crew member stands in the greybox plot. Only builds that pass
+replace it, so this link always gives a build that starts. Each check run on the repo's Actions tab also carries
+its tested zip as the `windows-build` artifact.
+
+1. Unzip anywhere and run `ResurrectionGuys.exe` (Windows 10/11, nothing to install). If Windows SmartScreen
+   warns about an unknown app, click **More info → Run anyway** (the build isn't code-signed yet).
+2. The main menu opens. The top-right corner shows the version, e.g. `v0.1.0-a0a4e0f`, which matches the zip name.
+3. **Solo:** click **Play solo (mates can still join)**. You start in the greybox plot.
+   WASD walk, Shift jog, Space jump, hold left mouse at a grave to dig, hold E at the coffin to pry the lid, Esc pause.
+4. **With a mate:** one player clicks **Host (port 24680)**. The other types the host's IP address in the box and
+   clicks **Join**. On the same network that's the host's local IP (e.g. `192.168.1.20`). Over the internet the host
+   must forward UDP port 24680 for now. Invite codes, coming with the lobby work, will replace typing an address.
+   This section gets updated when they land.
+
 ## Build and run from a clean clone (Linux)
 
 ```bash
