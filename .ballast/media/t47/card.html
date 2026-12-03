@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Survival feedback cues</title>
+<style>
+:root{--bg:#14161c;--fg:#e8e4da;--mut:#a39d90;--card:#1e2129;--acc:#d9a441}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f4f1ea;--fg:#1d1b17;--mut:#625d52;--card:#fff;--acc:#8a5a00}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:820px;margin-inline:auto}
+h1{font-size:1.4rem;margin:0 0 4px}p.sub{color:var(--mut);margin:0 0 20px}h3{font-size:.95rem;margin:12px 0 2px}
+.c{background:var(--card);border-radius:10px;padding:16px;margin:0 0 16px}
+.c h2{font-size:1.1rem;margin:0 0 8px}.c h2 span{color:var(--acc);font-weight:600;margin-right:6px}
+audio{width:100%;margin:4px 0 8px}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0 0}
+dt{color:var(--mut)}dd{margin:0}.f{font-size:.85rem;color:var(--mut)}img{max-width:100%;border-radius:6px}
+</style></head><body>
+<h1>Tier 3: survival feedback</h1>
+<p class="sub">The crew hearing itself. Director checks: the lid crack should sound dry and sharp next to the wet Creature rising clip (tier 1 shelf), and the four night stages should be told apart with eyes closed.</p>
+
+<div class="c"><h2><span>Rank 6</span>Crewmate down</h2>
+<h3>Body thud (world)</h3><audio controls preload="none" src="crewmate_down_thud.ogg"></audio>
+<h3>Self-pitying groan (world, loops softly while they lie there)</h3><audio controls loop preload="none" src="crewmate_down_groan_loop.ogg"></audio>
+<h3>Organ sting (UI, everyone hears it)</h3><audio controls preload="none" src="crewmate_down_sting_ui.ogg"></audio>
+<dl><dt>Decision</dt><dd>Go and get them: drag the downed mate to the wagon.</dd>
+<dt>Where</dt><dd>Wherever they went down: usually at a grave or on the route to the wagon.</dd>
+<dt>Night phase</dt><dd>Early, mid, late, dawn</dd><dt>Carry distance</dt><dd>Thud and groan 50 m; the sting has no distance (the whole crew)</dd></dl></div>
+
+<div class="c"><h2><span>Rank 7</span>Lid crack</h2>
+<h3>Prying: nails squealing, rising</h3><audio controls preload="none" src="lid_pry_squeal.ogg"></audio>
+<h3>Open: dry CRACK-POP, lid clatters aside</h3><audio controls preload="none" src="lid_crack_pop_clatter.ogg"></audio>
+<h3>Whole thing in one</h3><audio controls preload="none" src="lid_crack_full.ogg"></audio>
+<dl><dt>Decision</dt><dd>Is everyone ready before we open it? Cart close, mates clear of the pit, who runs if it wakes.</dd>
+<dt>Where</dt><dd>The grave being opened.</dd>
+<dt>Night phase</dt><dd>Early, mid, late, dawn</dd><dt>Carry distance</dt><dd>30 m for players; the watch hears it from 25 m</dd></dl>
+<p class="f"><a href="lid_crack_full-spectrum.png">spectrum</a></p></div>
+
+<div class="c"><h2><span>Rank 8</span>Dig noise</h2>
+<h3>Three shovel strokes (bite, scrape, earth thrown on the pile)</h3>
+<audio controls preload="none" src="dig_stroke_1.ogg"></audio><audio controls preload="none" src="dig_stroke_2.ogg"></audio><audio controls preload="none" src="dig_stroke_3.ogg"></audio>
+<h3>Breathing layer (loop)</h3><audio controls loop preload="none" src="dig_breathing_loop.ogg"></audio>
+<h3>Demo: three diggers out of step</h3><audio controls preload="none" src="demo_three_diggers.ogg"></audio>
+<dl><dt>Decision</dt><dd>How many of us dig at once? More diggers is faster but louder.</dd>
+<dt>Where</dt><dd>Any grave being dug, one source per digger.</dd>
+<dt>Night phase</dt><dd>Early, mid, late, dawn</dd><dt>Carry distance</dt><dd>20 m for players; the watch hears 15 m (+8 m per extra digger)</dd></dl></div>
+
+<div class="c"><h2><span>Rank 9</span>Rising night (one loop per stage)</h2>
+<h3>Early: crickets and a smug owl</h3><audio controls loop preload="none" src="night_early_loop.ogg"></audio>
+<h3>Mid: creaking trees and a crow</h3><audio controls loop preload="none" src="night_mid_loop.ogg"></audio>
+<h3>Late: a distant dog and a mantel-clock tick</h3><audio controls loop preload="none" src="night_late_loop.ogg"></audio>
+<h3>Dawn warning: an out-of-tune cockerel, every 15 s</h3><audio controls loop preload="none" src="night_dawn_loop.ogg"></audio>
+<dl><dt>Decision</dt><dd>Press on or bank the cart? A step up is the cue for the crew argument.</dd>
+<dt>Where</dt><dd>Everywhere (not from a place)</dd><dt>Night phase</dt><dd>One stage each: early, mid, late, dawn</dd><dt>Carry distance</dt><dd>Everywhere</dd></dl>
+<p><img src="night_stages-spectrum.png" alt="Spectrograms of the four night stages: crickets and owl hoots; creaks and crow caws; dog barks and regular clock ticks; one cockerel crow then near silence"></p></div>
+
+<p class="f">All sources are CC0 recordings from Freesound. Full list in docs/audio/sources.md.</p>
+</body></html>

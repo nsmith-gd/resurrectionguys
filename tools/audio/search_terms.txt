@@ -1,5 +1,0 @@
-wood plank drop
-board falling wood
-crate lid
-wooden box lid
-plank clatter
