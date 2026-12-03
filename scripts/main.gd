@@ -122,7 +122,7 @@ func _build_world() -> void:
 	e.ambient_light_energy = 0.55
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.07, 0.08, 0.16)
-	e.fog_density = 0.018
+	e.fog_density = 0.011
 	e.fog_sky_affect = 0.25
 	env.environment = e
 	add_child(env)
@@ -154,7 +154,7 @@ func _build_world() -> void:
 
 	_overview = Camera3D.new()
 	_overview.name = "OverviewCamera"
-	_overview.position = Vector3(0, 52, 66)
+	_overview.position = Vector3(0, 100, 128)
 	_overview.rotation_degrees = Vector3(-42, 0, 0)
 	add_child(_overview)
 	_overview.make_current()
@@ -583,7 +583,7 @@ func _on_session_started(is_host: bool) -> void:
 		_status.text = "Joined the host."
 		_ping_loop()
 	if _smoke:
-		get_tree().create_timer(7.0).timeout.connect(_smoke_check)
+		get_tree().create_timer(10.0).timeout.connect(_smoke_check)
 
 
 func _on_player_joined(id: int) -> void:
