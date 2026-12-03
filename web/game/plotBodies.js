@@ -6,6 +6,7 @@ import { Ragdoll } from '../ragdoll/ragdoll.js';
 import { RagdollView } from '../ragdoll/ragdollView.js';
 import { BodySystem } from '../ragdoll/bodySystem.js';
 import { WagonDelivery } from './wagonDelivery.js';
+import { GraveDig } from './graveDig.js';
 
 const DT = 1 / 60;
 
@@ -15,8 +16,11 @@ const DT = 1 / 60;
  * @param opts.blockers [{x0,x1,z0,z1,top}] static obstacles (stones, wall) — not the wagon
  * @param opts.materials { body, head }
  * @param opts.dom canvas (pointer lock target)
+ * @param opts.dig null for the night plot's ready-dug grave, or { seconds, done } to dig the marked grave
+ *                 (GraveDig owns the fill, mound, spoil heap and coffin colliders; the body waits in the coffin)
+ * @param opts.canDig (eye) => bool: is the local player in place to dig (held left mouse digs instead of grabbing)
  */
-export async function setupBodies({ scene, layout, blockers, materials, dom }) {
+export async function setupBodies({ scene, layout, blockers, materials, dom, dig: digOpts = null, canDig = () => false }) {
   const RAPIER = await initRapier();
   const { PIT, MOUND, WAGON } = layout;
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -34,7 +38,8 @@ export async function setupBodies({ scene, layout, blockers, materials, dom }) {
   slab(px0, px1, pz1, S, 0, -2 * TH);
   slab(px0, px1, pz0, pz1, -PIT.depth, -PIT.depth - 2 * TH);
   for (const b of blockers) slab(b.x0, b.x1, b.z0, b.z1, b.top, 0);
-  { // spoil heap: half-ellipsoid hull
+  const dig = digOpts ? new GraveDig(world, RAPIER, PIT, digOpts) : null;
+  if (!dig) { // spoil heap: half-ellipsoid hull
     const pts = [];
     for (let i = 0; i <= 6; i++) for (let j = 0; j < 12; j++) {
       const v = (i / 6) * Math.PI / 2, u = (j / 12) * Math.PI * 2;
@@ -60,6 +65,9 @@ export async function setupBodies({ scene, layout, blockers, materials, dom }) {
   const body = system.add(new Ragdoll(world, { id: 'body1', position: spawn.pos, rotation: spawn.rot }));
   const view = new RagdollView(scene, { material: materials.body, headMaterial: materials.head });
   for (const m of view.meshes) { m.castShadow = true; m.receiveShadow = true; }
+  // Still buried: frozen and hidden in the closed coffin until the lid comes off.
+  const buried = dig && dig.state.lidOn;
+  if (buried) { body.lock(); for (const m of view.meshes) m.visible = false; }
 
   // --- wagon load bed (inside the boards, above the deck) ---
   const delivery = new WagonDelivery(system, {
@@ -76,9 +84,12 @@ export async function setupBodies({ scene, layout, blockers, materials, dom }) {
   const hand = new THREE.Vector3();
   let acc = 0;
   const api = {
-    world, system, body, delivery, spawn, dragPenalty: 0.45,
+    world, system, body, delivery, spawn, dig, dragPenalty: 0.45,
+    get buried() { return buried && body.locked && !body.delivered; },
     get state() { return delivery.state; },
     isDragging: () => system.isDragging(ME),
+    isDigging: () => !!dig?.state.digging,
+    get wantGrab() { return wantGrab; },
     setGrab(v) { wantGrab = v; },
     /** Host step(s) for real time dt. eye: { origin, dir, vel } of the local player. */
     tick(dt, eye) {
@@ -88,7 +99,11 @@ export async function setupBodies({ scene, layout, blockers, materials, dom }) {
     },
     step(eye) {
       const dragging = system.isDragging(ME);
-      if (wantGrab && !dragging) system.tryGrab(ME, eye.origin, eye.dir);
+      const digging = !!dig && wantGrab && !dragging && !dig.done && canDig(eye);
+      dig?.setHeld(ME, digging);
+      dig?.step(DT);
+      if (digging) { /* the held mouse is digging, not grabbing */ }
+      else if (wantGrab && !dragging) system.tryGrab(ME, eye.origin, eye.dir);
       else if (!wantGrab && dragging) system.release(ME);
       if (system.isDragging(ME)) system.setHand(ME, eye.origin, eye.dir, eye.vel);
       system.preStep(DT);

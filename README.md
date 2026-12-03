@@ -60,8 +60,13 @@ straight from the repo). `tests/web-boot.test.cjs` checks all of this (`--dir bu
 the box wagon standing in the gate gap. Seven closed graves have grey box headstones. One grave is marked with a
 tall orange post and starts as an undug mound. You spawn by the wagon, facing the marked grave 13.5 m ahead.
 The fence, the wagon and the headstones stop the player and the dragged body (`tests/yard-layout.test.cjs`).
+**Dig:** stand at the marked grave with the crosshair on it and hold left mouse. A bar under the crosshair fills over
+about 20 s, and letting go keeps the progress. The dirt drops in 7 steps while the spoil heap grows on the far side,
+until a closed coffin sits at the bottom of a 1.45 m pit. The dig runs in the host-side physics sim
+(`web/game/graveDig.js`): players send "dig held", and the sim owns the depth and the colliders (`tests/dig.test.cjs`).
+`?dig=fast` digs in about 3 s.
 URL options: `?night` opens the look-dev night plot (open grave, lantern, moon; `?still=1..4`, `?grey=1` and
-`?audio` imply it). `?dug` starts the marked grave dug out with the body in it. `?view=top` gives a plan view.
+`?audio` imply it). `?dug` starts the marked grave dug out, lid off, with the body in the coffin. `?view=top` gives a plan view.
 
 **The Godot build is a separate track**: the Windows zip (co-op, Steam lobby) described below and in
 "Play the latest good build". The old Godot Web export (`godot --headless --export-release "Web" build/index.html`,
