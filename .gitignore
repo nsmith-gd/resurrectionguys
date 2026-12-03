@@ -7,4 +7,5 @@ export_credentials.cfg
 *.translation
 /builds/
 /build_info.json
+/.audio-src/
 /tools/audio/raw/
