@@ -55,7 +55,7 @@ function Run($exe, [string[]]$argv) {
   Add-Content $Log "> $exe $($quoted -join ' ')"
   $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
        -RedirectStandardOutput $out -RedirectStandardError $err
-  Get-Content $out, $err | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null' } | Add-Content $Log
+  Get-Content $out, $err | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null|savepack: ' } | Add-Content $Log
   Remove-Item $out, $err -ErrorAction SilentlyContinue
   return $p.ExitCode
 }
