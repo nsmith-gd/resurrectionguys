@@ -10,6 +10,8 @@
   #hud { position: fixed; left: 12px; top: 10px; color: #dcd2ba; font: 13px/1.4 monospace;
          text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
   #hud b { color: #f2a144; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
+  #cross.can, #cross.hold { border-color: #f2a144; }
   #panel { position: fixed; right: 10px; top: 10px; width: 290px; max-height: calc(100vh - 20px); overflow-y: auto;
            background: #0b1026e6; border: 1px solid #9fb4e855; color: #e2d9c2; font: 12px/1.3 monospace; padding: 10px 12px; box-sizing: border-box; }
   #panel h1 { font-size: 14px; margin: 0 0 6px; color: #f2a144; letter-spacing: .05em; }
@@ -26,10 +28,11 @@
   #note { opacity: .7; margin-top: 8px; font-size: 11px; }
   @media (max-width: 640px) { #panel { width: auto; left: 10px; top: auto; bottom: 10px; max-height: 45vh; } }
 </style>
-<script type="importmap">{ "imports": { "three": "../web/vendor/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "../web/vendor/three.module.min.js", "rapier": "../web/vendor/rapier.es.js" } }</script>
 </head>
 <body>
-<div id="hud">Click scene to look &middot; <b>WASD</b> walk &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>G</b> value check &middot; <b>B</b> dark screen<br><span id="readout"></span></div>
+<div id="cross"></div>
+<div id="hud"><span id="delivered" hidden></span>Click scene to look &middot; <b>WASD</b> walk &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>G</b> value check &middot; <b>B</b> dark screen<br><span id="readout"></span></div>
 <div id="panel">
   <h1>LIGHTING GYM</h1>
   <h2>Moon</h2>
