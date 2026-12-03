@@ -49,3 +49,11 @@ Auditioned and not used (tier 4): 546759, 188288, 223640 (wind: too short, too q
 (uncleaned 864872), 745208 (owl under heavy noise), 465697, 735744 (owl: busy calls), 219049 and 394657
 (church clocks: several strikes, bright), 628978, 531429 (snorts: quiet or eating noises), 400703, 400702
 (hooves and blows: farm hum behind), 475481 (harness: very quiet), 861234 (nicker: too short).
+
+## Audition gym
+
+| File | Cue (rank) | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |
+|---|---|---|---|---|---|---|
+| `assets/audio/gym/crew_talking_loop.ogg` | Crew talking (voice, outside the ranking): stand-in for proximity voice in `gyms/audio.html` only | 30.8 s seamless loop of a few friends chatting, no words standing out | [480727](https://freesound.org/s/480727/) "R08-41-Small Gathering of Friends.wav", craigsmith | CC0 | none required | first 1 s dropped; 100 Hz high-pass; last 1.5 s crossfaded into the start (no seam); -24 LUFS (`tools/audio/build_gym_voice.py`) |
+
+Auditioned and not used (gym): 484510 (restaurant clatter behind the talk), 160494 (crowd, too busy).
