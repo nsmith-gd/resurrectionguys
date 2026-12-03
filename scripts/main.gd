@@ -678,7 +678,7 @@ func _boot_check() -> void:
 	# GodotSteam only registers the Steam singleton; nothing initialises Steam yet (#42), so this
 	# works the same with or without the Steam client running.
 	var steam := "loaded" if Engine.has_singleton("Steam") else "absent"
-	print("BOOT CHECK start menu=\"%s\" steam=%s" % [shown, steam])
+	print("BOOT CHECK start menu=\"%s\" steam=%s extensions=%s list=%s" % [shown, steam, GDExtensionManager.get_loaded_extensions(), FileAccess.file_exists("res://.godot/extension_list.cfg")])
 	if shown != BuildInfo.text():
 		print("BOOT CHECK FAIL: menu shows \"%s\", expected \"%s\"" % [shown, BuildInfo.text()])
 		get_tree().quit(1)
