@@ -60,18 +60,20 @@ function Run($exe, [string[]]$argv) {
   return $p.ExitCode
 }
 
-function Git([string[]]$argv) {
+# (Not named "Git": PowerShell names are case-insensitive, so that would shadow git itself.)
+function Invoke-GitQuiet([string[]]$argv) {
+  $exe = (Get-Command git -CommandType Application | Select-Object -First 1).Source
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  try { $r = & git -C $Root @argv 2>$null } finally { $ErrorActionPreference = $prev }
+  try { $r = & $exe -C $Root @argv 2>$null } finally { $ErrorActionPreference = $prev }
   return $r
 }
 
 # --- version + git sha --------------------------------------------------------
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'git is not installed or not on PATH (the git sha is part of the build name).' }
 $Version = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
-$Sha = "$(Git @('rev-parse', '--short=7', 'HEAD'))".Trim()
+$Sha = "$(Invoke-GitQuiet @('rev-parse', '--short=7', 'HEAD'))".Trim()
 if (-not $Sha) { Fail 'Not a git checkout: the git sha is part of the build name.' }
-if (Git @('status', '--porcelain', '--untracked-files=no')) { $Sha = "$Sha-dirty" }
+if (Invoke-GitQuiet @('status', '--porcelain', '--untracked-files=no')) { $Sha = "$Sha-dirty" }
 $Name = "ResurrectionGuys-$Version-$Sha" + $(if ($Config -eq 'Development') { '-dev' } else { '' })
 Step "Building $Name ($Config)"
 
@@ -155,6 +157,6 @@ try {
 if ($Release) {
   Step 'Uploading GitHub release'
   $tag = "build-$Version-$Sha"
-  & gh release create $tag $ZipPath --title $Name --notes "Packaged Windows $Config build $Name." --target "$(Git @('rev-parse', 'HEAD'))"
+  & gh release create $tag $ZipPath --title $Name --notes "Packaged Windows $Config build $Name." --target "$(Invoke-GitQuiet @('rev-parse', 'HEAD'))"
 }
 Write-Host "BUILD OK: builds/$Name.zip" -ForegroundColor Green
