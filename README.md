@@ -91,3 +91,5 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `web/game/plotBodies.js`, `web/game/wagonDelivery.js` | `index.html`: the body in the open grave (drag with left mouse) and the wagon load bed that counts "Bodies delivered" |
 | `tests/wagon-delivery.test.cjs` | Headless check: drop beside the wagon (no count), into the bed (1), re-grab/nudge (still 1) |
 | `tests/ragdoll-gym.test.cjs` | Headless 24-cycle drag/drop check of the ragdoll gym (`node tests/ragdoll-gym.test.cjs`) |
+| `web/audio.js` | `index.html?audio`: positional night sounds (coffin knocking, watchman, bell, wind, horse; keys 1-3 rising / alarm / down). Starts on the first click |
+| `tests/audio-scene.test.cjs` | Headless check: knocking fades out by ~8 m, watchman pans left to right (`node tests/audio-scene.test.cjs`) |
