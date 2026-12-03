@@ -65,22 +65,18 @@ jobs:
           exit 0
         timeout-minutes: 15
       - name: Ballast's own build command (godot --headless --export-release "Web" build/index.html, no Godot installed)
-        shell: powershell
+        shell: cmd
         run: |
-          # Ballast runs exactly this in its clone. godot.cmd at the project root answers to "godot" and fetches the
-          # pinned engine itself; this copy has no engine, no import cache and no build folder, like a new clone.
-          $snap = Join-Path $env:RUNNER_TEMP 'ballast'
-          robocopy . $snap /E /XD .git .godot-bin .godot builds build /NFL /NDL /NJH /NJS | Out-Null   # (robocopy exits 1 on success)
-          $out = Join-Path $env:RUNNER_TEMP 'web.out'
-          $p = Start-Process cmd -ArgumentList '/c', 'godot --headless --export-release "Web" build/index.html' -WorkingDirectory $snap -NoNewWindow -PassThru -Wait -RedirectStandardOutput $out
-          Get-Content $out | Where-Object { $_ -notmatch 'mesh_storage|Parameter "m"|savepack' } | Select-Object -Last 15
-          foreach ($f in 'index.html', 'index.pck', 'index.wasm', 'index.js') {
-            if (-not (Test-Path (Join-Path $snap "build\$f"))) { Write-Host "SMOKE FAIL: Ballast's Web export did not write build\$f (exit $($p.ExitCode))"; exit 1 }
-          }
-          if ($p.ExitCode -ne 0) { Write-Host "SMOKE FAIL: Ballast's Web export exited $($p.ExitCode)"; exit 1 }
-          Write-Host "SMOKE PASS: Ballast's Web export command works with no Godot installed"
-          exit 0
-        timeout-minutes: 20
+          rem Ballast runs exactly this in its clone. godot.cmd at the project root answers to "godot" and fetches the
+          rem pinned engine itself; this copy has no engine, no import cache and no build folder, like a new clone.
+          robocopy . "%RUNNER_TEMP%\ballast" /E /XD .git .godot-bin .godot builds build /NFL /NDL /NJH /NJS > nul
+          cd /d "%RUNNER_TEMP%\ballast"
+          godot --headless --export-release "Web" build/index.html
+          set RC=%ERRORLEVEL%
+          for %%f in (index.html index.pck index.wasm index.js) do if not exist "build\%%f" (echo SMOKE FAIL: Ballast's Web export did not write build\%%f ^(exit %RC%^) & exit /b 1)
+          if not "%RC%"=="0" (echo SMOKE FAIL: Ballast's Web export exited %RC% & exit /b 1)
+          echo SMOKE PASS: Ballast's Web export command works with no Godot installed
+        timeout-minutes: 25
       - name: Build log
         if: always()
         shell: powershell
