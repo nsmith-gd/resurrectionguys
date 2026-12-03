@@ -22,9 +22,11 @@ const CrewMotor := preload("res://scripts/game/crew_motor.gd")
 enum MapId { PLOT, CHURCHYARD }
 const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
-const CAM_DISTANCE := 3.6       # third-person camera, metres behind your head
-const CAM_SHOULDER := 0.45      # ... and this far to the right, over the shoulder
-const CAM_PITCH := Vector2(-1.25, 0.95) # look down / up limits for the camera
+# First person (director call: keeps the door open for VR). The spring arm stays at zero
+# length; raise CAM_DISTANCE / CAM_SHOULDER to get a third-person camera back for tests.
+const CAM_DISTANCE := 0.0       # metres behind your eyes
+const CAM_SHOULDER := 0.0       # ... and this far to the right
+const CAM_PITCH := Vector2(-PI / 2.0 + 0.01, PI / 2.0 - 0.01) # look down / up limits
 const COLORS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.5, 0.8), Color(0.4, 0.7, 0.35),
 		Color(0.8, 0.7, 0.3), Color(0.6, 0.4, 0.75), Color(0.85, 0.55, 0.3)]
 
@@ -38,7 +40,7 @@ var _players: Node3D
 var _spawner: MultiplayerSpawner
 var _yard: Node3D
 var _overview: Camera3D
-var _follow: Camera3D # local third-person camera, on the end of _arm
+var _follow: Camera3D # local first-person camera, on the end of _arm
 var _arm: SpringArm3D # pulls the camera in when a grave, wall or mate is behind you
 var _pause: Control
 var _hud: Label
@@ -148,9 +150,8 @@ func _build_world() -> void:
 	_overview.rotation_degrees = Vector3(-42, 0, 0)
 	add_child(_overview)
 	_overview.make_current()
-	# Third-person follow camera: a spring arm from just above your shoulder back toward the
-	# camera. It sweeps a small sphere, so it slides in front of graves and walls instead of
-	# poking through them.
+	# Follow camera on a spring arm (zero length = first person). With a length it sweeps a
+	# small sphere, so it slides in front of graves and walls instead of poking through.
 	_arm = SpringArm3D.new()
 	_arm.name = "CameraArm"
 	_arm.spring_length = CAM_DISTANCE
@@ -411,9 +412,9 @@ func _process(_delta: float) -> void:
 	_hud.text = ""
 	_pry_box.visible = false
 	if me:
-		# Third person: pivot above your head, smoothed between physics ticks; look straight
+		# Eyes (or the arm's pivot), smoothed between physics ticks; look straight
 		# from input so turning never waits on the network.
-		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + 0.15, 0)
+		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
 		var right := Vector3(cos(me.look_yaw), 0, -sin(me.look_yaw))
 		_arm.add_excluded_object(me.get_rid())
 		_arm.global_position = head + right * CAM_SHOULDER
