@@ -27,7 +27,8 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 - One player clicks **Host** (UDP port `24680`; on the internet the host must forward it, on a LAN it just works).
 - The other types the host's IP (or `ip:port`) and clicks **Join**.
 - If the host quits, the session ends for everyone.
-- Controls: **WASD** move, hold **Space** / **left mouse** to dig the grave you're standing at.
+- Controls (first person): click to lock the mouse, **WASD** walk, **Shift** sprint, **Space** jump, mouse look, hold **left mouse** to dig the grave you're standing at, **Esc** frees the mouse.
+- **Play solo** hosts a game with nobody else in it (the same host-authoritative path; mates can still join).
 
 Command-line shortcuts (after `--`): `--yard` (solo physics test yard), `--host`, `--join=192.168.1.20`, `--bot`, `--smoke`, `--screenshot=out.png`.
 Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for two windows on one machine.
