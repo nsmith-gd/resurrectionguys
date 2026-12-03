@@ -44,6 +44,16 @@ try {
     Get-ChildItem (Join-Path $tmp 'templates') | Move-Item -Destination $TplDir -Force
     Remove-Item $tmp -Recurse -Force
   }
+  # Godot 4.3's first --import of a fresh checkout hangs (never exits) when it has to discover a
+  # GDExtension (GodotSteam) itself; build.ps1 avoids that by listing the extensions up front. Same here.
+  $Root = Split-Path $PSScriptRoot -Parent
+  $extList = Join-Path $Root '.godot\extension_list.cfg'
+  if (-not (Test-Path $extList)) {
+    New-Item -ItemType Directory -Force (Join-Path $Root '.godot') | Out-Null
+    $exts = Get-ChildItem (Join-Path $Root 'addons') -Recurse -Filter '*.gdextension' -ErrorAction SilentlyContinue |
+      ForEach-Object { 'res://' + $_.FullName.Substring($Root.Length + 1).Replace('\', '/') }
+    [IO.File]::WriteAllLines($extList, [string[]]$exts)
+  }
 } catch {
   Write-Host "[godot.cmd] Could not fetch Godot $GodotVer or its export templates: $($_.Exception.Message)"
   exit 1
