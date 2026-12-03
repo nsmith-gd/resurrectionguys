@@ -298,3 +298,30 @@ with voice: the rule above covers it (neither ducks the other). The other entrie
 - **Tier 4 sits below everything.** The night bed never covers a cue from tiers 1-3; see its headroom rules.
 - **Voice sits outside the ranking.** It is never ducked; it ducks only the night bed. See **Proximity voice**.
 - In one line: **hunting > spotted > rising > stirring > approaching > crewmate down > lid crack > dig noise > rising night > night bed.**
+
+---
+
+## Which sound wins: moments across one 10-minute night
+
+The night runs **early** (0:00–3:00), **mid** (3:00–6:00), **late** (6:00–9:00) and
+**dawn** (9:00–10:00). Each row lists every ranked cue playing at that moment, then the
+winner and runner-up. There are no special cases: **the winner is the lowest rank number
+playing, and the runner-up is the next lowest.** To check a row, cover the last two columns,
+read the ranks in the "Playing" column and pick the two smallest numbers.
+
+Rising night (9) and the night bed (10) are on all night, so they're in every row.
+Voice isn't in the table: it sits outside the ranking (see **Proximity voice**).
+
+| Time | Moment | Playing (rank) | Winner | Runner-up |
+|---|---|---|---|---|
+| 0:30 | Walking in early; nothing dug yet, only the churchyard. | Rising night, early stage (9) · Night bed (10) | **9** Rising night | 10 Night bed |
+| 1:30 | One player digs the first grave alone. | Dig noise (8) · Rising night (9) · Night bed (10) | **8** Dig noise | 9 Rising night |
+| 2:30 | Halfway down, the coffin starts knocking. | Coffin stirring (4) · Dig noise (8) · Rising night (9) · Night bed (10) | **4** Coffin stirring | 8 Dig noise |
+| 4:00 | Three dig one grave while the watchman walks the path toward them. | Watchman approaching (5) · Dig noise ×3 (8) · Rising night (9) · Night bed (10) | **5** Watchman approaching | 8 Dig noise |
+| 4:45 | One crew pries a lid while two mates dig the next grave. Nothing wakes. | Lid crack (7) · Dig noise (8) · Rising night (9) · Night bed (10) | **7** Lid crack | 8 Dig noise |
+| 5:30 | The lid cracks, a creature rises, and the watchman is in range on the path. | Creature rising (3) · Watchman approaching (5) · Lid crack (7) · Rising night (9) · Night bed (10) | **3** Creature rising | 5 Watchman approaching |
+| 6:15 | The watchman spots the crew as the creature is still climbing out. | Spotted alarm (2) · Creature rising (3) · Rising night, late stage (9) · Night bed (10) | **2** Spotted alarm | 3 Creature rising |
+| 7:00 | The creature hunts the crew and a mate goes down. | Creature hunting (1) · Crewmate down (6) · Rising night (9) · Night bed (10) | **1** Creature hunting | 6 Crewmate down |
+| 7:30 | Still hunted, and the watch spots the crew dragging the downed mate. | Creature hunting (1) · Spotted alarm (2) · Crewmate down (6) · Rising night (9) · Night bed (10) | **1** Creature hunting | 2 Spotted alarm |
+| 8:15 | Late, high attention: a mate falls into an open grave as the watchman walks past. | Watchman approaching (5) · Crewmate down (6) · Rising night (9) · Night bed (10) | **5** Watchman approaching | 6 Crewmate down |
+| 9:20 | The dawn warning: cockerel crowing while the crew hauls the cart to the wagon. | Rising night, dawn stage (9) · Night bed with the wagon horse (10) | **9** Rising night | 10 Night bed |
