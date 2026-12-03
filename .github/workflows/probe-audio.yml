@@ -1,0 +1,14 @@
+# TEMPORARY (#46/#47): search Wikimedia Commons for CC0/CC-BY audio; the agent cloud can't reach it. Removed before merge.
+name: Probe audio sources
+on:
+  push:
+    branches: [ballast/t46-nathaniel3]
+    paths: [.github/workflows/probe-audio.yml, tools/audio/commons_search.py]
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/audio/commons_search.py "gravel footsteps" "walking gravel" "footsteps" "creaking hinge" "squeak" "creak metal" "humming" "hum song" "muttering" \
+            "police whistle" "whistle blow" "referee whistle" "pea whistle" "shout hey" "shout" "yell" "oi"
