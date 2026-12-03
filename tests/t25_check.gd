@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(ground)
 	yard = Churchyard.new()
 	add_child(yard)
+	yard.dig_seconds = 6.0 # this check is about the lid, not the dig (see t6_check)
 	p = Player.new()
 	p.setup(1, Color.WHITE)
 	p.position = yard.grave_position(GRAVE) + Vector3(0, 0.2, 1.4) # at the foot of the grave

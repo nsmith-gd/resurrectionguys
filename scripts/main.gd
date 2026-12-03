@@ -309,10 +309,15 @@ func _process(_delta: float) -> void:
 		_hud.text = "%.1f m/s  %s" % [me.speed, "grounded" if me.grounded else "airborne"]
 		# Standing at an exposed, unopened coffin: prompt + pry progress (host-owned).
 		var coffin: int = _yard.coffin_near(me.global_position, Player.DIG_REACH)
-		_pry_box.visible = coffin >= 0
+		var grave: int = _yard.grave_near(me.global_position, Player.DIG_REACH)
+		_pry_box.visible = coffin >= 0 or grave >= 0
 		if coffin >= 0:
 			_pry_bar.value = _yard.pry[coffin]
-			_pry_label.text = "Prying the lid..." if me.prying else "Hold E to pry the lid"
+			_pry_label.text = "Prying the lid..." if me.prying else "Coffin exposed. Hold E to pry the lid"
+		elif grave >= 0:
+			# Same prompt + bar, for the dig (host-owned depth, ~40 s solo).
+			_pry_bar.value = _yard.depths[grave]
+			_pry_label.text = "Digging..." if me.digging else "Hold left mouse to dig"
 		if not me.mouse_captured():
 			_hud.text += "\nClick to look around: WASD walk, Shift sprint, Space jump, hold left mouse to dig"
 		# Input -> replicated-state latency probe (client): first time our own body

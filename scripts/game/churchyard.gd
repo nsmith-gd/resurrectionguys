@@ -9,7 +9,9 @@ extends Node3D
 const COLS := 5
 const ROWS := 4
 const SPACING := Vector2(5.0, 6.0)
-const DIG_RATE := 0.15        # depth per second for one digger (~7 s per grave)
+const DIG_SECONDS := 40.0      # one digger, untouched grave to coffin
+const DIG_STEPS := 8           # the grave fill visibly drops in this many steps
+const MOUND_H := 0.45          # fresh grave fill heaped above the turf (m)
 const SEND_INTERVAL := 0.05
 const PRY_TIME := 1.5          # seconds of holding E to crack a lid
 const POSE_SEND_TICKS := 2     # stream a moving body's pose every N physics ticks (30 Hz)
@@ -24,10 +26,19 @@ var _pose_tick := 0
 var _graves: Array[Node3D] = []
 var _dirty := {}
 var _send_t := 0.0
+## Seconds for one digger to reach the coffin. Tests may shorten it.
+var dig_seconds := DIG_SECONDS
+var _dig_now := {} # grave -> diggers counted this physics tick (host)
+var _dig_last := {} # grave -> diggers last tick (host)
+
+## Host only: a shovel-load came out (the fill dropped a step). Noisy moment, for
+## the watch / the dead to hear later.
+signal dig_step(grave: int, step: int)
 
 
 func _ready() -> void:
 	add_to_group("churchyard")
+	process_physics_priority = -100 # roll the digger count before players dig this tick
 	depths.resize(COLS * ROWS)
 	pry.resize(COLS * ROWS)
 	for r in ROWS:
@@ -63,9 +74,35 @@ func dig_near(pos: Vector3, reach: float, delta: float) -> void:
 	var flat := Vector2(pos.x, pos.z).distance_to(Vector2(_graves[i].global_position.x, _graves[i].global_position.z))
 	if flat > reach:
 		return
-	depths[i] = minf(1.0, depths[i] + DIG_RATE * delta)
+	# More hands dig faster, with diminishing returns: 2 diggers ~1.6x, 4 ~2.6x.
+	_dig_now[i] = int(_dig_now.get(i, 0)) + 1
+	var n := maxi(int(_dig_last.get(i, 0)), int(_dig_now[i]))
+	var before := _step_of(depths[i])
+	depths[i] = minf(1.0, depths[i] + delta * pow(n, 0.7) / n / dig_seconds)
+	if _step_of(depths[i]) != before:
+		dig_step.emit(i, _step_of(depths[i]))
 	_dirty[i] = true
 	_apply(i)
+
+
+## The not-yet-dug grave within reach of pos, or -1.
+func grave_near(pos: Vector3, reach: float) -> int:
+	var i := nearest_grave(pos)
+	if i < 0 or depths[i] >= 1.0:
+		return -1
+	var gp := _graves[i].global_position
+	if Vector2(pos.x, pos.z).distance_to(Vector2(gp.x, gp.z)) > reach:
+		return -1
+	return i
+
+
+## Host only: how many crew dug grave i last tick.
+func diggers_at(i: int) -> int:
+	return int(_dig_last.get(i, 0))
+
+
+func _step_of(d: float) -> int:
+	return DIG_STEPS if d >= 1.0 else floori(d * DIG_STEPS)
 
 
 ## The exposed, still-closed coffin within reach of pos, or -1.
@@ -92,6 +129,8 @@ func pry_near(pos: Vector3, reach: float, delta: float) -> bool:
 
 
 func _physics_process(_delta: float) -> void:
+	_dig_last = _dig_now
+	_dig_now = {}
 	if not multiplayer.is_server() or bodies.is_empty() or not _online():
 		return
 	_pose_tick += 1
@@ -236,7 +275,7 @@ func _make_grave(i: int) -> Node3D:
 	var mound := MeshInstance3D.new()
 	mound.name = "Mound"
 	var mb := BoxMesh.new()
-	mb.size = Vector3(1.0, 0.25, 2.0)
+	mb.size = Vector3(1.0, MOUND_H, 2.0)
 	mb.material = _mat(Color(0.3, 0.22, 0.14))
 	mound.mesh = mb
 	g.add_child(mound)
@@ -261,6 +300,16 @@ func _make_grave(i: int) -> Node3D:
 	heap.position = Vector3(1.2, 0, 0)
 	g.add_child(heap)
 
+	# Coffin, sunk in the ground: only its top shows once the fill is out.
+	var coffin := MeshInstance3D.new()
+	coffin.name = "Coffin"
+	var cb := BoxMesh.new()
+	cb.size = Vector3(0.72, 0.06, 1.86)
+	cb.material = _mat(Color(0.24, 0.14, 0.08))
+	coffin.mesh = cb
+	coffin.position.y = 0.0
+	g.add_child(coffin)
+
 	# Coffin lid, visible once you're down. Hinged on its -X edge so prying flips
 	# it over onto the turf beside the grave (away from the spoil heap).
 	var hinge := Node3D.new()
@@ -280,19 +329,23 @@ func _make_grave(i: int) -> Node3D:
 
 func _apply(i: int) -> void:
 	var g := _graves[i]
-	var d := depths[i]
+	# Stepped: the fill drops a shovel-load at a time, down to the coffin.
+	var d := float(_step_of(depths[i])) / DIG_STEPS
 	var mound: MeshInstance3D = g.get_node("Mound")
-	mound.scale.y = maxf(0.01, 1.0 - d * 1.5)
-	mound.position.y = 0.125 * mound.scale.y
-	mound.visible = d < 0.66
+	mound.scale.y = maxf(0.01, 1.0 - d)
+	mound.position.y = MOUND_H * 0.5 * mound.scale.y
+	# Narrows a little each step so the dark cut edge of the grave shows around it.
+	mound.scale.x = 1.0 - 0.12 * minf(d * 4.0, 1.0)
+	mound.scale.z = 1.0 - 0.06 * minf(d * 4.0, 1.0)
+	mound.visible = d < 1.0
 	var hole: MeshInstance3D = g.get_node("Hole")
-	hole.visible = d > 0.02
-	hole.scale.x = clampf(d * 3.0, 0.2, 1.0)
+	hole.visible = d > 0.0
 	var heap: MeshInstance3D = g.get_node("Heap")
-	heap.visible = d > 0.02
-	heap.scale = Vector3(1, maxf(0.01, d * 0.9), 1)
+	heap.visible = d > 0.0
+	heap.scale = Vector3(0.6 + 0.4 * d, maxf(0.01, d * 0.9), 0.6 + 0.4 * d)
 	heap.position.y = heap.scale.y * 0.5
 	g.get_node("Lid").visible = d >= 1.0
+	g.get_node("Coffin").visible = d >= 1.0
 
 
 func _mat(c: Color) -> StandardMaterial3D:
