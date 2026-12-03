@@ -10,6 +10,7 @@ extends RefCounted
 ##   sprint: bool
 ##   jumps: int    running count of jump presses (a lost packet can't drop a press)
 ##   dig: bool     held
+##   use: bool     held (E: pry a coffin lid, ...)
 
 const RADIUS := 0.35
 const HEIGHT := 1.8
@@ -35,13 +36,13 @@ var _last_jumps := -1
 
 
 static func empty_command() -> Dictionary:
-	return {"seq": 0, "mx": 0.0, "mz": 0.0, "yaw": 0.0, "pitch": 0.0, "sprint": false, "jumps": 0, "dig": false}
+	return {"seq": 0, "mx": 0.0, "mz": 0.0, "yaw": 0.0, "pitch": 0.0, "sprint": false, "jumps": 0, "dig": false, "use": false}
 
 
 static func is_valid_command(cmd: Variant) -> bool:
 	if not cmd is Dictionary:
 		return false
-	for k in ["seq", "mx", "mz", "yaw", "pitch", "sprint", "jumps", "dig"]:
+	for k in ["seq", "mx", "mz", "yaw", "pitch", "sprint", "jumps", "dig", "use"]:
 		if not cmd.has(k):
 			return false
 	return absf(float(cmd.mx)) <= 1.0 and absf(float(cmd.mz)) <= 1.0 \

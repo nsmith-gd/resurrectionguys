@@ -25,6 +25,9 @@ var _yard: Node3D
 var _overview: Camera3D
 var _follow: Camera3D # local first-person camera
 var _hud: Label
+var _pry_box: VBoxContainer # "Hold E to pry" prompt + progress bar
+var _pry_bar: ProgressBar
+var _pry_label: Label
 var _eye_prev := Vector3.INF
 var _eye_cur := Vector3.INF
 var _slots := {}  # peer id -> slot index (host only)
@@ -176,7 +179,7 @@ func _build_menu() -> void:
 	_menu.add_child(yard_btn)
 
 	var help := Label.new()
-	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift sprint  ·  Space jump\nhold left mouse at a grave to dig  ·  Esc frees the mouse"
+	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift sprint  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc frees the mouse"
 	_menu.add_child(help)
 
 	_status = Label.new()
@@ -199,6 +202,22 @@ func _build_menu() -> void:
 	_hud.modulate = Color(1, 1, 1, 0.6)
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_hud)
+
+	_pry_box = VBoxContainer.new()
+	_pry_box.set_anchors_preset(Control.PRESET_CENTER)
+	_pry_box.custom_minimum_size = Vector2(220, 0)
+	_pry_box.position = Vector2(-110, 40)
+	_pry_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pry_box.visible = false
+	layer.add_child(_pry_box)
+	_pry_label = Label.new()
+	_pry_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pry_box.add_child(_pry_label)
+	_pry_bar = ProgressBar.new()
+	_pry_bar.max_value = 1.0
+	_pry_bar.show_percentage = false
+	_pry_bar.custom_minimum_size = Vector2(220, 10)
+	_pry_box.add_child(_pry_bar)
 
 
 func _open_test_yard() -> void:
@@ -277,6 +296,7 @@ func _physics_process(_delta: float) -> void:
 func _process(_delta: float) -> void:
 	var me := _local_player()
 	_hud.text = ""
+	_pry_box.visible = false
 	if me:
 		# First person: position smoothed between physics ticks, look straight from input.
 		if _eye_cur != Vector3.INF:
@@ -287,6 +307,12 @@ func _process(_delta: float) -> void:
 		if not _follow.current:
 			_follow.make_current()
 		_hud.text = "%.1f m/s  %s" % [me.speed, "grounded" if me.grounded else "airborne"]
+		# Standing at an exposed, unopened coffin: prompt + pry progress (host-owned).
+		var coffin: int = _yard.coffin_near(me.global_position, Player.DIG_REACH)
+		_pry_box.visible = coffin >= 0
+		if coffin >= 0:
+			_pry_bar.value = _yard.pry[coffin]
+			_pry_label.text = "Prying the lid..." if me.prying else "Hold E to pry the lid"
 		if not me.mouse_captured():
 			_hud.text += "\nClick to look around: WASD walk, Shift sprint, Space jump, hold left mouse to dig"
 		# Input -> replicated-state latency probe (client): first time our own body
