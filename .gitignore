@@ -1,0 +1,7 @@
+# Godot
+.godot/
+*.import.tmp
+/build/
+/.godot-bin/
+export_credentials.cfg
+*.translation

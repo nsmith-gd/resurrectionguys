@@ -1,1 +1,42 @@
-# resurrectionguys
+# Resurrection Guys
+
+Co-op 1820s body snatching for 1–6 players. Engine: **Godot 4.3** (GDScript, GL Compatibility renderer).
+
+## Build and run from a clean clone (Linux)
+
+```bash
+git clone https://github.com/nsmith-gd/resurrectionguys.git
+cd resurrectionguys
+tools/get_godot.sh          # downloads Godot 4.3 into .godot-bin/ (gitignored)
+tools/check.sh              # imports the project + headless host/client netcode smoke test -> "CHECK OK"
+tools/godot.sh              # runs the game
+```
+
+Windows/macOS: install [Godot 4.3-stable](https://godotengine.org/download/archive/4.3-stable/), open `project.godot`, press **F5**.
+Or set `GODOT=/path/to/godot` and use the `tools/*.sh` scripts from Git Bash.
+
+### Standalone builds
+
+```bash
+tools/get_godot.sh --templates   # one-off, ~1 GB of export templates
+tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build/windows/ResurrectionGuys.exe
+```
+
+## Playing together (L0: direct connect)
+
+- One player clicks **Host** (UDP port `24680`; on the internet the host must forward it, on a LAN it just works).
+- The other types the host's IP (or `ip:port`) and clicks **Join**.
+- If the host quits, the session ends for everyone.
+
+Command-line shortcuts (after `--`): `--host`, `--join=192.168.1.20`, `--smoke`, `--screenshot=out.png`.
+Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for two windows on one machine.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `project.godot` | Godot project; main scene `scenes/main.tscn`, autoload `Net` |
+| `scripts/net/net.gd` | Session lifecycle (host/join/leave, host drop ends session) |
+| `scripts/net/transport_*.gd` | Pluggable transports (ENet now, Steam later) |
+| `tools/` | Godot download, check, export scripts |
+| `docs/netcode.md` | Netcode stack and decisions |

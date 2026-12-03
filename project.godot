@@ -1,0 +1,29 @@
+; Engine configuration file.
+; Godot 4.3 project for Resurrection Guys.
+
+config_version=5
+
+[application]
+
+config/name="Resurrection Guys"
+config/description="Co-op 1820s body snatching. P2P online co-op, 1-6 players."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[autoload]
+
+Net="*res://scripts/net/net.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
