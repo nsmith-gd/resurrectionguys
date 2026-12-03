@@ -1,7 +1,8 @@
 # Build smoke check: on every merge to main (and on PRs), run the one-step package build and
 # boot the packaged game headless into the greybox plot. A red run means the director's build
 # is broken; the job log ends with BUILD FAILED / SMOKE FAIL and the relevant engine output.
-# The tested Windows zip is attached to each run as an artifact.
+# The tested Windows zip is attached to each run as an artifact, and on main a build that passes
+# both jobs is published as the "latest-good" GitHub release (fixed download link, see README).
 name: Build smoke
 
 on:
@@ -88,3 +89,40 @@ jobs:
         run: |
           if [ "${{ job.status }}" = success ]; then r=PASS; else r=FAIL; fi
           echo "### Linux build smoke + project checks: $r" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish last-known-good build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: dist
+      - name: Update the latest-good release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip=$(ls dist/*.zip | head -n1); name=$(basename "$zip" .zip)
+          cp "$zip" dist/ResurrectionGuys-latest-windows.zip
+          notes="Last known good Windows build: $name (commit ${GITHUB_SHA::7}).
+          It passed the build smoke check: built with build.cmd on Windows and booted into the greybox plot.
+          Download ResurrectionGuys-latest-windows.zip, unzip it anywhere and run ResurrectionGuys.exe. No install or editor needed."
+          git tag -f latest-good "$GITHUB_SHA" && git push -f origin refs/tags/latest-good
+          if gh release view latest-good >/dev/null 2>&1; then
+            gh release edit latest-good --title "Latest good build: $name" --notes "$notes" --latest
+          else
+            gh release create latest-good --title "Latest good build: $name" --notes "$notes" --latest
+          fi
+          # Keep just the fixed-name zip plus the current versioned one.
+          for a in $(gh release view latest-good --json assets --jq '.assets[].name'); do
+            case "$a" in ResurrectionGuys-latest-windows.zip|"$name.zip") ;; *) gh release delete-asset latest-good "$a" -y ;; esac
+          done
+          gh release upload latest-good "$zip" dist/ResurrectionGuys-latest-windows.zip --clobber
+          echo "### Published latest-good: $name" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-good/ResurrectionGuys-latest-windows.zip" >> "$GITHUB_STEP_SUMMARY"
