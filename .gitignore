@@ -5,3 +5,5 @@
 /.godot-bin/
 export_credentials.cfg
 *.translation
+/builds/
+/build_info.json
