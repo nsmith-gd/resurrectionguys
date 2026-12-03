@@ -1,4 +1,4 @@
-"""Download Freesound HQ previews + licence info for a list of sound ids (temporary CI helper).
+"""Download Freesound HQ previews + licence info for a list of sound ids (the sources in docs/audio/sources.md).
 Usage: freesound_fetch.py OUTDIR id [id ...]  -> OUTDIR/<id>.mp3 and OUTDIR/manifest.tsv"""
 import re, sys, os, time, html, urllib.request
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) ResurrectionGuysAudioSourcing/0.1"}
