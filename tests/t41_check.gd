@@ -1,5 +1,5 @@
 extends Node
-## Scripted check for #41: third-person capsule on the test plot, via the real main scene.
+## Scripted check for #41: first-person capsule on the test plot, via the real main scene.
 ## Hosts, then sweeps the camera all round while standing beside graves and with your back
 ## to the wall: the camera must never end up inside a grave, headstone, wall or the ground.
 ## Then Esc opens the pause menu and Leave Session ends it.
@@ -28,7 +28,7 @@ func _ready() -> void:
 	add_child(main)
 	await frames(2)
 	main._map = main.MapId.PLOT
-	check(Net.host(24690) == OK, "hosts")
+	check(Net.host(24693) == OK, "hosts")
 	await frames(20)
 	var me: CharacterBody3D = main._local_player()
 	check(me != null, "local crewman spawned")
@@ -36,12 +36,12 @@ func _ready() -> void:
 		return _done()
 	check(me.global_position.distance_to(TestPlot.spawn_point(0)) < 0.2, "spawned on the test plot's first spawn point")
 	check(me.display_name() == "Player 1", "name tag reads '%s'" % me.display_name())
-	check(me.get_node("Visual").visible and not me.get_node("Visual/NameTag").visible, "own capsule visible, own tag hidden")
+	check(not me.get_node("Visual").visible, "own capsule and tag hidden (first person)")
 	var cam: Camera3D = main._follow
 	await frames(5)
-	check(cam.current, "third-person camera is the active camera")
-	var behind := cam.global_position - (me.global_position + Vector3(0, 1.8, 0))
-	check(behind.z > 2.5 and cam.global_position.y > 1.0, "camera sits behind and above you (%.1f m back)" % behind.z)
+	check(cam.current, "first-person camera is the active camera")
+	var eye: Vector3 = me.eye_position()
+	check(cam.global_position.distance_to(eye) < 0.05, "camera at your eyes (%.2f m off)" % cam.global_position.distance_to(eye))
 
 	# Camera sweeps. Inside test: a point query against static geometry at the camera.
 	var space := me.get_world_3d().direct_space_state
@@ -71,7 +71,6 @@ func _ready() -> void:
 				if not space.intersect_point(q).is_empty() or cam.global_position.y < TestPlot.ORIGIN.y + 0.03:
 					bad += 1
 	check(bad == 0, "camera never inside a grave, headstone, wall or the ground (%d/%d samples bad)" % [bad, samples])
-	check(min_dist < 1.5, "camera pulls in when something is behind you (closest %.2f m)" % min_dist)
 
 	# Pause menu.
 	var esc := InputEventKey.new()

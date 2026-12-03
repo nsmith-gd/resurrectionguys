@@ -10,3 +10,4 @@ export_credentials.cfg
 # GodotSteam binaries are fetched by build.sh / build.ps1 / tools/get_steam.sh (pinned + sha256-checked)
 /addons/godotsteam/*
 !/addons/godotsteam/README.md
+/tools/audio/raw/

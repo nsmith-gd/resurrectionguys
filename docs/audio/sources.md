@@ -1,0 +1,51 @@
+# Audio sources and licences
+
+Every sound file in `assets/audio/` is listed here, along with the library recordings it was made from.
+Rules: free libraries only, **CC0 or CC-BY** only (no NC, no SA, no "personal use"). No AI voice unless its
+licence is recorded here. CC-BY sources must be credited in the game's credits exactly as written in the
+**Credit** column. The ranks and labels come from `docs/audio/priorities.md`.
+
+Downloads are Freesound's high-quality previews (the licence covers the sound whatever its format).
+Edits (cuts, fades, high-pass, level, loop assembly) are scripted in `tools/audio/build_tier*.py`, so every
+file can be rebuilt from the listed sources.
+
+## Credits (CC-BY)
+
+- "police whistle old London.wav" by klankbeeld, https://freesound.org/s/242537/, CC BY 4.0. Cut and levelled.
+- "man screaming HEY breaking voice.wav" by klankbeeld, https://freesound.org/s/368824/, CC BY 4.0. Cut and levelled.
+
+## Tier 2: the night watch
+
+| File | Cue (rank) | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |
+|---|---|---|---|---|---|---|
+| `assets/audio/tier2/watchman_footsteps_loop.ogg` | Watchman approaching (5) | 4.96 s seamless loop: 8 slow boot steps on gravel (~97 steps a minute), the lantern's iron handle squeaking just after each step, alternating swing directions | [556002](https://freesound.org/s/556002/) "Footsteps_Mountain_Boots_Gravel_Mono.wav", Nox_Sound (boots); [747524](https://freesound.org/s/747524/) "Squeaky swing", holstebroe (squeaks) | CC0 / CC0 | none required | 8 single steps and 2 squeaks cut out and laid on a circular timeline so the tails wrap round (no seam); squeaks high-passed at 600 Hz, 7 dB under the steps; ±12 ms timing, ±1.5 dB level variation; 60 Hz high-pass |
+| `assets/audio/tier2/watchman_humming.ogg` | Watchman approaching (5), close layer | 5.6 s of a man humming tunelessly to himself; plays now and then over the loop (carry 15 m) | [693937](https://freesound.org/s/693937/) "man humming.wav", tadiyan | CC0 | none required | 1.8–7.4 s of the take, 90 Hz high-pass, fades |
+| `assets/audio/tier2/spotted_alarm.ogg` | Spotted alarm (2) | 5.1 s: two long blasts on an old London police whistle (~2.1 kHz with a 6.8 kHz overtone), then a cracking "HEY!" bark | [242537](https://freesound.org/s/242537/) "police whistle old London.wav", klankbeeld; [368824](https://freesound.org/s/368824/) "man screaming HEY breaking voice.wav", klankbeeld | CC BY 4.0 / CC BY 4.0 | see Credits | blasts at 13.22 s (1.55 s) and 16.72 s (1.85 s), gap tightened to 0.28 s; bark 0.22 s after; both peak at -1 dBFS |
+| `assets/audio/tier2/spotted_whistle.ogg` | Spotted alarm (2), part | The two whistle blasts alone, so the game can play the bark separately or vary it | 242537 (as above) | CC BY 4.0 | see Credits | as above |
+| `assets/audio/tier2/spotted_shout.ogg` | Spotted alarm (2), part | The "HEY!" bark alone (0.86 s), voice breaking upward | 368824 (as above) | CC BY 4.0 | see Credits | 120 Hz high-pass, peak -1 dBFS |
+
+Auditioned and not used (for the record): 140577 and 505831 (gravel steps, faster pace than a patrol), 201949 (squeak
+over loud park noise), 407308 (wooden door handle: reads as wood), 863800 and 368817 (humming), 654496 and 846254
+(whistles: one short blast or traffic noise behind), 57204 (several men shouting), 273710, 184676 (shouts).
+
+## Tier 4: the churchyard night bed (rank 10)
+
+The bed plays everywhere; the bell is at the tower (carry 80 m) and the horse at the wagon (carry 25 m).
+Mastered under the Coffin stirring knock (headroom rule 1): the knock clip is -23.7 LUFS; wind and owls are
+-38 LUFS (owls -36), 14 dB under it. All sources CC0, so nothing to credit.
+
+| File | Cue (rank) | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |
+|---|---|---|---|---|---|---|
+| `assets/audio/tier4/wind_loop.ogg` | Night bed (10), all phases | 66.5 s stereo seamless loop: wind through trees, leaves rustling | [444921](https://freesound.org/s/444921/) "Wind through trees (loop)", NomadApe | CC0 | none required | 60 Hz high-pass; last 4 s crossfaded (equal power) into the first 4 s and the file starts where the fade ends, so it has no seam; -38 LUFS |
+| `assets/audio/tier4/wind_thin_loop.ogg` | Night bed (10), late and dawn | The same loop thinned: body gone, leaves and the hiss over the stones left | 444921 (as above) | CC0 | none required | 350 Hz high-pass of `wind_loop`, -42 LUFS; loops the same way |
+| `assets/audio/tier4/owl_hoot_1.ogg` … `owl_hoot_4.ogg` | Night bed (10), early and mid | Four single tawny owl calls (1.6–2.7 s), for sparse one-shots at long irregular gaps | [655380](https://freesound.org/s/655380/) "Tawny Owl", faxfaxfax (1, 2); [864872](https://freesound.org/s/864872/) "Tawny Owl in Molkom, Sweden - Cleaned", sound368 (3, 4) | CC0 / CC0 | none required | cuts at 0.00 s and 4.35 s (655380), 1.40 s and 6.00 s (864872); 200 Hz high-pass; 0.3 s fade out; -36 LUFS |
+| `assets/audio/tier4/bell_toll.ogg` | Night bed (10), bell at the tower | 9.4 s: one deep, slightly cracked toll; the hum wobbles lazily as it dies | [73678](https://freesound.org/s/73678/) "TollBell.wav", daytripper | CC0 | none required | slowed to 0.84 (3 semitones deeper); a copy 0.7% flat, 9 dB down, beats against it (the crack); light soft-clip buzz on the strike; slow 1.6 Hz tremolo widening over the tail; -20 LUFS |
+| `assets/audio/tier4/horse_snort_1.ogg`, `_2`, `_3` | Night bed (10), horse at the wagon | Three bored, blown snorts (0.8–2.5 s) | [538697](https://freesound.org/s/538697/) "horse snort.wav", bruno.auzet (1, 2); [397236](https://freesound.org/s/397236/) "Horse Snort.wav", black_trillium (3) | CC0 / CC0 | none required | cuts at 7.62 s and 4.88 s (538697), 0.15 s (397236); 80 Hz high-pass; -27 LUFS |
+| `assets/audio/tier4/horse_hoof_shift.ogg` | Night bed (10), horse at the wagon | 4.3 s of a horse shifting its weight, hooves on hard ground | [479801](https://freesound.org/s/479801/) "R23-58-Horses Snorting and Walking.wav", craigsmith | CC0 | none required | 13.2–17.5 s of the take; 60 Hz high-pass, 6 kHz low-pass; -29 LUFS |
+| `assets/audio/tier4/horse_harness_1.ogg`, `_2` | Night bed (10), horse at the wagon | Harness chain and buckle jingles (1.3 s, 0.8 s) | [486292](https://freesound.org/s/486292/) "R17-14-Jingling Metal.wav", craigsmith | CC0 | none required | cuts at 1.0 s and 3.2 s; 150 Hz high-pass; -31 LUFS |
+| `assets/audio/tier4/horse_sigh.ogg` | Night bed (10), horse at the wagon | 2.1 s long, low, judgemental exhale | [389631](https://freesound.org/s/389631/) "Huff 2", _stubb | CC0 | none required | 0.2–1.7 s of the take, slowed to 0.7 (deeper, longer); 1 s fade; -27 LUFS |
+
+Auditioned and not used (tier 4): 546759, 188288, 223640 (wind: too short, too quiet or no trees), 450214
+(uncleaned 864872), 745208 (owl under heavy noise), 465697, 735744 (owl: busy calls), 219049 and 394657
+(church clocks: several strikes, bright), 628978, 531429 (snorts: quiet or eating noises), 400703, 400702
+(hooves and blows: farm hum behind), 475481 (harness: very quiet), 861234 (nicker: too short).
