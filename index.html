@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resurrection Guys — plot scene</title>
+<title>Resurrection Guys</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0b1026; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
@@ -14,12 +14,115 @@
   #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
   #cross.can { border-color: #f2a144; background: rgba(242,161,68,.4); }
   #cross.hold { border-color: #f2a144; background: #f2a144; }
+  /* Boot: loading line -> "Click to start" overlay; any load failure -> error panel. */
+  #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10;
+          background: rgba(11, 16, 38, .82); color: #e2d9c2; font: 15px/1.5 system-ui, sans-serif; cursor: pointer; }
+  #boot[hidden] { display: none; }
+  #boot .card { max-width: 520px; padding: 22px 28px; border: 1px solid #9fb4e855; background: #0b1026ee; text-align: center; }
+  #boot h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .08em; color: #f2a144; }
+  #boot .go { font-size: 20px; margin: 14px 0 12px; color: #fff; }
+  #boot table { margin: 0 auto; border-collapse: collapse; text-align: left; font-size: 14px; }
+  #boot td { padding: 2px 10px; } #boot td:first-child { color: #f2a144; font-weight: bold; text-align: right; }
+  #boot.error { cursor: default; } #boot.error .card { border-color: #e06c5a; text-align: left; }
+  #boot.error h1 { color: #e06c5a; }
+  #boot pre { white-space: pre-wrap; font: 13px/1.4 monospace; background: #00000055; padding: 8px; margin: 8px 0 0; user-select: text; }
+  #version { position: fixed; right: 8px; bottom: 6px; z-index: 11; color: #dcd2ba; opacity: .55;
+             font: 11px monospace; pointer-events: none; text-shadow: 1px 1px 0 #000; }
 </style>
+<script>
+// Boot screen + error panel. Plain (non-module) script, so it still runs when the game's
+// modules, three.js or the Rapier physics module can't load: the error is shown on screen.
+(function () {
+  var state = 'loading', started = false;
+  var boot, card;
+  function el(html) { card.innerHTML = html; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  var RG = window.RGBoot = {
+    // Called by web/plot.js once the yard is built and the first frame is drawn.
+    ready: function () {
+      if (state === 'error') return;
+      state = 'ready';
+      el('<h1>RESURRECTION GUYS</h1><div>Churchyard greybox</div><div class="go">Click to start</div>' +
+        '<table><tr><td>Mouse</td><td>look</td></tr><tr><td>W A S D</td><td>walk</td></tr>' +
+        '<tr><td>Shift</td><td>sprint</td></tr><tr><td>Space</td><td>jump</td></tr>' +
+        '<tr><td>Hold left mouse</td><td>grab and drag a body</td></tr>' +
+        '<tr><td>V</td><td>first person / over the shoulder</td></tr>' +
+        '<tr><td>Esc</td><td>free the mouse (pause)</td></tr></table>');
+    },
+    fail: function (what, detail) {
+      if (state === 'error') return;
+      state = 'error';
+      boot.hidden = false; boot.className = 'error';
+      el('<h1>The game could not start</h1><div>' + esc(what) + '</div>' +
+        (detail ? '<pre>' + esc(detail) + '</pre>' : '') +
+        '<div style="margin-top:10px;opacity:.75;font-size:13px">Page: ' + esc(location.href) + '</div>');
+      console.error('[boot] ' + what + (detail ? '\n' + detail : ''));
+    },
+    get state() { return state; },
+  };
+  function start() {
+    if (state !== 'ready') return;
+    var c = document.querySelector('canvas');
+    boot.hidden = true; started = true;
+    // The game's own canvas click handler locks the mouse (and starts audio).
+    if (c) c.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    boot = document.getElementById('boot'); card = boot.querySelector('.card');
+    boot.addEventListener('click', start);
+    document.addEventListener('pointerlockchange', function () {
+      if (state !== 'ready' || !started) return;
+      if (!document.pointerLockElement) { // Esc: show the controls again, click to carry on
+        boot.hidden = false;
+        boot.querySelector('.go').textContent = 'Paused. Click to carry on';
+      }
+    });
+    var v = window.RG_BUILD;
+    document.getElementById('version').textContent = v ? 'v' + v.version + ' · ' + v.sha : 'dev (not a build)';
+    if (location.protocol === 'file:') {
+      RG.fail('This page was opened straight from disk (file://), and browsers block the game\'s scripts there.',
+        'Open it through Ballast\'s Play button, or serve the folder, e.g.  python -m http.server  then http://localhost:8000/');
+      return;
+    }
+    if (typeof WebAssembly !== 'object') { RG.fail('This browser has WebAssembly turned off, and the physics needs it.'); return; }
+    if (!HTMLScriptElement.supports || !HTMLScriptElement.supports('importmap')) {
+      RG.fail('This browser is too old for the game (no import maps). Use a current Chrome, Edge or Firefox.'); return;
+    }
+    // Check the two big vendor files are really there, to name the missing one.
+    ['web/vendor/three.module.min.js', 'web/vendor/rapier.es.js'].forEach(function (f) {
+      fetch(f, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        if (!r.ok) RG.fail('A game file is missing from the build: ' + f, 'HTTP ' + r.status + ' for ' + new URL(f, location.href));
+      }).catch(function () {});
+    });
+    setTimeout(function () {
+      if (state === 'loading') card.insertAdjacentHTML('beforeend', '<div style="opacity:.7;font-size:13px;margin-top:8px">Still loading... (the physics module is about 2 MB)</div>');
+    }, 8000);
+    setTimeout(function () {
+      if (state === 'loading') RG.fail('The game did not finish loading in 40 seconds.', 'Nothing reported an error. Press F12 > Console for details.');
+    }, 40000);
+  });
+  window.addEventListener('error', function (e) {
+    var where = e.filename ? '\n' + e.filename.replace(location.href.replace(/[^/]*$/, ''), '') + ':' + e.lineno : '';
+    if (state === 'loading') RG.fail('A script failed while loading.', (e.message || 'error') + where);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason; if (state === 'loading') RG.fail('Something failed while loading.', (r && (r.stack || r.message)) || String(r));
+  });
+})();
+</script>
+<script src="./build-info.js" onerror="void 0"></script>
 <script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js", "rapier": "./web/vendor/rapier.es.js" } }</script>
 </head>
 <body>
 <div id="cross"></div>
 <div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> on the body to drag it &middot; <b>P</b> photo &middot; <b>1-4</b> still presets<br><span id="readout"></span></div>
-<script type="module" src="./web/plot.js"></script>
+<div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div></div>
+<div id="version"></div>
+<script type="module">
+// Load the game through a dynamic import, so a missing file or a failed module is caught and shown.
+import('./web/plot.js').catch(function (e) {
+  window.RGBoot.fail('The game\'s scripts failed to load (a missing or blocked file in the build).', (e && (e.stack || e.message)) || String(e));
+});
+</script>
 </body>
 </html>
