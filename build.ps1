@@ -130,6 +130,15 @@ try {
   New-Item -ItemType Directory -Force $Out | Out-Null
 
   Step 'Importing project'
+  # Godot 4.3's first --import of a fresh checkout hangs when it has to discover a GDExtension
+  # (GodotSteam) itself; telling it about the extensions up front avoids that.
+  $extList = Join-Path $Root '.godot/extension_list.cfg'
+  if (-not (Test-Path $extList)) {
+    New-Item -ItemType Directory -Force (Join-Path $Root '.godot') | Out-Null
+    $exts = Get-ChildItem (Join-Path $Root 'addons') -Recurse -Filter '*.gdextension' -ErrorAction SilentlyContinue |
+      ForEach-Object { 'res://' + $_.FullName.Substring($Root.Length + 1).Replace('\', '/') }
+    [IO.File]::WriteAllLines($extList, [string[]]$exts)
+  }
   Run $Godot @('--headless', '--path', $Root, '--import') | Out-Null   # exit code is unreliable on first import; export checks below
   Step 'Exporting Windows build'
   $mode = if ($Config -eq 'Development') { '--export-debug' } else { '--export-release' }
