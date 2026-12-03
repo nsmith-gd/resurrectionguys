@@ -26,10 +26,11 @@ const CrewMotor := preload("res://scripts/game/crew_motor.gd")
 const DIG_REACH := 1.6
 const MOUSE_SENS := 0.0022
 const MAX_PITCH := PI / 2.0 - 0.01
-const MAX_QUEUED_CMDS := 30 # cap a client's input backlog (0.5 s) so latency can't build up
+const MAX_QUEUED_CMDS := 60 # cap a client's input backlog (1 s) so latency can't build up
 const SEND_REDUNDANCY := 3 # each input packet repeats the last 3 commands: loss can't drop one
-const STARVE_HOLD := 4 # host: ticks to wait for a late input before reusing the last one
+const STARVE_HOLD := 30 # host: ticks (0.5 s) to wait for late inputs before guessing (reusing the last)
 const SNAP_SIZE := 13
+const CREW_LAYER := 2 # physics layer 2 (bit value 2)
 const TELEPORT_DIST := 3.0 # corrections bigger than this snap (respawn, stuck): no blending
 const RECONCILE_EPS := 0.02 # metres; smaller prediction errors are ignored
 const CORRECTION_SMOOTH := 0.1 # s, time constant for blending out a correction
@@ -45,7 +46,7 @@ var prying := false
 var grounded := false
 var speed := 0.0 # horizontal, m/s (HUD / debugging)
 ## Movement snapshot, host -> everyone, every tick:
-## [ack_seq, px, py, pz, vx, vy, vz, yaw, grounded, since_ground, jump_buffer, last_jumps, _]
+## [ack_seq, px, py, pz, vx, vy, vz, yaw, grounded, since_ground, jump_buffer, last_jumps, guesses]
 var snap := PackedFloat32Array(): set = _set_snap
 
 ## Owner-only look, applied to the local camera immediately.
@@ -66,10 +67,14 @@ var _last_cmd := CrewMotor.empty_command()
 var _last_seq := 0
 var _ack := 0 # seq of the last command applied
 var _starved := 0
+## Host: ticks it had to guess this crewman's input (none arrived for 0.5 s); replicated.
+var guesses := 0
+var dropped_cmds := 0
 # Client: prediction of your own crewman
 var _hist: Array = [] # [seq, cmd, planted, pos, vel, motor_state] per predicted tick
 var _offset := Vector3.ZERO # drawn - true, blended to zero after a correction
 var _last_snap_seq := -1
+var _pending_auth := PackedFloat32Array() # newest own snapshot, reconciled on the next tick
 # Remote crewmen: interpolation buffer, on that player's input-seq timeline
 var _buf: Array = [] # [seq, pos, yaw, vel]
 var _clock := NAN # newest-seq minus local tick count, for the earliest-arriving snapshot
@@ -95,6 +100,11 @@ func setup(id: int, color: Color, display_name := "") -> void:
 	peer_id = id
 	name = "Player_%d" % id
 	CrewMotor.setup_body(self)
+	# Crewmen walk through each other (layer 2, colliding only with the world and props on
+	# layer 1): two can share a grave, nobody body-blocks a mate, and the host and a
+	# client's prediction never disagree about who bumped whom.
+	collision_layer = CREW_LAYER
+	collision_mask = 1
 	_build_body(color)
 	_build_tag(display_name if display_name != "" else "Player", color)
 	_sync = MultiplayerSynchronizer.new()
@@ -116,6 +126,11 @@ func _ready() -> void:
 		_on_snapshot(snap) # late joiner: start where they really are
 	look_yaw = rotation.y
 	_motor.shove = multiplayer.is_server()
+	if not multiplayer.is_server() and not is_local():
+		# On a client, other crewmen are only drawn (their bodies jump to each new host
+		# snapshot); nothing collides with them here.
+		collision_layer = 0
+		collision_mask = 0
 	# First person: you don't see your own capsule or name tag (they'd block the view).
 	_visual.visible = not is_local()
 
@@ -296,6 +311,13 @@ func _sample_command() -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	if not _pending_auth.is_empty():
+		# Reconcile here, inside the physics tick: move_and_slide() steps by the physics
+		# delta only when called from a physics tick (from the network poll it would use
+		# the frame time, and the replay would run at the wrong speed).
+		var v := _pending_auth
+		_pending_auth = PackedFloat32Array()
+		_reconcile(v)
 	if is_local():
 		var cmd := _sample_command()
 		if multiplayer.is_server():
@@ -440,8 +462,9 @@ func _on_snapshot(v: PackedFloat32Array) -> void:
 		return
 	_last_snap_seq = seq
 	grounded = v[8] > 0.5
+	guesses = int(v[12])
 	if is_local():
-		_reconcile(v)
+		_pending_auth = v
 		return
 	# Someone else: the body (collision, F3 ghost) jumps to the newest state; the capsule
 	# is drawn from the buffer.
@@ -471,18 +494,19 @@ func submit_command(cmd: Dictionary) -> void:
 	_queue.append(cmd)
 	while _queue.size() > MAX_QUEUED_CMDS:
 		_queue.pop_front()
+		dropped_cmds += 1
 
 
 func _simulate(delta: float) -> void:
-	# One command per tick, as the owner sampled them. A backlog (after a lag spike) drains
-	# at up to 3 per tick. With nothing queued we wait a few ticks for the late input (so we
-	# step exactly once per input and the owner's prediction stays right), then fall back to
-	# repeating the last input (the owner gets a small, smoothed correction).
+	# One command per tick, as the owner sampled them. A backlog (after a lag spike or a
+	# hitch on the owner's PC) drains at up to 4 per tick. With nothing queued we wait for
+	# the late inputs (so we step exactly once per input and the owner's prediction stays
+	# right); only after 0.5 s of silence do we guess by repeating the last input.
 	var steps := 1
 	if _queue.size() > 2:
 		steps = 2
 	if _queue.size() > 10:
-		steps = 3
+		steps = 4
 	if _queue.is_empty():
 		_starved += 1
 		if _starved <= STARVE_HOLD and not is_local():
@@ -500,7 +524,7 @@ func _simulate(delta: float) -> void:
 func _write_snap() -> void:
 	var m := _motor.save_state()
 	snap = PackedFloat32Array([_ack, position.x, position.y, position.z, velocity.x, velocity.y, velocity.z,
-		rotation.y, m[0], m[1], m[2], m[3], 0.0])
+		rotation.y, m[0], m[1], m[2], m[3], float(guesses)])
 
 
 func _sim_one(delta: float) -> void:
@@ -508,6 +532,8 @@ func _sim_one(delta: float) -> void:
 	if not _queue.is_empty():
 		cmd = _queue.pop_front()
 		_ack = int(cmd.seq)
+	else:
+		guesses += 1
 	_last_cmd = cmd
 	var yard := get_tree().get_first_node_in_group("churchyard")
 	# Prying a lid (hold E at an exposed coffin) takes priority over digging.
