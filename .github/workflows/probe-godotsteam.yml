@@ -1,31 +1,12 @@
-# TEMPORARY (#39): find a GodotSteam GDExtension build compatible with Godot 4.3. Removed before merge.
+# TEMPORARY (#39): inspect the GodotSteam GDExtension 4.15 (Godot 4.1-4.3) plugin zip. Removed before merge.
 name: Probe GodotSteam
 on: pull_request
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Godot Asset Library
-        run: |
-          curl -sfL "https://godotengine.org/asset-library/api/asset?filter=godotsteam&godot_version=4.3" | python3 -c "import sys,json; d=json.load(sys.stdin); [print(a['asset_id'],a['title'],a['version_string'],a['godot_version']) for a in d['result']]" || true
-          for id in $(curl -sfL "https://godotengine.org/asset-library/api/asset?filter=godotsteam" | python3 -c "import sys,json; print(' '.join(a['asset_id'] for a in json.load(sys.stdin)['result']))"); do
-            curl -sfL "https://godotengine.org/asset-library/api/asset/$id" | python3 -c "import sys,json; a=json.load(sys.stdin); print('ASSET',a['asset_id'],a['title'],a['version_string'],a['godot_version'],a['download_url'],a.get('download_hash',''))" || true
-          done
-      - name: Codeberg releases
-        run: |
-          curl -sfL "https://codeberg.org/api/v1/repos/godotsteam/godotsteam/releases?limit=50" | python3 -c "
-          import sys,json
-          for r in json.load(sys.stdin):
-            names=[a['name'] for a in r.get('assets',[])]
-            print(r['tag_name'],'|',r['name'],'|',', '.join(names))
-          " | head -60 || echo "codeberg unreachable"
-      - name: Inspect asset library zips
-        run: |
-          mkdir z && cd z
-          for id in $(curl -sfL "https://godotengine.org/asset-library/api/asset?filter=godotsteam" | python3 -c "import sys,json; print(' '.join(a['asset_id'] for a in json.load(sys.stdin)['result']))"); do
-            u=$(curl -sfL "https://godotengine.org/asset-library/api/asset/$id" | python3 -c "import sys,json; print(json.load(sys.stdin)['download_url'])")
-            curl -sfL -o a$id.zip "$u" || { echo "fail $u"; continue; }
-            echo "=== asset $id $u $(stat -c %s a$id.zip) bytes sha256=$(sha256sum a$id.zip | cut -c1-64)"
-            unzip -l a$id.zip | awk '{print $4}' | grep -E "gdextension$|steam_api|\.dll$|\.so$" | head -20
-            unzip -p a$id.zip '*.gdextension' 2>/dev/null | head -30
-          done
+      - run: |
+          curl -sSfL -o gs.zip https://codeberg.org/godotsteam/godotsteam/releases/download/v4.15-gde/godotsteam-4.15-gdextension-plugin-4.1-4.3.zip
+          echo "SHA256 $(sha256sum gs.zip)"; stat -c %s gs.zip
+          unzip -l gs.zip
+          unzip -p gs.zip '*.gdextension'
