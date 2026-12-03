@@ -1,4 +1,8 @@
-// Plot scene: one open grave plot at night + a placeholder crew body.
+// index.html's scene. Default: the greybox churchyard (#61), a flat 30 x 30 m yard, bright flat light,
+// grey box headstones, a fence with the wagon at the gate and one marked grave (orange post) as an
+// undug mound. ?dug opens the marked grave with the body in it.
+// ?night: the look-dev night plot (one open grave, lantern, moon); ?still, ?grey and ?audio imply it,
+// and gyms/lighting.html sets window.RG_SCENE = 'night'.
 // WASD walk, Shift sprint, Space jump, mouse look, V toggles first person / over-the-shoulder.
 // ?cam=ots starts in the over-the-shoulder view.
 // Photo mode: P saves a PNG of the gameplay camera (debug text hidden); 1-4 jump to the look-dev
@@ -7,23 +11,36 @@ import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 
+const params = new URLSearchParams(location.search);
+export const NIGHT = ['night', 'still', 'grey', 'audio'].some((k) => params.has(k)) || globalThis.RG_SCENE === 'night';
+// The yard's marked grave is dug in play (#62): hold left mouse at it. ?dug starts it dug out with the lid off,
+// ?dig=fast digs it in about 3 s. The night plot's grave is simply open.
+const DUG = !NIGHT && params.has('dug');
+const DIG_SECONDS = params.get('dig') === 'fast' ? 3 : 20;
+
 // ---------- tunables ----------
 const BODY = { radius: 0.28, height: 1.8, eye: 1.64, shoulder: 1.45 };
 const MOVE = { walk: 3.2, sprint: 5.8, accelGround: 28, accelAir: 5, gravity: 20, jump: 5.4 };
 // Reference plot, all in metres. +X runs from the grave toward the wagon; the wall is the -Z edge.
-const PLOT = { w: 14, d: 10 };
-// The open grave: one body-length long, shoulder-deep on the crew body.
-const GRAVE = { length: 1.9, width: 0.8, depth: BODY.shoulder, cx: -3.2, cz: 0.3, rim: 0.16 };
+// Greybox yard: the gate is in the middle of the south (+Z) fence, the marked grave 13.5 m north of the spawn.
+const PLOT = NIGHT ? { w: 14, d: 10 } : { w: 30, d: 30 };
+// The marked grave: one body-length long, shoulder-deep on the crew body; lies along X, head to the west.
+const GRAVE = { length: 1.9, width: 0.8, depth: BODY.shoulder, cx: NIGHT ? -3.2 : 0, cz: NIGHT ? 0.3 : -3, rim: 0.16 };
 // Walk from the grave's foot (east end) to the wagon's near side: about two graves' walk.
 export const WAGON_WALK = 6.0;
 const WAGON = { bedW: 1.4, bedL: 2.4, bedH: 0.95, cz: -0.5 };
 WAGON.cx = GRAVE.cx + GRAVE.length / 2 + WAGON_WALK + WAGON.bedW / 2;
+if (!NIGHT) Object.assign(WAGON, { cx: 0, cz: PLOT.d / 2 - 0.6 - WAGON.bedL / 2 }); // just inside the gate, shafts out through it
+const GATE = { hw: 1.1 };                     // half-width of the gate gap in the south fence (yard)
+// Closed graves in the yard (x, z of the grave's centre; headstone at the west end). Row 1 has a gap for the marked grave.
+const YARD_GRAVES = NIGHT ? [] : [[-10, GRAVE.cz], [-5, GRAVE.cz], [5, GRAVE.cz], [10, GRAVE.cz], [-7.5, GRAVE.cz - 6], [0, GRAVE.cz - 6], [7.5, GRAVE.cz - 6]];
+const SPAWN = NIGHT ? [-6.2, 2.4, -1.2] : [0, GRAVE.cz + 13.5, 0]; // x, z, yaw (0 looks -Z, at the marked grave)
 const PIT = { cx: GRAVE.cx, cz: GRAVE.cz, hx: GRAVE.length / 2, hz: GRAVE.width / 2, depth: GRAVE.depth }; // half-extents
+// Night plot: the spoil heap beside its open grave. (In the yard the dig sim owns the mound and the heap.)
 const MOUND = { cx: GRAVE.cx, cz: GRAVE.cz + GRAVE.width / 2 + 0.95, rx: 1.25, rz: 0.75, h: 0.75 };
 const OTS = { right: 0.7, up: 0.1, back: 2.5 };
 const LOW_RES_HEIGHT = 400; // internal render height, upscaled with hard pixels
 
-const params = new URLSearchParams(location.search);
 let camMode = params.get('cam') === 'ots' ? 'ots' : 'fp';
 const VIEW = params.get('view'); // capture views: 'top' (orthographic plan) or 'hero'
 // ---------- renderer: low-res target + ordered-dither blit ----------
@@ -60,15 +77,20 @@ blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMat));
 
 // ---------- scene ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(hex('VOID'));
-scene.fog = new THREE.FogExp2(hex('VOID'), 0.045);
+scene.background = new THREE.Color(NIGHT ? hex('VOID') : 0xb8bcc4);
+if (NIGHT) scene.fog = new THREE.FogExp2(hex('VOID'), 0.045);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
 
 // Palette colours only. A material may use a lighter or darker shade of its own colour
 // (cut earth is lighter dirt, the grave's inside is darker dirt), as on the swatch sheet.
 const shade = (k, f) => { const c = new THREE.Color(hex(k)); return f >= 1 ? c.lerp(new THREE.Color(1, 1, 1), f - 1) : c.multiplyScalar(f); };
 const mat = (k, extra = {}, f = 1) => new THREE.MeshLambertMaterial({ color: shade(k, f), flatShading: true, ...extra });
-const M = { turf: mat('TURF'), dirt: mat('DIRT'), pile: mat('DIRT', {}, 1.12), cut: mat('DIRT', {}, 1.32),
+const grey = (v) => new THREE.MeshLambertMaterial({ color: new THREE.Color(v, v, v), flatShading: true });
+const M = !NIGHT ? { // greybox: flat greys, one value per kind of thing, so every shape reads (no art pass)
+  turf: grey(0.42), dirt: grey(0.5), pile: grey(0.6), cut: grey(0.62), graveDark: grey(0.28), coffin: grey(0.5), lid: grey(0.74), wood: grey(0.56), woodDark: grey(0.38),
+  stone: grey(0.78), cloth: grey(0.3), tarp: grey(0.66), iron: grey(0.25), fence: grey(0.34), plot: grey(0.47),
+  marker: new THREE.MeshLambertMaterial({ color: 0xff6a1a, flatShading: true }), flame: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+} : { turf: mat('TURF'), dirt: mat('DIRT'), pile: mat('DIRT', {}, 1.12), cut: mat('DIRT', {}, 1.32),
             graveDark: mat('DIRT', {}, 0.3), wood: mat('WOOD'), woodDark: mat('WOOD', {}, 0.6), stone: mat('STONE'),
             cloth: mat('CLOTH'), tarp: mat('CLOTH', {}, 0.78), iron: mat('VOID', {}, 1.25),
             flame: new THREE.MeshBasicMaterial({ color: hex('LANTERN') }) };
@@ -95,25 +117,30 @@ const G = 40, T = 1;
 const HX = PLOT.w / 2, HZ = PLOT.d / 2;
 const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 function slab(x0, x1, z0, z1, m) { box(x1 - x0, T, z1 - z0, m, (x0 + x1) / 2, -T / 2, (z0 + z1) / 2, 0, { cast: false }); }
-slab(-HX, px0, -HZ, HZ, M.dirt);
-slab(px1, HX, -HZ, HZ, M.dirt);
-slab(px0, px1, -HZ, pz0, M.dirt);
-slab(px0, px1, pz1, HZ, M.dirt);
-{ // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
+{ // the ground, with the grave's hole cut out (the yard's hole is filled by the dig sim's dirt)
+  const m = NIGHT ? M.dirt : M.plot;
+  slab(-HX, px0, -HZ, HZ, m); slab(px1, HX, -HZ, HZ, m); slab(px0, px1, -HZ, pz0, m); slab(px0, px1, pz1, HZ, m);
+}
+if (!NIGHT) { // faint 2 m grid on the yard floor, for judging distance in the greybox
+  const grid = new THREE.GridHelper(PLOT.w, PLOT.w / 2, 0x6c6c6c, 0x6c6c6c);
+  grid.position.y = 0.005; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
+}
+if (NIGHT) { // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
   const turf = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
     t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
   turf(-G / 2, G / 2, -G / 2, -HZ); turf(-G / 2, G / 2, HZ, G / 2); turf(-G / 2, -HX, -HZ, HZ); turf(HX, G / 2, -HZ, HZ);
 }
 
-// ---------- the open grave ----------
+// ---------- the grave hole ----------
 const D = PIT.depth;
+{
 // Dark inside: liners just inside the cut, and the floor.
 for (const [w, d, x, z] of [[PIT.hx * 2, 0.02, PIT.cx, pz0 + 0.01], [PIT.hx * 2, 0.02, PIT.cx, pz1 - 0.01],
                             [0.02, PIT.hz * 2, px0 + 0.01, PIT.cz], [0.02, PIT.hz * 2, px1 - 0.01, PIT.cz]])
   box(w, D, d, M.graveDark, x, -D / 2, z, 0, { cast: false });
 box(PIT.hx * 2, 0.1, PIT.hz * 2, M.graveDark, PIT.cx, -D - 0.1, PIT.cz, 0, { cast: false });
-// Coffin lid at the bottom; its top is the floor you stand on.
-box(1.75, 0.05, 0.55, M.woodDark, PIT.cx, -D - 0.025, PIT.cz, 0, { collide: false });
+// Night plot: coffin lid at the bottom; its top is the floor you stand on.
+if (NIGHT) box(1.75, 0.05, 0.55, M.woodDark, PIT.cx, -D - 0.025, PIT.cz, 0, { collide: false });
 // Lighter cut-earth rim round the mouth.
 {
   const r = GRAVE.rim, h = 0.03;
@@ -123,24 +150,27 @@ box(1.75, 0.05, 0.55, M.woodDark, PIT.cx, -D - 0.025, PIT.cz, 0, { collide: fals
   box(r, h, PIT.hz * 2, M.cut, px1 + r / 2, h / 2, PIT.cz, 0, { cast: false, collide: false });
 }
 
-// Spoil heap beside the grave (south side): squashed dome on a low skirt; collision uses the dome.
-const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.pile);
-mound.scale.set(MOUND.rx, MOUND.h, MOUND.rz); mound.position.set(MOUND.cx, 0, MOUND.cz); add(mound);
-{
+}
+// Night plot: spoil heap beside the grave (south side): squashed dome on a low skirt; collision uses the dome.
+if (NIGHT) {
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.pile);
+  mound.scale.set(MOUND.rx, MOUND.h, MOUND.rz); mound.position.set(MOUND.cx, 0, MOUND.cz); add(mound);
   const skirt = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), M.dirt);
   skirt.scale.set(MOUND.rx * 1.3, 0.16, MOUND.rz * 1.3); skirt.position.set(MOUND.cx, 0, MOUND.cz); add(skirt, { collide: false });
 }
 // Shovel stuck in the heap, leaning toward the grave: wood handle and T-grip, iron blade half buried.
-{
+if (NIGHT) {
   const sh = new THREE.Group(); sh.position.set(MOUND.cx + 0.45, 0.55, MOUND.cz - 0.05); sh.rotation.set(-0.3, 0.4, 0.15); scene.add(sh);
   cyl(0.018, 0.022, 1.0, M.wood, 0, 0.45, 0, 6, { collide: false }, sh);
   box(0.15, 0.035, 0.035, M.wood, 0, 0.96, 0, 0, { collide: false }, sh);
   box(0.24, 0.3, 0.015, M.iron, 0, -0.12, 0, 0, { collide: false }, sh);
 }
 
-// Lantern on the grave's north lip, near the foot: the warm pool.
+// Lantern on the grave's north lip, near the foot: the warm pool (night plot only).
 const LANT = new THREE.Vector3(PIT.cx + 0.45, 0.03, pz0 - 0.2);
-const flame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.18, 0.13), M.flame);
+let flame = null, lantern = null;
+if (NIGHT) {
+flame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.18, 0.13), M.flame);
 flame.position.set(LANT.x, LANT.y + 0.13, LANT.z); scene.add(flame);
 box(0.2, 0.03, 0.2, M.iron, LANT.x, LANT.y + 0.015, LANT.z, 0, { collide: false, cast: false });
 box(0.2, 0.03, 0.2, M.iron, LANT.x, LANT.y + 0.24, LANT.z, 0, { collide: false, cast: false });
@@ -151,12 +181,14 @@ for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.02, 0.24, 0.0
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.008, 4, 10), M.iron);
   ring.position.set(LANT.x, LANT.y + 0.4, LANT.z); add(ring, { collide: false, cast: false });
 }
-const lantern = new THREE.PointLight(hex('LANTERN'), 1, 4, 1.3); // low decay: soft, wide falloff
+lantern = new THREE.PointLight(hex('LANTERN'), 1, 4, 1.3); // low decay: soft, wide falloff
 lantern.position.set(LANT.x, LANT.y + 0.4, LANT.z); lantern.castShadow = true;
 lantern.shadow.mapSize.set(512, 512); lantern.shadow.bias = -0.004; lantern.shadow.radius = 4;
 lantern.shadow.camera.near = 0.05;
 scene.add(lantern);
+}
 
+if (NIGHT) {
 // ---------- headstones: four, mixed shapes ----------
 function stoneGroup(x, z, ry = 0, lean = 0) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.set(0, ry, 0);
@@ -192,8 +224,7 @@ function stoneGroup(x, z, ry = 0, lean = 0) {
 // Two old, settled graves as low mounds so the open one reads as one of a row.
 for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 0.04, z, 0, { collide: false, cast: false });
 
-// ---------- churchyard wall along the north edge ----------
-{
+{ // churchyard wall along the north edge
   const z = -HZ + 0.25;
   box(PLOT.w, 1.2, 0.5, M.stone, 0, 0.6, z);
   box(PLOT.w, 0.12, 0.62, M.stone, 0, 1.26, z, 0, { collide: false });
@@ -202,6 +233,35 @@ for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 
     box(0.7, 0.1, 0.8, M.stone, x, 1.65, z, 0, { collide: false });
   }
   block(-HX, HX, -HZ, -HZ + 0.6, 1.7);
+}
+
+} else buildYard();
+
+// ---------- greybox yard: fence with a gate gap, rows of closed graves with box headstones, the marked grave ----------
+function buildYard() {
+  const H = 1.2, T = 0.12, phys = 3.0; // fence height and thickness; the ragdoll's colliders go higher so it can't be flung over
+  const rail = (x0, x1, z0, z1) => {
+    box(x1 - x0, H, z1 - z0, M.fence, (x0 + x1) / 2, H / 2, (z0 + z1) / 2);
+    blockers.push({ x0, x1, z0, z1, top: H, physTop: phys });
+  };
+  rail(-HX, HX, -HZ, -HZ + T);                       // north
+  rail(-HX, -HX + T, -HZ, HZ); rail(HX - T, HX, -HZ, HZ); // west, east
+  rail(-HX, -GATE.hw, HZ - T, HZ); rail(GATE.hw, HX, HZ - T, HZ); // south, either side of the gate gap
+  for (const sx of [-1, 1]) box(0.3, 1.8, 0.3, M.fence, sx * (GATE.hw + 0.15), 0.9, HZ - T / 2); // gate posts
+  // The gap itself: the wagon stands in it; an unseen barrier on the fence line stops anything slipping past.
+  blockers.push({ x0: -GATE.hw, x1: GATE.hw, z0: HZ - T, z1: HZ, top: phys, physTop: phys, hidden: true });
+  // Closed graves: low mound + a grey box headstone at the head (west) end. The marked grave is the gap in row 1.
+  for (const [x, z] of YARD_GRAVES) {
+    box(1.9, 0.12, 0.8, M.dirt, x, 0.06, z, 0, { collide: false, cast: false });
+    const hx = x - 0.95 - 0.12;
+    box(0.2, 1.0, 0.7, M.stone, hx, 0.5, z);
+    block(hx - 0.1, hx + 0.1, z - 0.35, z + 0.35, 1.0);
+  }
+  // The marked grave: a tall orange post with a flag at its head, over the undug mound.
+  const mx = GRAVE.cx - GRAVE.length / 2 - 0.25;
+  box(0.14, 2.6, 0.14, M.marker, mx, 1.3, GRAVE.cz);
+  box(0.04, 0.45, 0.7, M.marker, mx, 2.35, GRAVE.cz + 0.38, 0, { collide: false });
+  block(mx - 0.07, mx + 0.07, GRAVE.cz - 0.07, GRAVE.cz + 0.07, 2.6);
 }
 
 // ---------- the wagon: side-on at the far (east) edge, shafts to the south ----------
@@ -228,7 +288,7 @@ for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 
     const sk = box(0.03, 0.35, 1.45, M.tarp, sx * (bw / 2 + 0.03), h + 0.3, -0.45, 0, { collide: false }, g);
     sk.rotation.z = sx * 0.1;
   }
-  block(WAGON.cx - bw / 2 - 0.2, WAGON.cx + bw / 2 + 0.2, WAGON.cz - bl / 2, WAGON.cz + bl / 2, h + 0.7);
+  blockers.push({ x0: WAGON.cx - bw / 2 - 0.2, x1: WAGON.cx + bw / 2 + 0.2, z0: WAGON.cz - bl / 2, z1: WAGON.cz + bl / 2, top: h + 0.7, wagon: true });
 }
 function wheel(parent, x, y, z, r) {
   const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.z = Math.PI / 2; parent.add(w);
@@ -257,16 +317,22 @@ export const LIGHT_DEFAULTS = {
   darkScreen: false,      // exposure -30% to mimic a dim monitor
 };
 const LIGHT = { ...LIGHT_DEFAULTS };
-const moon = new THREE.DirectionalLight(hex('MOON'), 1);
+let moon, ambient, moonDisc;
+if (NIGHT) {
+moon = new THREE.DirectionalLight(hex('MOON'), 1);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
 Object.assign(moon.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 80 });
 moon.shadow.bias = -0.0015; moon.shadow.normalBias = 0.02;
 scene.add(moon); scene.add(moon.target);
-const ambient = new THREE.HemisphereLight(hex('MOON'), hex('VOID'), 1);
+ambient = new THREE.HemisphereLight(hex('MOON'), hex('VOID'), 1);
 scene.add(ambient);
+}
 function applyLight(patch = {}) {
   Object.assign(LIGHT, patch);
+  blitMat.uniforms.exposure.value = LIGHT.exposure * (LIGHT.darkScreen ? 0.7 : 1);
+  blitMat.uniforms.grey.value = LIGHT.valueCheck ? 1 : 0;
+  if (!NIGHT) return; // the greybox yard keeps its flat daylight
   const el = THREE.MathUtils.degToRad(LIGHT.moonElevation), az = THREE.MathUtils.degToRad(LIGHT.moonAzimuth);
   moon.color.set(LIGHT.moonColor); moon.intensity = LIGHT.moonIntensity;
   moon.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(30);
@@ -276,10 +342,9 @@ function applyLight(patch = {}) {
   if (scene.fog) scene.fog.density = LIGHT.fogDensity;
   lantern.color.set(LIGHT.lanternColor); lantern.intensity = LIGHT.lanternIntensity; lantern.distance = LIGHT.lanternRadius;
   flame.material.color.set(LIGHT.lanternColor);
-  blitMat.uniforms.exposure.value = LIGHT.exposure * (LIGHT.darkScreen ? 0.7 : 1);
-  blitMat.uniforms.grey.value = LIGHT.valueCheck ? 1 : 0;
 }
-const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshBasicMaterial({ color: hex('MOON'), fog: false }));
+if (NIGHT) {
+moonDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshBasicMaterial({ color: hex('MOON'), fog: false }));
 scene.add(moonDisc);
 // Sky dome: void overhead, fading to a moonlit haze at the horizon (both palette colours).
 {
@@ -300,15 +365,74 @@ const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 21
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: hex('MOON'), size: 1.3, sizeAttenuation: false, fog: false })));
 }
+} else { // greybox: bright, even daylight so every shape reads; one soft sun for shape, a strong sky fill
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(-12, 24, 9); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
+  sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03;
+  scene.add(sun);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.0));
+}
 
 applyLight();
 
 // ---------- the body in the grave + the wagon's load bed (host-simulated physics) ----------
 const haul = await setupBodies({
   scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
-  blockers: blockers.filter((b) => b.x0 < WAGON.cx - WAGON.bedW), // stones and wall; the wagon has its own colliders
+  blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
+  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG },
+  canDig: (eye) => canDig(eye),
 });
+const dig = haul.dig; // host sim of the marked grave (yard only)
+const digView = dig ? makeDigView(dig) : null;
+
+// ---------- dig: who can dig, and the view of the sim's state ----------
+// In reach: standing within 1.3 m of the grave's edge (or in it) and the crosshair on the grave or its rim.
+function canDig(eye) {
+  if (!dig || dig.done) return false;
+  const p = player.pos, ddx = Math.max(Math.abs(p.x - PIT.cx) - PIT.hx, 0), ddz = Math.max(Math.abs(p.z - PIT.cz) - PIT.hz, 0);
+  if (Math.hypot(ddx, ddz) > 1.3) return false;
+  if (eye.dir.y > -0.05) return false;
+  // Aim: the view ray crosses the grave's footprint at the turf line or at the current dirt level.
+  const over = (y) => {
+    const t = (y - eye.origin.y) / eye.dir.y;
+    if (t < 0 || t > 4.5) return false;
+    const hx = eye.origin.x + eye.dir.x * t, hz = eye.origin.z + eye.dir.z * t;
+    return Math.abs(hx - PIT.cx) < PIT.hx + 0.6 && Math.abs(hz - PIT.cz) < PIT.hz + 0.6;
+  };
+  return over(dig.moundH() * 0.5) || over(dig.fillTop() ?? 0);
+}
+function makeDigView(dig) {
+  const dome = (m) => { const o = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), m); add(o, { collide: false }); return o; };
+  const fill = box(PIT.hx * 2, 1, PIT.hz * 2, M.cut, PIT.cx, 0, PIT.cz, 0, { collide: false, cast: false });
+  const mound = dome(M.pile), heap = dome(M.pile), heapSkirt = dome(M.dirt);
+  // Coffin: a closed box at the bottom of the pit; the lid is its own piece (it comes off in the next step).
+  const c = dig.p.coffin, y0 = -PIT.depth, W = c.wall, g = new THREE.Group(); g.position.set(PIT.cx, 0, PIT.cz); scene.add(g);
+  box(c.l, W, c.w, M.coffin, 0, y0 + W / 2, 0, 0, { collide: false }, g);
+  for (const sz of [-1, 1]) box(c.l, c.h - W, W, M.coffin, 0, y0 + (c.h - W) / 2, sz * (c.w / 2 - W / 2), 0, { collide: false }, g);
+  for (const sx of [-1, 1]) box(W, c.h - W, c.w - 2 * W, M.coffin, sx * (c.l / 2 - W / 2), y0 + (c.h - W) / 2, 0, 0, { collide: false }, g);
+  const lid = box(c.l + 0.04, W, c.w + 0.04, M.lid, 0, dig.coffinTop - W / 2, 0, 0, { collide: false }, g);
+  const offTurf = new THREE.Vector3(PIT.hx + 0.75, W / 2, 0.1); // where a lifted lid lies, on the turf past the grave's foot
+  let shown = -1;
+  return {
+    lid, coffin: g,
+    update() {
+      const s = dig.state, key = s.level * 2 + (s.lidOn ? 1 : 0);
+      if (key === shown) return; shown = key;
+      const top = dig.fillTop();
+      fill.visible = top !== null;
+      if (top !== null) { fill.scale.y = top + PIT.depth; fill.position.y = (top - PIT.depth) / 2; }
+      const mh = dig.moundH(), hh = dig.heapH();
+      mound.visible = mh > 0.01; mound.scale.set(dig.mound.rx, Math.max(mh, 0.01), dig.mound.rz); mound.position.set(dig.mound.cx, 0, dig.mound.cz);
+      heap.visible = heapSkirt.visible = hh > 0.01;
+      heap.scale.set(dig.heap.rx, Math.max(hh, 0.01), dig.heap.rz); heap.position.set(dig.heap.cx, 0, dig.heap.cz);
+      heapSkirt.scale.set(dig.heap.rx * 1.3, Math.min(hh, 0.16), dig.heap.rz * 1.3); heapSkirt.position.copy(heap.position);
+      if (!s.lidOn) { lid.position.copy(offTurf); lid.rotation.set(0, Math.PI / 2 + 0.2, 0); }
+    },
+  };
+}
 
 // ---------- placeholder crew body ----------
 const bodyGroup = new THREE.Group();
@@ -329,17 +453,20 @@ const bodyGroup = new THREE.Group();
 scene.add(bodyGroup);
 
 const player = {
-  pos: new THREE.Vector3(-6.2, 0, 2.4), vel: new THREE.Vector3(), yaw: -1.2, pitch: -0.2,
+  pos: new THREE.Vector3(SPAWN[0], 0, SPAWN[1]), vel: new THREE.Vector3(), yaw: SPAWN[2], pitch: NIGHT ? -0.2 : -0.08,
   grounded: true, mantle: null,
 };
 
 // ---------- terrain & collision ----------
 const inPitXZ = (x, z, inset) => Math.abs(x - PIT.cx) < PIT.hx - inset && Math.abs(z - PIT.cz) < PIT.hz - inset;
 function groundHeight(x, z) {
-  if (inPitXZ(x, z, BODY.radius * 0.9)) return -PIT.depth;
-  const dx = (x - MOUND.cx) / MOUND.rx, dz = (z - MOUND.cz) / MOUND.rz, r2 = dx * dx + dz * dz;
-  if (r2 < 1) return MOUND.h * Math.sqrt(1 - r2);
-  return 0;
+  let h = 0;
+  if (inPitXZ(x, z, BODY.radius * 0.9)) h = dig ? dig.surfaceAt(x, z) : -PIT.depth; // the dig sim owns the yard grave's depth
+  for (const m of dig ? dig.mounds() : [MOUND]) {
+    const dx = (x - m.cx) / m.rx, dz = (z - m.cz) / m.rz, r2 = dx * dx + dz * dz;
+    if (r2 < 1) h = Math.max(h, m.h * Math.sqrt(1 - r2));
+  }
+  return h;
 }
 function collide(p) {
   // Inside the pit (below the rim): walls box you in.
@@ -399,6 +526,7 @@ function setCam(m) {
   bodyGroup.visible = m === 'ots';
 }
 setCam(camMode);
+if (!NIGHT) document.getElementById('stillHint')?.remove(); // the still presets belong to the night plot
 
 // ---------- simulation ----------
 const tmp = new THREE.Vector3();
@@ -481,7 +609,7 @@ if (params.has('yaw')) player.yaw = parseFloat(params.get('yaw'));
 if (params.has('pitch')) player.pitch = parseFloat(params.get('pitch'));
 let viewCam = null;
 if (VIEW === 'top') {
-  const span = 16, aspect = innerWidth / innerHeight;
+  const aspect = innerWidth / innerHeight, span = NIGHT ? 16 : (PLOT.d + 2) * aspect;
   viewCam = new THREE.OrthographicCamera(-span / 2, span / 2, span / 2 / aspect, -span / 2 / aspect, 1, 60);
   viewCam.position.set(0, 30, 0); viewCam.up.set(0, 0, -1); viewCam.lookAt(0, 0, 0);
   scene.fog = null;
@@ -494,7 +622,7 @@ if (viewCam) { document.getElementById('hud').style.display = 'none'; bodyGroup.
 // Each preset places the crew body and picks a real gameplay camera (first person or over the
 // shoulder), so the director can press 1-4, look around and walk off from the same spot.
 // [x, y, z, yaw, pitch, cam]. yaw 0 looks -Z (at the wall), -PI/2 looks +X (toward the wagon).
-const STILLS = {
+const STILLS = !NIGHT ? {} : {
   1: { name: 'wide from the wall corner', at: [-3.6, 0, -HZ + 0.95, -2.42, -0.12], cam: 'fp' }, // along the north wall: the NW corner itself is behind the obelisk
   2: { name: 'over the shoulder at the grave mouth', at: [PIT.cx + 0.1, -PIT.depth, PIT.cz, Math.PI / 2 + 0.25, -0.38], cam: 'ots' },
   3: { name: 'lantern close-up at the rim', at: [LANT.x + 0.15, 0, LANT.z - 0.75, Math.PI - 0.1, -1.0], cam: 'fp' },
@@ -533,7 +661,8 @@ const readout = document.getElementById('readout');
 function updateReadout() {
   if (!readout) return;
   const p = player.pos;
-  const toWagon = Math.max(0, (WAGON.cx - WAGON.bedW / 2) - p.x);
+  const toWagon = NIGHT ? Math.max(0, (WAGON.cx - WAGON.bedW / 2) - p.x)
+    : Math.max(0, Math.hypot(Math.max(Math.abs(p.x - WAGON.cx) - WAGON.bedW / 2, 0), Math.max(Math.abs(p.z - WAGON.cz) - WAGON.bedL / 2, 0)));
   readout.textContent = `to the wagon ${toWagon.toFixed(1)} m (${(toWagon / GRAVE.length).toFixed(1)} grave-lengths) · eye ${(p.y + BODY.eye >= 0 ? '+' : '')}${(p.y + BODY.eye).toFixed(2)} m over the rim`;
 }
 
@@ -556,18 +685,27 @@ function eyeRay() {
   return { origin, dir, vel: player.vel };
 }
 const deliveredEl = document.getElementById('delivered'), crossEl = document.getElementById('cross');
+const digBarEl = document.getElementById('dig'), digFillEl = document.getElementById('digfill'), digLabelEl = document.getElementById('diglabel');
 function updateHaulHud() {
   if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
-  if (crossEl) crossEl.className = haul.isDragging() ? 'hold' : haul.canGrab(eyeRay()) ? 'can' : '';
+  const eye = eyeRay(), digNow = !!dig && !dig.done && (haul.isDigging() || canDig(eye));
+  if (crossEl) crossEl.className = haul.isDragging() || haul.isDigging() ? 'hold' : haul.canGrab(eye) || digNow ? 'can' : '';
+  if (digBarEl) {
+    digBarEl.hidden = !digNow;
+    if (digNow) {
+      digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
+      digLabelEl.textContent = haul.isDigging() ? `Digging ${Math.floor(dig.state.progress * 100)}%` : dig.state.progress > 0 ? `Hold left mouse: keep digging (${Math.floor(dig.state.progress * 100)}%)` : 'Hold left mouse: dig';
+    }
+  }
 }
 function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   const frameDt = dt;
   while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
-  flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
-  lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
+  if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
+  if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
-  haul.tick(frameDt, eyeRay()); updateHaulHud();
+  haul.tick(frameDt, eyeRay()); digView?.update(); updateHaulHud();
   audio?.tick();
   render();
   requestAnimationFrame(frame);
@@ -580,7 +718,8 @@ function render() {
   }
 }
 requestAnimationFrame(frame);
+window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
-  layout: { PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, LANT: LANT.toArray() } };
+window.rg = { dig, digView, canDig, audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+  layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

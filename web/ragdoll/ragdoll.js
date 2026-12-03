@@ -196,6 +196,13 @@ export class Ragdoll {
     for (const p of this.parts) p.rb.setBodyType(RAPIER.RigidBodyType.Fixed, true);
   }
 
+  /** Back to a free, simulated body (e.g. out of the closed coffin). */
+  unlock() {
+    this.locked = false;
+    for (const p of this.parts) p.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    this.wake();
+  }
+
   /** Network snapshot: compact transforms per part. */
   snapshot() {
     return {

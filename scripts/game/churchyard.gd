@@ -77,7 +77,7 @@ var _dig_now := {} # grave -> diggers counted this physics tick (host)
 var _dig_last := {} # grave -> diggers last tick (host)
 ## First night: only the boss's grave can be dug until one body is banked (set by main for real play).
 var first_night := false
-var _drag_now := {} # holder instance id -> grave being dragged this tick (host)
+var _drag_now := {} # holder instance id -> torso (RigidBody3D) being dragged this tick (host)
 var _drag_last := {}
 
 ## Host only: a shovel-load came out (the fill dropped a step). Noisy moment, for
@@ -171,18 +171,41 @@ func body_position(i: int) -> Vector3:
 	return (bodies[i].parts[0] as RigidBody3D).global_position
 
 
+## The torso of the nearest draggable thing within grab reach of holder: a body from a
+## coffin, or a downed mate's limp body. Null if none.
+func draggable_near(holder: Node3D, reach: float = DRAG_REACH) -> RigidBody3D:
+	var pos := holder.global_position
+	var best: RigidBody3D = null
+	var best_d := reach
+	var torsos: Array[RigidBody3D] = []
+	for i in bodies:
+		torsos.append(bodies[i].parts[0])
+	for p in get_tree().get_nodes_in_group("crew"):
+		if p != holder and p.downed and p.ragdoll and is_instance_valid(p.ragdoll):
+			torsos.append(p.ragdoll.parts[0])
+	for t in torsos:
+		var tp := t.global_position
+		var d := Vector2(pos.x, pos.z).distance_to(Vector2(tp.x, tp.z))
+		if d <= best_d and absf(tp.y - pos.y) < 2.5:
+			best = t
+			best_d = d
+	return best
+
+
 ## Host only. Called by a player's simulation while they hold E away from a closed coffin:
-## grab the nearest body (or keep the one already held) and pull it along behind them.
-## Returns true while dragging.
+## grab the nearest body or downed mate (or keep the one already held) and pull it along
+## behind them. Returns true while dragging.
 func drag_near(holder: Node3D, delta: float) -> bool:
 	var key := holder.get_instance_id()
-	var i: int = _drag_last.get(key, -1)
-	if not bodies.has(i):
-		i = body_near(holder.global_position)
-	if i < 0 or not bodies.has(i):
+	var held: Variant = _drag_last.get(key)
+	var torso: RigidBody3D = null
+	if held != null and is_instance_valid(held) and (held as RigidBody3D).is_inside_tree():
+		torso = held
+	else:
+		torso = draggable_near(holder)
+	if torso == null:
 		return false
-	_drag_now[key] = i
-	var torso: RigidBody3D = bodies[i].parts[0]
+	_drag_now[key] = torso
 	var back := holder.global_transform.basis.z # player faces -Z
 	back.y = 0.0
 	var target := holder.global_position + back.normalized() * DRAG_GAP + Vector3(0, 0.45, 0)
@@ -192,8 +215,22 @@ func drag_near(holder: Node3D, delta: float) -> bool:
 	torso.sleeping = false
 	torso.linear_velocity = torso.linear_velocity.lerp(want, minf(1.0, delta * 20.0))
 	if at_wagon(holder.global_position): # walked it up to the wagon: heave it in
-		_bank(i)
+		_deliver(torso)
 	return true
+
+
+## Host: something dragged reached the wagon. A coffin body is banked; a downed mate
+## is brought round beside it.
+func _deliver(torso: RigidBody3D) -> void:
+	if torso.has_meta("crew"):
+		var mate: Node = torso.get_meta("crew")
+		if is_instance_valid(mate) and mate.downed:
+			mate.revive_at_wagon()
+	else:
+		for i in bodies:
+			if bodies[i].parts[0] == torso:
+				_bank(i)
+				return
 
 
 ## True if pos is at the wagon: within WAGON_MARGIN of its footprint.
@@ -296,6 +333,9 @@ func _bank_arrivals() -> void:
 	for i in bodies.keys():
 		if at_wagon(body_position(i)):
 			_bank(i)
+	for p in get_tree().get_nodes_in_group("crew"):
+		if p.downed and p.ragdoll and is_instance_valid(p.ragdoll) and at_wagon(p.ragdoll_torso()):
+			p.revive_at_wagon()
 
 
 ## Host: anyone standing on a landed trinket pockets it.
@@ -391,6 +431,9 @@ func _on_peer_connected(id: int) -> void:
 		_recv_pry.rpc_id(id, idx, pry)
 		for i in bodies:
 			_recv_pose_reliable.rpc_id(id, i, bodies[i].get_pose())
+		for p in get_tree().get_nodes_in_group("crew"):
+			if p.downed:
+				p.send_ragdoll_to(id)
 
 
 @rpc("authority", "call_remote", "reliable")

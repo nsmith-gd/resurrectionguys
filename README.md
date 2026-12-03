@@ -42,13 +42,35 @@ tools/get_godot.sh --templates   # one-off, ~1 GB of export templates
 tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build/windows/ResurrectionGuys.exe
 ```
 
-## Browser build (Ballast's Play)
+## Ballast build: index.html (what Ballast's Play button opens)
 
-Ballast builds the game with `godot --headless --export-release "Web" build/index.html`, run at the project root.
-No Godot install is needed on Windows: `godot.cmd` at the root answers to `godot`, fetches the pinned Godot 4.3
-on first use (into `.godot-bin\`, export templates into `%APPDATA%\Godot`) and passes the arguments through.
-Serve `build/` and open `index.html`. Browsers can't open network sockets, so the browser build is **solo only**:
-its menu leads with **Play solo**. Co-op needs the Windows download. `tests/web-build.test.cjs` checks it loads and starts.
+**The Ballast build is `index.html`, the three.js + Rapier browser game** (churchyard greybox, dig, drag the body,
+deliver it to the wagon). Ballast runs `build.cmd Development`, which first copies `index.html`, `web/` and a
+`build-info.js` (version + commit) into `builds/`, then builds the Godot zip. Play opens `builds/index.html`;
+the root `index.html` works the same when the repo root is served (`python3 -m http.server`, then open
+`http://localhost:8000/`). All paths are relative and every library is in `web/vendor/`, so nothing is fetched online.
+
+On load it shows "Loading…", then a **Click to start** overlay listing the controls. Clicking gives mouse look and
+WASD movement; Esc frees the mouse and brings the overlay back. If three.js or Rapier can't load (a missing vendor
+file, WebAssembly blocked, the page opened from disk as `file://`), a plain-text error panel says what failed
+instead of a blank screen. The bottom-right corner shows the version and commit (`dev (not a build)` when served
+straight from the repo). `tests/web-boot.test.cjs` checks all of this (`--dir builds` to check the copied build).
+
+**The scene** is the greybox churchyard: a flat 30 x 30 m yard in bright, even light with a fence all round and
+the box wagon standing in the gate gap. Seven closed graves have grey box headstones. One grave is marked with a
+tall orange post and starts as an undug mound. You spawn by the wagon, facing the marked grave 13.5 m ahead.
+The fence, the wagon and the headstones stop the player and the dragged body (`tests/yard-layout.test.cjs`).
+**Dig:** stand at the marked grave with the crosshair on it and hold left mouse. A bar under the crosshair fills over
+about 20 s, and letting go keeps the progress. The dirt drops in 7 steps while the spoil heap grows on the far side,
+until a closed coffin sits at the bottom of a 1.45 m pit. The dig runs in the host-side physics sim
+(`web/game/graveDig.js`): players send "dig held", and the sim owns the depth and the colliders (`tests/dig.test.cjs`).
+`?dig=fast` digs in about 3 s.
+URL options: `?night` opens the look-dev night plot (open grave, lantern, moon; `?still=1..4`, `?grey=1` and
+`?audio` imply it). `?dug` starts the marked grave dug out, lid off, with the body in the coffin. `?view=top` gives a plan view.
+
+**The Godot build is a separate track**: the Windows zip (co-op, Steam lobby) described below and in
+"Play the latest good build". The old Godot Web export (`godot --headless --export-release "Web" build/index.html`,
+via `godot.cmd`) still works but is not what Ballast plays.
 
 ## One-step Windows package build
 

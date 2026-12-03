@@ -10,18 +10,23 @@ const SKIN_HEAD := Color(0.7, 0.66, 0.6)
 
 var parts: Array[RigidBody3D] = []
 var simulated := false
+## Set before build(): colours (a downed crewman wears his own), and whether the
+## frozen client-side copy still blocks things (false = drawn only).
+var skin_color := SKIN
+var head_color := SKIN_HEAD
+var client_solid := true
 
 
 ## Build the ragdoll. `simulate` = true on the host (real physics), false on clients.
 func build(simulate: bool) -> void:
 	simulated = simulate
 	# name, size, local position (lying flat, y = half thickness), mass
-	var torso := _part("Torso", Vector3(0.38, 0.22, 0.62), Vector3(0, 0.12, -0.2), 32.0, SKIN)
-	var head := _part("Head", Vector3(0.22, 0.22, 0.24), Vector3(0, 0.12, -0.68), 5.0, SKIN_HEAD)
-	var arm_l := _part("ArmL", Vector3(0.11, 0.11, 0.62), Vector3(-0.27, 0.07, -0.15), 4.0, SKIN)
-	var arm_r := _part("ArmR", Vector3(0.11, 0.11, 0.62), Vector3(0.27, 0.07, -0.15), 4.0, SKIN)
-	var leg_l := _part("LegL", Vector3(0.15, 0.15, 0.86), Vector3(-0.1, 0.09, 0.56), 12.5, SKIN)
-	var leg_r := _part("LegR", Vector3(0.15, 0.15, 0.86), Vector3(0.1, 0.09, 0.56), 12.5, SKIN)
+	var torso := _part("Torso", Vector3(0.38, 0.22, 0.62), Vector3(0, 0.12, -0.2), 32.0, skin_color)
+	var head := _part("Head", Vector3(0.22, 0.22, 0.24), Vector3(0, 0.12, -0.68), 5.0, head_color)
+	var arm_l := _part("ArmL", Vector3(0.11, 0.11, 0.62), Vector3(-0.27, 0.07, -0.15), 4.0, skin_color)
+	var arm_r := _part("ArmR", Vector3(0.11, 0.11, 0.62), Vector3(0.27, 0.07, -0.15), 4.0, skin_color)
+	var leg_l := _part("LegL", Vector3(0.15, 0.15, 0.86), Vector3(-0.1, 0.09, 0.56), 12.5, skin_color)
+	var leg_r := _part("LegR", Vector3(0.15, 0.15, 0.86), Vector3(0.1, 0.09, 0.56), 12.5, skin_color)
 	if simulate:
 		_joint(torso, head, Vector3(0, 0.12, -0.53))
 		_joint(torso, arm_l, Vector3(-0.22, 0.1, -0.44))
@@ -38,6 +43,9 @@ func _part(n: String, size: Vector3, pos: Vector3, m: float, color: Color) -> Ri
 	rb.linear_damp = 0.3
 	rb.angular_damp = 1.5
 	if not simulated:
+		if not client_solid:
+			rb.collision_layer = 0
+			rb.collision_mask = 0
 		rb.freeze = true
 		rb.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	var col := CollisionShape3D.new()

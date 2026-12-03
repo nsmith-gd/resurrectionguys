@@ -30,6 +30,10 @@ const Churchyard := preload("res://scripts/game/churchyard.gd")
 const ChurchyardMap := preload("res://scripts/world/churchyard_map.gd")
 const TestPlot := preload("res://scripts/world/test_plot.gd")
 const CrewMotor := preload("res://scripts/game/crew_motor.gd")
+const Watchman := preload("res://scripts/game/watchman.gd")
+## The night watch (L0): one watchman walking the cross path and back, between the gate and
+## the church, so any trip north has to slip past his lantern. (x, z) waypoints, looped.
+const WATCH_ROUTE: Array[Vector2] = [Vector2(-30, 20), Vector2(30, 20), Vector2(30, 32), Vector2(-30, 32)]
 enum MapId { PLOT, CHURCHYARD }
 const MAP_NAMES := ["Test plot (6 graves)", "Churchyard (20 graves, dig)"]
 const BOT_GRAVES := [0, 1]
@@ -165,6 +169,14 @@ func _build_world() -> void:
 	add_child(_yard)
 	_boss_marker = _make_boss_marker(_yard.grave_position(Churchyard.BOSS_GRAVE))
 	add_child(_boss_marker)
+
+	var watch := Node3D.new()
+	watch.name = "Watch"
+	add_child(watch)
+	var w := Watchman.new()
+	w.name = "Watchman_0" # same path on every peer: the host streams his patrol to it
+	w.waypoints = WATCH_ROUTE
+	watch.add_child(w)
 
 	_players = Node3D.new()
 	_players.name = "Players"
@@ -322,7 +334,7 @@ func _build_menu() -> void:
 	lan.add_child(yard_btn)
 
 	var help := Label.new()
-	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift jog  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nEsc: pause menu (leave session, quit)"
+	help.text = "Click to lock the mouse  ·  WASD walk  ·  Shift jog  ·  Space jump\nhold left mouse at a grave to dig  ·  hold E at the coffin to pry the lid\nstay out of the watchman\'s lantern  ·  Esc: pause menu (leave session, quit)"
 	_menu.add_child(help)
 
 	_status = Label.new()
@@ -638,7 +650,7 @@ func _process(_delta: float) -> void:
 	if me:
 		# Eyes (or the arm's pivot), smoothed between physics ticks; look straight
 		# from input so turning never waits on the network.
-		var head: Vector3 = me.smoothed_position() + Vector3(0, CrewMotor.EYE_HEIGHT + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
+		var head: Vector3 = me.smoothed_position() + Vector3(0, me.eye_height() + (0.15 if CAM_DISTANCE > 0.0 else 0.0), 0)
 		var right := Vector3(cos(me.look_yaw), 0, -sin(me.look_yaw))
 		_arm.add_excluded_object(me.get_rid())
 		_arm.global_position = head + right * CAM_SHOULDER
@@ -663,6 +675,7 @@ func _process(_delta: float) -> void:
 			_pry_bar.value = _yard.depths[grave]
 			_pry_label.text = "Digging..." if me.digging else "Hold left mouse to dig"
 		_update_first_night(me, _delta)
+		_update_man_down(me)
 		if not me.mouse_captured() and not _pause.visible:
 			_hud.text += "\nClick to look around: WASD walk, Shift jog, Space jump, hold left mouse to dig, Esc pause"
 		# Input -> replicated-state latency probe (client): first time our own body
@@ -675,6 +688,39 @@ func _process(_delta: float) -> void:
 	if not me:
 		_goal.text = ""
 		_banked_label.visible = false
+
+
+## Man down: the downed player is told to wait for a drag; everyone else is told who's
+## down and where, and walked through dragging them to the wagon.
+func _update_man_down(me: Node3D) -> void:
+	var crew := get_tree().get_nodes_in_group("crew")
+	var flat := func(a: Vector3, b: Vector3) -> int: return roundi(Vector2(a.x - b.x, a.z - b.z).length())
+	if me.downed:
+		_pry_box.visible = false
+		if crew.size() > 1:
+			_goal.text = "%s\nYou're down. A mate has to drag you to the wagon (%d m)." \
+				% [me.down_reason, flat.call(me.ragdoll_torso(), ChurchyardMap.WAGON)]
+		else:
+			_goal.text = "%s\nYou're down. With nobody to drag you back, you'll come round at the wagon." % me.down_reason
+		return
+	var mate: Node3D = null
+	var best := INF
+	for p in crew:
+		if p != me and p.downed:
+			var d: float = me.global_position.distance_to(p.ragdoll_torso())
+			if d < best:
+				best = d
+				mate = p
+	if mate == null:
+		return
+	var who: String = mate.display_name()
+	var torso: Vector3 = mate.ragdoll_torso()
+	if me.dragging and best < 3.0:
+		_goal.text = "Keep holding E: drag %s to the wagon by the gate (%d m)" % [who, flat.call(torso, ChurchyardMap.WAGON)]
+	elif best <= Churchyard.DRAG_REACH:
+		_goal.text = "%s is down! Hold E to grab them" % who
+	else:
+		_goal.text = "%s is down! Get to them (%d m) and drag them to the wagon" % [who, flat.call(torso, me.global_position)]
 
 
 ## First night prompts, worked out from replicated state (so they're right for every player):
