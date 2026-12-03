@@ -3,12 +3,11 @@ name: Probe audio sources
 on:
   push:
     branches: [ballast/t46-nathaniel3]
-    paths: [.github/workflows/probe-audio.yml, tools/audio/commons_search.py]
+    paths: [.github/workflows/probe-audio.yml, tools/audio/commons_search.py, tools/audio/freesound_search.py]
 jobs:
   search:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 tools/audio/commons_search.py "gravel footsteps" "walking gravel" "footsteps" "creaking hinge" "squeak" "creak metal" "humming" "hum song" "muttering" \
-            "police whistle" "whistle blow" "referee whistle" "pea whistle" "shout hey" "shout" "yell" "oi"
+          python3 tools/audio/freesound_search.py "footsteps gravel" "walking gravel" "creaking metal handle" "lantern squeak" "squeaky swing" "man humming" "muttering grumbling" "police whistle" "whistle blow long" "pea whistle" "shout hey" "oi shout" "angry man shout"
