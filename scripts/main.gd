@@ -5,6 +5,7 @@ extends Node3D
 ##   --host            host immediately
 ##   --join=ADDR       join ADDR (ip or ip:port) immediately
 ##   --yard            jump straight into the solo physics test yard
+##   --lookdev         open the solo look-dev night plot (with --boot-check: check it loads, then quit)
 ##   --view=plot       captures: hold a high three-quarter camera over the test plot
 ##   --map=plot|churchyard  where Host / Play solo put the crew (default: plot; --bot/--smoke default to churchyard)
 ##   --bot             drive your own player automatically (walk to a grave, dig)
@@ -301,6 +302,11 @@ func _build_menu() -> void:
 	nt_btn.pressed.connect(start_net_test)
 	lan.add_child(nt_btn)
 
+	var lookdev_btn := Button.new()
+	lookdev_btn.text = "Look-dev: night plot"
+	lookdev_btn.pressed.connect(_open_lookdev)
+	_menu.add_child(lookdev_btn)
+
 	var yard_btn := Button.new()
 	yard_btn.text = "Physics test yard (solo)"
 	yard_btn.pressed.connect(_open_test_yard)
@@ -437,6 +443,11 @@ func _leave_session() -> void:
 	Net.leave("You left the session." if not Net.is_host() else "You left. The session ended for everyone.")
 
 
+## The solo look-dev night plot (open grave, dirt pile, lantern, wall, wagon).
+func _open_lookdev() -> void:
+	get_tree().change_scene_to_file("res://scenes/lookdev_plot.tscn")
+
+
 func _open_test_yard() -> void:
 	get_tree().change_scene_to_file("res://scenes/test_yard.tscn")
 
@@ -479,6 +490,9 @@ func _handle_cmdline() -> void:
 		if a.begins_with("--capture-code="):
 			var code := a.get_slice("=", 1)
 			Net.session_started.connect(func(_h): Net.join_code = code; _refresh_code_panel.call_deferred(), CONNECT_DEFERRED)
+	if args.has("--lookdev"): # the look-dev plot runs its own --boot-check
+		_open_lookdev.call_deferred()
+		return
 	if args.has("--boot-check"):
 		_boot_check.call_deferred()
 	for a in args:
