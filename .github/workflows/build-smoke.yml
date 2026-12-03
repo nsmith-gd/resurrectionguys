@@ -74,14 +74,6 @@ jobs:
           if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match 'STILLS|ERROR|OpenGL|Godot Engine' -and $_ -notmatch 'mesh_storage|Parameter "m"' } }
           Get-ChildItem $out -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
           if ((Get-ChildItem $out -Filter *.png -ErrorAction SilentlyContinue).Count -ne 8) { Write-Host "STILLS FAIL (exit $($p.ExitCode))"; exit 1 }
-      - name: TEMP print stills (for the report)
-        continue-on-error: true
-        shell: powershell
-        run: |
-          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'stills') -Filter *.png | ForEach-Object {
-            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
-            for ($i = 0; $i -lt $b.Length; $i += 8000) { Write-Host ("STILLB64 " + $_.Name + " " + $b.Substring($i, [Math]::Min(8000, $b.Length - $i))) }
-          }
       - name: Upload the look-dev stills
         if: always()
         continue-on-error: true

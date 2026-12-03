@@ -21,6 +21,16 @@ def font(size, bold=False):
         return ImageFont.load_default()
 
 
+def fit(im, w, h):
+    """Centre-crop `im` to w:h, then scale to w x h (no stretching)."""
+    r = w / h
+    if im.width / im.height > r:
+        cw = int(im.height * r); im = im.crop(((im.width - cw) // 2, 0, (im.width + cw) // 2, im.height))
+    else:
+        ch = int(im.width / r); im = im.crop((0, (im.height - ch) // 2, im.width, (im.height + ch) // 2))
+    return im.resize((w, h), Image.LANCZOS)
+
+
 def main():
     stills, board_path, out = sys.argv[1], sys.argv[2], sys.argv[3]
     caption = sys.argv[4] if len(sys.argv) > 4 else ""
@@ -33,8 +43,8 @@ def main():
     y0 = 92
     for i, (n, key, label) in enumerate(STILLS):
         x, y = 20 + (i % 2) * (SW + 20), y0 + (i // 2) * (SH + 48)
-        col = Image.open(f"{stills}/still-{n}-{key}-colour.png").convert("RGB").resize((SW, SH), Image.LANCZOS)
-        grey = Image.open(f"{stills}/still-{n}-{key}-greyscale.png").convert("RGB").resize((SW // 4, SH // 4), Image.LANCZOS)
+        col = fit(Image.open(f"{stills}/still-{n}-{key}-colour.png").convert("RGB"), SW, SH)
+        grey = fit(Image.open(f"{stills}/still-{n}-{key}-greyscale.png").convert("RGB"), SW // 4, SH // 4)
         sheet.paste(col, (x, y))
         sheet.paste(grey, (x + SW - SW // 4 - 8, y + 8))
         d.rectangle([x + SW - SW // 4 - 9, y + 7, x + SW - 8, y + 8 + SH // 4], outline=(200, 200, 200))
