@@ -31,16 +31,25 @@ if ! tools/get_steam.sh >> "$LOG" 2>&1; then
   rm -f addons/godotsteam/godotsteam.gdextension   # a .gdextension without its libraries would log load errors
 fi
 
+# Register the extension with the editor up front. Godot 4.3's headless --import hangs when it discovers a
+# brand-new GDExtension mid-scan (it never quits); with it already in .godot/extension_list.cfg it just loads.
+EXT_LIST=.godot/extension_list.cfg; GS_EXT=res://addons/godotsteam/godotsteam.gdextension
+mkdir -p .godot; touch "$EXT_LIST"
+if [ -f addons/godotsteam/godotsteam.gdextension ]; then grep -qxF "$GS_EXT" "$EXT_LIST" || echo "$GS_EXT" >> "$EXT_LIST"
+else grep -vxF "$GS_EXT" "$EXT_LIST" > "$EXT_LIST.tmp" || true; mv "$EXT_LIST.tmp" "$EXT_LIST"; fi
+
 # --- stamp, import, export to build/windows ---------------------------------
 OUT="$ROOT/build/windows"; EXE="$OUT/ResurrectionGuys.exe"
 rm -rf "$OUT"; mkdir -p "$OUT"
 trap 'rm -f "$ROOT/build_info.json"' EXIT
 printf '{"version":"%s","sha":"%s","config":"%s","built":"%s"}\n' "$VERSION" "$SHA" "$CONFIG" "$(date -u +%FT%TZ)" > build_info.json
 step "Importing project"
-tools/godot.sh --headless --import 2>&1 | grep -vE "$NOISE" >> "$LOG" || true
+set +e; timeout 900 tools/godot.sh --headless --import > "$LOG.part" 2>&1; CODE=$?; set -e
+grep -vE "$NOISE" "$LOG.part" >> "$LOG"; rm -f "$LOG.part"
+[ "$CODE" -eq 124 ] && fail "importing the project hung for 15 minutes"
 step "Exporting Windows build to build/windows/"
 MODE=--export-release; [ "$CONFIG" = Development ] && MODE=--export-debug
-set +e; tools/godot.sh --headless "$MODE" Windows "$EXE" > "$LOG.part" 2>&1; CODE=$?; set -e
+set +e; timeout 900 tools/godot.sh --headless "$MODE" Windows "$EXE" > "$LOG.part" 2>&1; CODE=$?; set -e
 grep -vE "$NOISE" "$LOG.part" >> "$LOG"; rm -f "$LOG.part"
 grep -qE "SCRIPT ERROR|Parse Error|Failed to load script" "$LOG" && fail "a game script failed to compile (see SCRIPT ERROR / Parse Error above)"
 [ "$CODE" -eq 0 ] && [ -f "$EXE" ] || fail "Godot export failed (exit code $CODE)"

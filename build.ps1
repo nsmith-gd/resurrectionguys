@@ -55,8 +55,13 @@ function Run($exe, [string[]]$argv) {
   $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
   $quoted = $argv | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
   Add-Content $Log "> $exe $($quoted -join ' ')"
-  $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
+  $p = Start-Process -FilePath $exe -ArgumentList $quoted -NoNewWindow -PassThru `
        -RedirectStandardOutput $out -RedirectStandardError $err
+  if (-not $p.WaitForExit(900000)) {   # 15 min: never hang forever
+    try { $p.Kill() } catch {}
+    Add-Content $Log "(timed out after 15 minutes)"; $p.WaitForExit(); Remove-Item $out, $err -ErrorAction SilentlyContinue; return 124
+  }
+  $p.WaitForExit()
   Get-Content $out, $err | Where-Object { $_ -notmatch 'mesh_storage\.h|Parameter "m" is null|savepack: ' } | Add-Content $Log
   Remove-Item $out, $err -ErrorAction SilentlyContinue
   return $p.ExitCode
@@ -158,6 +163,15 @@ try {
   if (Test-Path $GsExt) { Remove-Item $GsExt -Force }   # a .gdextension without its libraries would log load errors
 }
 
+# Register the extension with the editor up front. Godot 4.3's headless --import hangs when it discovers a
+# brand-new GDExtension mid-scan (it never quits); with it already in .godot/extension_list.cfg it just loads.
+$ExtList = Join-Path $Root '.godot/extension_list.cfg'
+$GsRes = 'res://addons/godotsteam/godotsteam.gdextension'
+New-Item -ItemType Directory -Force (Join-Path $Root '.godot') | Out-Null
+$lines = @(if (Test-Path $ExtList) { Get-Content $ExtList | Where-Object { $_ -and $_ -ne $GsRes } })
+if (Test-Path $GsExt) { $lines += $GsRes }
+[IO.File]::WriteAllText($ExtList, (($lines | ForEach-Object { "$_`n" }) -join ''), (New-Object Text.UTF8Encoding $false))
+
 # --- stamp, import, export to build\windows -----------------------------------
 $Info = Join-Path $Root 'build_info.json'
 $Out = Join-Path $Root 'build/windows'
@@ -170,7 +184,7 @@ try {
   New-Item -ItemType Directory -Force $Out | Out-Null
 
   Step 'Importing project'
-  Run $Godot @('--headless', '--path', $Root, '--import') | Out-Null   # exit code is unreliable on first import; export checks below
+  if ((Run $Godot @('--headless', '--path', $Root, '--import')) -eq 124) { Fail 'Importing the project hung for 15 minutes.' }   # other exit codes are unreliable on first import; export checks below
   Step 'Exporting Windows build to build\windows'
   $mode = if ($Config -eq 'Development') { '--export-debug' } else { '--export-release' }
   $code = Run $Godot @('--headless', '--path', $Root, $mode, 'Windows', $Exe)
