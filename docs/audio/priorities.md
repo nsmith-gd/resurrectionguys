@@ -26,7 +26,23 @@ write "none" if something genuinely does not apply.
 | **Carry distance** | How far away a player can still pick it out, in metres. |
 | **Ducks / ducked by** | What it pushes down in the mix while it plays, and what pushes it down. |
 
-Tiers group ranks by threat type. Tier 1 is the restless dead.
+Tiers group ranks by threat type. Tier 1 is the restless dead; tier 2 is the night watch; tier 3 is survival feedback (the noise the crew makes and how the night is going); tier 4 is the churchyard ambience everything else sits on.
+Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rules** at the end.
+
+## Rank at a glance
+
+| Rank | Cue | Tier | Carry |
+|---|---|---|---|
+| 1 | Creature hunting | 1 | 30 m |
+| 2 | Spotted alarm | 2 | 60 m |
+| 3 | Creature rising | 1 | 40 m |
+| 4 | Coffin stirring | 1 | 8 m |
+| 5 | Watchman approaching | 2 | 35 m |
+| 6 | Crewmate down | 3 | 50 m (+ UI for the whole crew) |
+| 7 | Lid crack | 3 | 30 m |
+| 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers |
+| 9 | Rising night | 3 | UI / ambient, everywhere |
+| 10 | Churchyard night bed | 4 | bed everywhere; bell 80 m, horse 25 m |
 
 ---
 
@@ -50,11 +66,11 @@ from each other so a player knows, without looking, which stage they are in:
 | **Carry distance** | 30 m (heard well before it reaches you; louder and faster within 10 m). |
 | **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient wind and all lower-rank cues by about half. Ducked by nothing. |
 
-### Rank 2: Creature rising
+### Rank 3: Creature rising
 
 | Field | Value |
 |---|---|
-| **Rank** | 2 |
+| **Rank** | 3 |
 | **Cue** | Creature rising |
 | **What the player hears** | The lid splits with a long wet-wood splinter, then a big, theatrical, yawning groan, like an old man getting out of a very low armchair, ending in a joint-pop and an indignant "hmph". Signature: wood splintering plus the long rising yawn; it is one event, about 2 seconds, not a loop. |
 | **Decision it drives** | Drop the shovel and scatter, away from the open grave. Do not stand in the pit. |
@@ -62,13 +78,13 @@ from each other so a player knows, without looking, which stage they are in:
 | **Where** | The grave whose lid was just cracked. |
 | **Night phase** | Mid, late. |
 | **Carry distance** | 40 m (the whole crew should hear it from anywhere in a corner of the churchyard, so the ones away from the grave know to keep clear). |
-| **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient and Coffin stirring by about half for its 2 seconds. Ducked by Creature hunting. |
+| **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient and Coffin stirring by about half for its 2 seconds. Ducked by Creature hunting and Spotted alarm. |
 
-### Rank 3: Coffin stirring
+### Rank 4: Coffin stirring
 
 | Field | Value |
 |---|---|
-| **Rank** | 3 |
+| **Rank** | 4 |
 | **Cue** | Coffin stirring |
 | **What the player hears** | Muffled knocking from under the soil, polite and irregular, like someone knocking on a door they suspect is the wrong door ("tok ... tok-tok ... tok?"). Occasionally a muffled cough. Gets clearer the deeper the dig. Signature: dull, low, muffled knocks coming from below the player's feet; it is the only cue that comes up through the ground. |
 | **Decision it drives** | Stop digging. Skip this grave, or decide as a crew to press on and crack it anyway. |
@@ -76,7 +92,146 @@ from each other so a player knows, without looking, which stage they are in:
 | **Where** | A grave being dug whose occupant is restless. Can be faintly heard when reading the grave, before the first shovel goes in. |
 | **Night phase** | Early, mid, late (not dawn). |
 | **Carry distance** | 8 m (only the diggers and whoever stands at the graveside hear it; the digger has to tell the crew). |
-| **Ducks / ducked by** | Ducks ambient wind slightly so the knocks read. Ducked by Creature rising and Creature hunting. Never ducked by digging: the shovel sound ducks itself under the knocks when both play. |
+| **Ducks / ducked by** | Ducks ambient wind slightly so the knocks read. Ducked by Creature hunting, Spotted alarm and Creature rising. Not ducked by Watchman approaching (one comes up through the ground, the other from along the path, so both stay readable). Never ducked by digging: the shovel sound ducks itself under the knocks when both play. |
+
+---
+
+## Tier 2: the night watch
+
+The watchman is a man with a lantern, a whistle and a strong sense of grievance. He is
+heard long before he is seen, and when he sees you, everyone knows.
+The two watch cues must not be mistaken for the dead: **the watch is metal and gravel
+and a human voice; the dead are wood, soil and wheezing.**
+
+### Rank 2: Spotted alarm
+
+| Field | Value |
+|---|---|
+| **Rank** | 2 |
+| **Cue** | Spotted alarm |
+| **What the player hears** | A shrill, slightly out-of-breath police-rattle whistle (two long blasts), then the watchman bellowing a pompous "OI! RESURRECTIONISTS!" with his voice cracking on the last word. Signature: the whistle; it is the only high-pitched, piercing sound in the churchyard. |
+| **Decision it drives** | Run, you're about to go down. Get out of the light now; drop what you're dragging if you have to. |
+| **World or UI** | World-positioned, on the watchman, so everyone can tell which way to run from. A short flat UI sting under it for the player who was spotted, so they know it's them. |
+| **Where** | Wherever the watchman is on his patrol loop when a player steps into his lantern cone; most often on the route between the graves and the wagon. |
+| **Night phase** | Mid, late, dawn (the watch wakes after the first graves; at dawn he is at his most alert). |
+| **Carry distance** | 60 m (the whole churchyard: every player hears it wherever they are). |
+| **Ducks / ducked by** | Ducks everything except Creature hunting, by about half, for its 3 seconds: digging, shovel, cart, ambient, Creature rising, Coffin stirring, Watchman approaching. Ducked by Creature hunting only. |
+
+### Rank 5: Watchman approaching
+
+| Field | Value |
+|---|---|
+| **Rank** | 5 |
+| **Cue** | Watchman approaching |
+| **What the player hears** | A slow, regular crunch of boots on gravel, plus the lantern's squeaky iron handle creaking on every swing, and now and then the watchman humming a tuneless hymn to himself or muttering ("...bloody students..."). Signature: the creak-crunch pair on a walking rhythm, steady and unhurried, plainly human, never wheezy. |
+| **Decision it drives** | Kill your light, hide the cart, lie down and play dead among the bodies until he's passed. |
+| **World or UI** | World-positioned, on the watchman as he walks. |
+| **Where** | Along his patrol loop: the gravel path round the church and past the wagon gate. |
+| **Night phase** | Mid, late, dawn. |
+| **Carry distance** | 35 m: footsteps and creak carry about three times further than his lantern cone (about 12 m), so players always hear him before he can see them. The humming carries only 15 m, so hearing the hymn means he's close. |
+| **Ducks / ducked by** | Ducks ambient wind slightly so the footsteps read. Ducked by Creature hunting, Spotted alarm and Creature rising. Does not duck Coffin stirring and is not ducked by it. |
+
+---
+
+## Tier 3: survival feedback
+
+Tier 1 and 2 are things that happen *to* the crew. Tier 3 is the crew hearing itself:
+the noise they make, a mate in trouble, and how late it's getting. These sounds are
+also what the dead and the watch "hear", so each one states who else is listening and
+from how far. Hearing radii below are for the game, not the mix: inside the radius,
+the watchman turns toward the sound or a restless occupant may stir.
+
+### Rank 6: Crewmate down
+
+Covers: Man down.
+
+| Field | Value |
+|---|---|
+| **Rank** | 6 |
+| **Cue** | Crewmate down |
+| **What the player hears** | In the world: a heavy sack-of-potatoes thud as the body hits the ground, then a long, deflating, self-pitying groan ("ohhhh... not again...") that repeats softly every few seconds while they lie there. In everyone's ears: a short flat sting, two descending notes on an out-of-tune church organ, so the whole crew knows someone is down even if they're across the churchyard. Signature: the organ sting; no other cue uses it. |
+| **Decision it drives** | Go and get them: drag the downed mate to the wagon to bring them back. |
+| **World or UI** | Both: world-positioned thud and repeating groan at the downed player (so you can find them in the dark), plus a UI sting heard by every crew member. |
+| **Where** | Wherever the player went down: usually at a grave or on the route to the wagon. |
+| **Night phase** | Early, mid, late, dawn. |
+| **Carry distance** | Thud and groan 50 m (findable from anywhere in the churchyard; louder as you close in). The UI sting has no distance: everyone hears it. Hearing radius for others: none (a downed player draws no extra attention; the dead and the watch are already busy). |
+| **Ducks / ducked by** | Ducks dig noise, rising night and ambient for the 1 second of the sting. Ducked by Creature hunting, Spotted alarm and Creature rising. The repeating groan is never fully pushed down, so the downed player can always be found. |
+
+### Rank 7: Lid crack
+
+Covers: Crack the lid.
+
+| Field | Value |
+|---|---|
+| **Rank** | 7 |
+| **Cue** | Lid crack |
+| **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid clattering aside. Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
+| **Decision it drives** | Is everyone ready before we open it? Get the cart close, get mates clear of the pit, decide who runs if it wakes. |
+| **World or UI** | World-positioned, at the coffin. |
+| **Where** | The grave being opened. |
+| **Night phase** | Early, mid, late, dawn. |
+| **Carry distance** | 30 m for players. Who else hears it: **the dead**: always wakes a stirring occupant in this coffin, and has a 1 in 3 chance to start stirring in any restless grave within 6 m; **the watch**: hears it from 25 m and turns toward it. |
+| **Ducks / ducked by** | Ducks dig noise and ambient briefly on the pop. Ducked by Creature hunting, Spotted alarm and Creature rising (which plays on top if the occupant wakes). |
+
+### Rank 8: Dig noise
+
+| Field | Value |
+|---|---|
+| **Rank** | 8 |
+| **Cue** | Dig noise |
+| **What the player hears** | Each digger: shovel bite into wet soil, a scrape, the thump of earth thrown on the pile, plus heavy breathing that gets more theatrical the longer they dig. Each digger has a slightly different rhythm, so two diggers clatter out of step and three sounds like a brass band warming up. Signature: the out-of-step chorus; more shovels plainly sounds like more noise. |
+| **Decision it drives** | How many of us dig at once? More diggers is faster but louder. |
+| **World or UI** | World-positioned, at the grave, one source per digger. |
+| **Where** | Any grave being dug. |
+| **Night phase** | Early, mid, late, dawn. |
+| **Carry distance** | 20 m for players. Who else hears it: **the watch**: 15 m for one digger, +8 m for each extra digger (2 = 23 m, 3 = 31 m, cap 40 m); **the dead**: 8 m for one digger, +4 m per extra digger; a restless occupant within that radius may start stirring. |
+| **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. Ducks itself under Coffin stirring so the knocks always read. |
+
+### Rank 9: Rising night
+
+Covers: The rising night.
+
+| Field | Value |
+|---|---|
+| **Rank** | 9 |
+| **Cue** | Rising night |
+| **What the player hears** | A low ambient layer that steps up in clear stages, each step a noticeable change, not a slow creep. **Early**: crickets and a contented, slightly smug owl. **Mid**: crickets thin out, a fussy creaking of trees, a crow complaining. **Late**: the crickets are gone, a distant dog won't stop barking, and a slow two-note tick like a mantel clock. **Dawn warning** (last minute): the first cockerel, badly out of tune, crowing again every 15 seconds. Each grave dug also nudges it up within its stage (more barking, faster tick), since attention never drops. Signature: the clock tick and the cockerel; you can tell the stage with your eyes closed. |
+| **Decision it drives** | Press on or bank the cart? A step up is the cue for the crew argument. |
+| **World or UI** | UI / ambient: heard everywhere, not from a place. |
+| **Where** | Everywhere in the churchyard. |
+| **Night phase** | Early, mid, late, dawn (one stage each). |
+| **Carry distance** | Everywhere (no distance). Who else hears it: no one; it is for the crew only. |
+| **Ducks / ducked by** | Ducks nothing. Ducked by every cue ranked above it. The stage change itself plays at full level for 2 seconds so it's never missed. |
+
+---
+
+## Tier 4: churchyard ambience
+
+The bed is what the churchyard sounds like when nothing is happening. Its job is to
+make the place feel like a cold, slightly ridiculous 1820s night, and to get out of
+the way of everything above it. It carries no threat; two parts of it are landmarks.
+
+### Rank 10: Churchyard night bed
+
+| Field | Value |
+|---|---|
+| **Rank** | 10 |
+| **Cue** | Churchyard night bed |
+| **What the player hears** | **The bed** (not from anywhere): a soft, gusty wind through yew trees and over headstones, with leaves skittering now and then, and a distant owl hooting at long, irregular gaps. **Church bell** (world-positioned): one deep, slightly cracked bell tolling the hour from the tower, with a lazy wobble on the last stroke. **Wagon horse** (world-positioned): a bored horse at the wagon, snorting, shifting its hooves, jingling its harness and occasionally letting out a long, judgemental sigh. Signature: wind + owl is "nothing is happening"; the bell and the horse are the only sounds that tell you where things are. |
+| **Decision it drives** | None by itself: it's the quiet that makes every other cue stand out. The bell and horse help with where am I: the bell marks the church and how far through the night it is; the horse marks the wagon in the dark, so the crew can haul toward it by ear. |
+| **World or UI** | Wind and owl: the bed, heard everywhere, not from a place. Church bell: world-positioned at the church tower. Wagon horse: world-positioned at the wagon. |
+| **Where** | Bed: the whole churchyard. Bell: the church tower. Horse: the wagon spot by the gate. |
+| **Night phase** | Early, mid, late, dawn. The bell tolls the hour (and once at each phase change); the horse is there all night. |
+| **Carry distance** | Bed: everywhere. Church bell: 80 m (the whole churchyard and beyond). Wagon horse: 25 m (you hear it as you get near the wagon, not from the far graves). Hearing radius for the dead and the watch: none; the night itself draws no attention. |
+| **Ducks / ducked by** | Ducks nothing. Ducked by everything in tiers 1-3 (see the headroom rules below). |
+
+### Headroom rules for the bed
+
+1. **Always below tiers 1-3.** At its normal level the bed is quieter than the quietest tier 1-3 cue at the edge of its carry distance. If a player can hear a cue at all, the bed never covers it. The coffin stirring knock (8 m, the quietest threat) is the yardstick.
+2. **Ducks hard under tiers 1 and 2.** While Creature hunting, Spotted alarm, Creature rising, Coffin stirring (for players within its 8 m) or Watchman approaching is playing, the whole bed drops to about a quarter of its level, bell and horse included. It comes back over about 2 seconds after the cue ends, so the threat leaves a silence behind it.
+3. **Ducks gently under tier 3.** Under Crewmate down, Lid crack and Dig noise the bed drops to about half. Rising night is designed to sit alongside it and doesn't duck it.
+4. **Thins out as the night gets later.** Early: full bed, wind and owl and all. Mid: the owl hoots less often. Late: the owl is gone and the wind drops to a thin whistle, so the churchyard sounds emptier and the crew's own noise sounds louder. Dawn: almost just the horse and the odd gust. The bell stays at full strength all night.
+5. **The horse is never silenced.** The horse is ducked like the rest of the bed, but never fully silenced, so a crew hauling the cart can still find the wagon by ear during a chase.
 
 ---
 
@@ -84,3 +239,7 @@ from each other so a player knows, without looking, which stage they are in:
 
 - Higher rank always wins the mix when cues overlap. Lower-rank cues are pushed down, never cut, so the player still knows they're there.
 - Tier 1 ranks run hunting > rising > stirring: the closer a threat is to catching someone, the louder it is in the mix.
+- **Creature vs watch, when both are live:** the dead outrank the watch only when they are actually coming for you. Creature hunting (rank 1) beats everything, including the Spotted alarm, because being caught by the dead is the faster way to go down and the alarm's message ("run") is the same anyway. The Spotted alarm (rank 2) beats every other creature cue: if the watch has seen you, that matters more than a lid splitting or a knock underground. A watchman merely walking past (rank 5) sits below all three creature cues: he is a slow, avoidable threat, and the crew must never miss the dead because of his footsteps.
+- **Tier 3 sits below all of tiers 1 and 2.** Feedback about the crew never hides a threat. Inside tier 3, a mate going down beats everything, then the lid, then digging, then the night layer.
+- **Tier 4 sits below everything.** The night bed never covers a cue from tiers 1-3; see its headroom rules.
+- In one line: **hunting > spotted > rising > stirring > approaching > crewmate down > lid crack > dig noise > rising night > night bed.**
