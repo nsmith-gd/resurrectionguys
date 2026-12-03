@@ -85,6 +85,23 @@ if ($Sha) {
 $Name = "ResurrectionGuys-$Version-$Sha" + $(if ($Config -eq 'Development') { '-dev' } else { '' })
 Step "Building $Name ($Config)"
 
+# --- the browser game (Ballast's Play build): index.html + web/ into builds\ ----------
+# Ballast's Play button opens builds\index.html. Copied first and with no engine needed, so it
+# is there even if the Godot part below fails. Every path inside stays relative.
+Step 'Copying the browser game (index.html) into builds'
+try {
+  $WebOut = Join-Path $Builds 'web'
+  if (Test-Path $WebOut) { Remove-Item $WebOut -Recurse -Force }
+  Copy-Item (Join-Path $Root 'index.html') $Builds -Force
+  Copy-Item (Join-Path $Root 'web') $WebOut -Recurse -Force
+  $built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  [IO.File]::WriteAllText((Join-Path $Builds 'build-info.js'),
+    "window.RG_BUILD = { version: '$Version', sha: '$Sha', built: '$built' };`n", (New-Object Text.UTF8Encoding $false))
+  foreach ($f in 'index.html', 'build-info.js', 'web\plot.js', 'web\vendor\three.module.min.js', 'web\vendor\rapier.es.js') {
+    if (-not (Test-Path (Join-Path $Builds $f))) { Fail "browser game file missing from builds: $f" }
+  }
+} catch { Fail "Could not copy the browser game into builds: $($_.Exception.Message)" }
+
 # --- Godot editor + export templates (pinned, downloaded once) ----------------
 $BinDir = Join-Path $Root '.godot-bin'
 New-Item -ItemType Directory -Force $BinDir | Out-Null

@@ -127,6 +127,8 @@ jobs:
           npm install --no-save --silent playwright@1.49.1
           npx playwright install --with-deps chromium > /dev/null
           node tests/web-build.test.cjs
+      - name: Ballast build (builds/index.html) boots to "Click to start" and shows errors on screen
+        run: node tests/web-boot.test.cjs --dir builds
       - name: Summary
         if: always()
         run: |
