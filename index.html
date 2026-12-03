@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resurrection Guys — plot scene</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1026; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
+  #hud { position: fixed; left: 12px; top: 10px; color: #dcd2ba; font: 13px/1.4 monospace;
+         text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
+  #hud b { color: #f2a144; }
+</style>
+<script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="hud">Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span></div>
+<script type="module" src="./web/plot.js"></script>
+</body>
+</html>
