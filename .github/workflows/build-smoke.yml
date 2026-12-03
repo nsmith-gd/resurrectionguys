@@ -11,6 +11,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  RG_REQUIRE_STEAM: "1"   # CI must bundle GodotSteam (build.sh/build.ps1 only warn without it)
+
 concurrency:
   group: build-smoke-${{ github.ref }}
   cancel-in-progress: true
@@ -43,13 +46,17 @@ jobs:
           $p = Start-Process (Join-Path $test 'ResurrectionGuys.exe') -ArgumentList '--headless','--log-file',$log,'--','--boot-check' -Wait -PassThru
           $text = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
           $text -split "`n" | Where-Object { $_ -match 'BOOT CHECK|SCRIPT ERROR|Parse Error|ERROR' -and $_ -notmatch 'mesh_storage|Parameter "m"' }
+          foreach ($f in 'ResurrectionGuys.exe', 'steam_api64.dll', 'libgodotsteam.windows.template_release.x86_64.dll', 'steam_appid.txt') {
+            if (-not (Test-Path (Join-Path $test $f))) { Write-Host "SMOKE FAIL: $zip is missing $f"; exit 1 }
+          }
+          if ($text -notmatch 'steam=loaded') { Write-Host '--- boot log ---'; $text; Write-Host 'SMOKE FAIL: the GodotSteam extension did not load next to the exe'; exit 1 }
           if ($p.ExitCode -ne 0 -or $text -notmatch 'BOOT CHECK PASS' -or $text -match 'SCRIPT ERROR|Parse Error') {
             Write-Host '--- boot log ---'; $text
             Write-Host "SMOKE FAIL: $zip did not boot into the plot (exit $($p.ExitCode))"
             exit 1
           }
           Write-Host "SMOKE PASS: $zip boots into the plot"
-          "### Windows build smoke: PASS`n``$zip`` boots into the greybox plot." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "### Windows build smoke: PASS`n``$zip`` boots into the greybox plot with the Steam runtime loaded (no Steam client)." | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Build log
         if: always()
         shell: powershell

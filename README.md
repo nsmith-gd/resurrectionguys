@@ -14,7 +14,7 @@ its tested zip as the `windows-build` artifact.
 
 1. Unzip anywhere and run `ResurrectionGuys.exe` (Windows 10/11, nothing to install). If Windows SmartScreen
    warns about an unknown app, click **More info → Run anyway** (the build isn't code-signed yet).
-2. The main menu opens. The top-right corner shows the version, e.g. `v0.1.0-a0a4e0f`, which matches the zip name.
+2. The main menu opens. The top-right corner shows the version, e.g. `v0.1.0 (a0a4e0f)`, which matches the zip name.
 3. **Solo:** click **Play solo (mates can still join)**. You start in the greybox plot.
    WASD walk, Shift jog, Space jump, hold left mouse at a grave to dig, hold E at the coffin to pry the lid, Esc pause.
 4. **With a mate:** one player clicks **Host (port 24680)**. The other types the host's IP address in the box and
@@ -35,30 +35,36 @@ tools/godot.sh              # runs the game
 Windows/macOS: install [Godot 4.3-stable](https://godotengine.org/download/archive/4.3-stable/), open `project.godot`, press **F5**.
 Or set `GODOT=/path/to/godot` and use the `tools/*.sh` scripts from Git Bash.
 
-### Standalone builds
+## One-step build
 
 ```bash
-tools/get_godot.sh --templates   # one-off, ~1 GB of export templates
-tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build/windows/ResurrectionGuys.exe
+./build.sh                       # Linux/macOS/CI, Shipping -> builds/ResurrectionGuys-<version>-<gitsha>.zip
+./build.sh Development           # debug export (console + error output) -> ...-<gitsha>-dev.zip
 ```
-
-## One-step Windows package build
-
 ```powershell
-.\build.cmd                       # same as build.ps1, but works on stock Windows (bypasses the .ps1 execution policy); double-clickable
-.\build.ps1                       # Shipping build  -> builds\ResurrectionGuys-<version>-<gitsha>.zip
-.\build.ps1 -Config Development   # debug build     -> builds\ResurrectionGuys-<version>-<gitsha>-dev.zip
+.\build.cmd                       # Windows: runs build.ps1 on stock Windows (bypasses the .ps1 execution policy); double-clickable
+.\build.ps1 -Config Shipping      # or Development; same steps and output as build.sh
 .\build.ps1 -Release              # also upload the zip as a GitHub release (needs gh, logged in)
 ```
 
-Linux/macOS/CI: `./build.sh [Shipping|Development]` (same output). Needs only git and an internet connection on
-the first run: the script fetches the pinned Godot 4.3 editor and export templates (~1 GB) itself, so any teammate
-gets the same build from the same commit. `builds/latest.txt` names the newest zip; `builds/build.log` has the full engine output, and a failed build prints `BUILD FAILED` with its last 40 lines.
+Needs only git and an internet connection on the first run. Both scripts do the same steps:
 
-The zip is self-contained: unzip and run `ResurrectionGuys.exe`, which opens straight to the main menu.
-The version (from `VERSION`) and git sha are stamped into the build and shown in the top-right corner;
-a `-dirty` suffix means the build had uncommitted changes. Steam runtime: files placed in `third_party/steam/win64/`
-(GodotSteam + `steam_api64.dll`) are copied next to the exe, with `steam_appid.txt` = 480 (Spacewar dev App ID).
+1. Fetch the pinned Godot 4.3-stable editor and export templates (~1 GB, cached in `.godot-bin/` and Godot's
+   template folder) and the pinned GodotSteam GDExtension (SHA-256 checked, into `addons/godotsteam/`, see its README).
+2. Write the version (`VERSION`) and git short sha into a generated `build_info.json` (gitignored, packed into the game).
+3. Export the Windows build to `build/windows/`. Godot puts the GodotSteam DLL and `steam_api64.dll` next to the exe.
+   The script adds `steam_appid.txt` (480, Valve's Spacewar dev App ID).
+4. Boot the exported game headless. It must reach the menu and the plot with the menu showing `v<version> (<sha>)`,
+   or the build fails.
+5. Zip `build/windows/` as `builds/ResurrectionGuys-<version>-<gitsha>.zip`. `builds/latest.txt` names it.
+
+`builds/build.log` has the full engine output. A failed build prints `BUILD FAILED` with its last 40 lines.
+A `-dirty` sha means the build had uncommitted changes. If GodotSteam can't be downloaded, the build still
+succeeds without the Steam runtime and says so (set `RG_REQUIRE_STEAM=1` to make that an error, as CI does).
+Nothing initialises Steam yet (lobbies are #42), so the game runs the same with or without the Steam client.
+
+The zip is self-contained: unzip it anywhere and run `ResurrectionGuys.exe`, which opens straight to the main menu
+with the version in the top-right corner (`dev` instead of a sha when run from the editor).
 
 ## Playing together (L0: direct connect)
 
