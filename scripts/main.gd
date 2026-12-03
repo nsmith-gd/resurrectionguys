@@ -675,9 +675,7 @@ func _process(_delta: float) -> void:
 			_pry_bar.value = _yard.depths[grave]
 			_pry_label.text = "Digging..." if me.digging else "Hold left mouse to dig"
 		_update_first_night(me, _delta)
-		if me.downed:
-			_pry_box.visible = false
-			_goal.text = "%s\nYou're down. If the whole crew goes down, you all come round at the wagon." % me.down_reason
+		_update_man_down(me)
 		if not me.mouse_captured() and not _pause.visible:
 			_hud.text += "\nClick to look around: WASD walk, Shift jog, Space jump, hold left mouse to dig, Esc pause"
 		# Input -> replicated-state latency probe (client): first time our own body
@@ -690,6 +688,39 @@ func _process(_delta: float) -> void:
 	if not me:
 		_goal.text = ""
 		_banked_label.visible = false
+
+
+## Man down: the downed player is told to wait for a drag; everyone else is told who's
+## down and where, and walked through dragging them to the wagon.
+func _update_man_down(me: Node3D) -> void:
+	var crew := get_tree().get_nodes_in_group("crew")
+	var flat := func(a: Vector3, b: Vector3) -> int: return roundi(Vector2(a.x - b.x, a.z - b.z).length())
+	if me.downed:
+		_pry_box.visible = false
+		if crew.size() > 1:
+			_goal.text = "%s\nYou're down. A mate has to drag you to the wagon (%d m)." \
+				% [me.down_reason, flat.call(me.ragdoll_torso(), ChurchyardMap.WAGON)]
+		else:
+			_goal.text = "%s\nYou're down. With nobody to drag you back, you'll come round at the wagon." % me.down_reason
+		return
+	var mate: Node3D = null
+	var best := INF
+	for p in crew:
+		if p != me and p.downed:
+			var d: float = me.global_position.distance_to(p.ragdoll_torso())
+			if d < best:
+				best = d
+				mate = p
+	if mate == null:
+		return
+	var who: String = mate.display_name()
+	var torso: Vector3 = mate.ragdoll_torso()
+	if me.dragging and best < 3.0:
+		_goal.text = "Keep holding E: drag %s to the wagon by the gate (%d m)" % [who, flat.call(torso, ChurchyardMap.WAGON)]
+	elif best <= Churchyard.DRAG_REACH:
+		_goal.text = "%s is down! Hold E to grab them" % who
+	else:
+		_goal.text = "%s is down! Get to them (%d m) and drag them to the wagon" % [who, flat.call(torso, me.global_position)]
 
 
 ## First night prompts, worked out from replicated state (so they're right for every player):
