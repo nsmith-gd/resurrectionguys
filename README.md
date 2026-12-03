@@ -25,6 +25,7 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 ## One-step Windows package build
 
 ```powershell
+.\build.cmd                       # same as build.ps1, but works on stock Windows (bypasses the .ps1 execution policy); double-clickable
 .\build.ps1                       # Shipping build  -> builds\ResurrectionGuys-<version>-<gitsha>.zip
 .\build.ps1 -Config Development   # debug build     -> builds\ResurrectionGuys-<version>-<gitsha>-dev.zip
 .\build.ps1 -Release              # also upload the zip as a GitHub release (needs gh, logged in)
@@ -32,10 +33,10 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 
 Linux/macOS/CI: `./build.sh [Shipping|Development]` (same output). Needs only git and an internet connection on
 the first run: the script fetches the pinned Godot 4.3 editor and export templates (~1 GB) itself, so any teammate
-gets the same build from the same commit. `builds/latest.txt` names the newest zip.
+gets the same build from the same commit. `builds/latest.txt` names the newest zip; `builds/build.log` has the full engine output, and a failed build prints `BUILD FAILED` with its last 40 lines.
 
 The zip is self-contained: unzip and run `ResurrectionGuys.exe`, which opens straight to the main menu.
-The version (from `VERSION`) and git sha are stamped into the build and shown in the menu's bottom-right corner;
+The version (from `VERSION`) and git sha are stamped into the build and shown in the top-right corner;
 a `-dirty` suffix means the build had uncommitted changes. Steam runtime: files placed in `third_party/steam/win64/`
 (GodotSteam + `steam_api64.dll`) are copied next to the exe, with `steam_appid.txt` = 480 (Spacewar dev App ID).
 
