@@ -49,9 +49,22 @@ var _host_steam_id := 0
 var _finding := "" # code being looked up
 var _find_serial := 0
 var _udp_dev := false
+## Net Test: when true, the next host/join wraps its connection in a LagPeer driven by
+## lag_settings (sliders on the F4 panel). Off for normal play.
+var lag_enabled := false
+var lag_settings := {"latency_ms": 0.0, "jitter_ms": 0.0, "loss_pct": 0.0}
+## Running count of position corrections / desyncs. Smoothing code may add to it
+## (Net.corrections += 1); the F3 overlay also counts visible snaps itself.
+var corrections := 0
+var session_started_usec := 0
+var overlay: Node
 
 
 func _ready() -> void:
+	overlay = preload("res://scripts/net/net_overlay.gd").new()
+	overlay.name = "NetOverlay"
+	add_child(overlay)
+	session_started.connect(func(_h): session_started_usec = Time.get_ticks_usec())
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -247,7 +260,7 @@ func _on_lobby_joined(lobby: int, _perms: int, _locked: bool, response: int) -> 
 	wire.accept_only = [owner]
 	var peer := MessagePeer.new()
 	peer.create_client(wire, owner)
-	multiplayer.multiplayer_peer = peer
+	multiplayer.multiplayer_peer = _wrap(peer)
 	transport_name = "steam"
 	status_changed.emit("Connecting to %s..." % steam.getFriendPersonaName(owner))
 	print("[Net] joined lobby %d (code %s), connecting to host %d" % [lobby, join_code, owner])
@@ -257,8 +270,8 @@ func _on_lobby_chat_update(lobby: int, changed: int, _by: int, state: int) -> vo
 	if lobby != lobby_id or state & 1: # 1 = entered; the transport handles arrivals
 		return
 	# left / disconnected / kicked / banned
-	var peer := multiplayer.multiplayer_peer
-	if peer is MessagePeer:
+	var peer := message_peer()
+	if peer:
 		peer.drop_address(changed)
 
 
@@ -313,24 +326,44 @@ func join(address: String) -> Error:
 			return err
 		var mp := MessagePeer.new()
 		mp.create_client(wire, port)
-		multiplayer.multiplayer_peer = mp
+		multiplayer.multiplayer_peer = _wrap(mp)
 		transport_name = "udp-dev"
 		print("[Net] joining (udp dev wire) port %d" % port)
 		return OK
 	var result: Array = EnetTransport.create_client(ip, port)
 	if result[0] != OK:
 		return result[0]
-	multiplayer.multiplayer_peer = result[1]
+	multiplayer.multiplayer_peer = _wrap(result[1])
 	transport_name = "enet"
 	print("[Net] joining %s:%d" % [ip, port])
 	return OK
 
 
 func _start_host(peer: MultiplayerPeer, tname: String) -> void:
-	multiplayer.multiplayer_peer = peer
+	multiplayer.multiplayer_peer = _wrap(peer)
 	transport_name = tname
 	in_session = true
 	session_started.emit(true)
+
+
+func _wrap(peer: MultiplayerPeer) -> MultiplayerPeer:
+	if not lag_enabled:
+		return peer
+	print("[Net] lag simulation on (Net Test)")
+	return LagPeer.new(peer, lag_settings)
+
+
+## The LagPeer in use, or null.
+func lag_peer() -> LagPeer:
+	return multiplayer.multiplayer_peer as LagPeer
+
+
+## The online-transport peer in use (under a LagPeer too), or null.
+func message_peer() -> MessagePeer:
+	var p := multiplayer.multiplayer_peer
+	if p is LagPeer:
+		p = p.inner
+	return p as MessagePeer
 
 
 func leave(reason: String = "left") -> void:
@@ -366,9 +399,9 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
-	var peer := multiplayer.multiplayer_peer
+	var peer := message_peer()
 	var why := "Could not reach the host."
-	if peer is MessagePeer and peer.reject_reason != "":
+	if peer and peer.reject_reason != "":
 		why = peer.reject_reason
 	print("[Net] connection failed: %s" % why)
 	_leave_lobby()

@@ -21,7 +21,7 @@ echo "== online transport smoke test (Steam's MessagePeer over a localhost UDP w
 sleep 1
 "$G" --headless -- --join=127.0.0.1 --net=udp --bot --smoke --smoke-players=3 --smoke-linger=4 >"$LOG/uclient.log" 2>&1 & CP=$!
 sleep 3
-"$G" --headless -- --join=127.0.0.1 --net=udp --bot --smoke --smoke-players=3 --smoke-after=5 >"$LOG/ulate.log" 2>&1 & LP=$!
+"$G" --headless -- --join=127.0.0.1 --net=udp --bot --smoke --smoke-players=3 --smoke-after=5 --smoke-linger=4 >"$LOG/ulate.log" 2>&1 & LP=$!
 set +e; wait $LP; L=$?; wait $CP; C=$?; wait $HP; H=$?; set -e
 grep -h -E "SMOKE|Smoke|SCRIPT ERROR" "$LOG/uhost.log" "$LOG/uclient.log" "$LOG/ulate.log" || true
 if [ $H -ne 0 ] || [ $C -ne 0 ] || [ $L -ne 0 ] || grep -q "SCRIPT ERROR" "$LOG"/u*.log; then echo "CHECK FAILED (logs in $LOG)"; exit 1; fi
