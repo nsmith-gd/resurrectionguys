@@ -19,8 +19,9 @@ const DT = 1 / 60;
  * @param opts.dig null for the night plot's ready-dug grave, or { seconds, done } to dig the marked grave
  *                 (GraveDig owns the fill, mound, spoil heap and coffin colliders; the body waits in the coffin)
  * @param opts.canDig (eye) => bool: is the local player in place to dig (held left mouse digs instead of grabbing)
+ * @param opts.canPry () => bool: is the local player at the coffin (rim or pit) to crack the lid with held E
  */
-export async function setupBodies({ scene, layout, blockers, materials, dom, dig: digOpts = null, canDig = () => false }) {
+export async function setupBodies({ scene, layout, blockers, materials, dom, dig: digOpts = null, canDig = () => false, canPry = () => false }) {
   const RAPIER = await initRapier();
   const { PIT, MOUND, WAGON } = layout;
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -66,8 +67,14 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   const view = new RagdollView(scene, { material: materials.body, headMaterial: materials.head });
   for (const m of view.meshes) { m.castShadow = true; m.receiveShadow = true; }
   // Still buried: frozen and hidden in the closed coffin until the lid comes off.
-  const buried = dig && dig.state.lidOn;
+  let buried = !!(dig && dig.state.lidOn);
   if (buried) { body.lock(); for (const m of view.meshes) m.visible = false; }
+  // Lid off: the body is there, lying in the coffin, free and ready to grab.
+  if (dig) dig.onLidOff = () => {
+    buried = false;
+    body.reset(spawn.pos, spawn.rot); body.unlock();
+    for (const m of view.meshes) m.visible = true;
+  };
 
   // --- wagon load bed (inside the boards, above the deck) ---
   const delivery = new WagonDelivery(system, {
@@ -75,7 +82,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   });
 
   // --- input: hold left mouse to grab what you're looking at ---
-  let wantGrab = false;
+  let wantGrab = false, wantPry = false;
   dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) wantGrab = true; });
   addEventListener('mouseup', (e) => { if (e.button === 0) wantGrab = false; });
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== dom) wantGrab = false; });
@@ -91,6 +98,8 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     isDigging: () => !!dig?.state.digging,
     get wantGrab() { return wantGrab; },
     setGrab(v) { wantGrab = v; },
+    setPry(v) { wantPry = v; },
+    isPrying: () => !!dig?.state.prying,
     /** Host step(s) for real time dt. eye: { origin, dir, vel } of the local player. */
     tick(dt, eye) {
       acc = Math.min(acc + Math.max(0, dt), 0.25);
@@ -101,6 +110,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
       const dragging = system.isDragging(ME);
       const digging = !!dig && wantGrab && !dragging && !dig.done && canDig(eye);
       dig?.setHeld(ME, digging);
+      dig?.setPry(ME, wantPry && !!dig?.canPry && canPry());
       dig?.step(DT);
       if (digging) { /* the held mouse is digging, not grabbing */ }
       else if (wantGrab && !dragging) system.tryGrab(ME, eye.origin, eye.dir);

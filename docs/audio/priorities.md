@@ -353,7 +353,7 @@ Voice isn't in the table: it sits outside the ranking (see **Proximity voice**).
 |---|---|---|---|
 | 1 | Creature hunting | On the chaser, from the boss's grave toward you | Pry the boss's grave's lid; it comes for you. Faster within 10 m |
 | 2 | Spotted alarm | On the watchman, on his patrol route; flat sting for you | Step in front of him (grey post with an orange lantern) within 9 m, or key 2 |
-| 3 | Creature rising | The boss's grave's coffin | Key 1 (pry the lid) |
+| 3 | Creature rising | The boss's grave's coffin | Dig it out and hold E on the coffin to crack the lid, or key 1 |
 | 4 | Coffin stirring | Under the boss's grave | Dig it past halfway (hold left mouse), or key 4; lost 8 m away |
 | 5 | Watchman approaching | On the watchman, round his patrol route; hymn within 15 m | Always on; walk toward him |
 | 6 | Crewmate down | Thud and groan at your body; organ sting for everyone | Let the creature reach you, or key 3 |

@@ -386,6 +386,7 @@ const haul = await setupBodies({
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
   dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG },
   canDig: (eye) => canDig(eye),
+  canPry: () => canPry(),
 });
 const dig = haul.dig; // host sim of the marked grave (yard only)
 const digView = dig ? makeDigView(dig) : null;
@@ -406,6 +407,12 @@ function canDig(eye) {
   };
   return over(dig.moundH() * 0.5) || over(dig.fillTop() ?? 0);
 }
+// Crack the lid (#63): hold E standing at the rim (within 1 m of the hole) or down in the pit.
+function canPry() {
+  if (!dig || !dig.canPry) return false;
+  const p = player.pos, ddx = Math.max(Math.abs(p.x - PIT.cx) - PIT.hx, 0), ddz = Math.max(Math.abs(p.z - PIT.cz) - PIT.hz, 0);
+  return Math.hypot(ddx, ddz) <= 1.0 && p.y < 1.0;
+}
 function makeDigView(dig) {
   const dome = (m) => { const o = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), m); add(o, { collide: false }); return o; };
   const fill = box(PIT.hx * 2, 1, PIT.hz * 2, M.cut, PIT.cx, 0, PIT.cz, 0, { collide: false, cast: false });
@@ -417,11 +424,23 @@ function makeDigView(dig) {
   for (const sx of [-1, 1]) box(W, c.h - W, c.w - 2 * W, M.coffin, sx * (c.l / 2 - W / 2), y0 + (c.h - W) / 2, 0, 0, { collide: false }, g);
   const lid = box(c.l + 0.04, W, c.w + 0.04, M.lid, 0, dig.coffinTop - W / 2, 0, 0, { collide: false }, g);
   const offTurf = new THREE.Vector3(PIT.hx + 0.75, W / 2, 0.1); // where a lifted lid lies, on the turf past the grave's foot
-  let shown = -1;
+  const lidRest = lid.position.clone(), turfYaw = Math.PI / 2 + 0.2, FLIP = 0.7;
+  let shown = -1, flip = dig.state.lidOn ? -1 : 1; // -1 on the coffin, 0..1 flying off, 1 on the turf
   return {
     lid, coffin: g,
-    update() {
-      const s = dig.state, key = s.level * 2 + (s.lidOn ? 1 : 0);
+    get flip() { return flip; },
+    update(dt = 0) {
+      const s = dig.state;
+      if (s.lidOn) { // creaking up: the lid lifts a little and rocks while it's pried
+        const k = s.lid, rock = s.prying ? Math.sin(performance.now() * 0.045) * 0.025 * k : 0;
+        lid.position.set(lidRest.x, lidRest.y + 0.07 * k, lidRest.z); lid.rotation.set(rock, 0, -0.12 * k);
+      } else if (flip < 1) { // it flips up out of the grave and lands upside down on the turf past the foot
+        flip = Math.min(1, Math.max(0, flip) + dt / FLIP);
+        const t = flip, e = t * t * (3 - 2 * t);
+        lid.position.lerpVectors(lidRest, offTurf, e); lid.position.y += Math.sin(Math.PI * t) * 1.4;
+        lid.rotation.set(Math.PI * e, turfYaw * e, 0);
+      }
+      const key = s.level;
       if (key === shown) return; shown = key;
       const top = dig.fillTop();
       fill.visible = top !== null;
@@ -431,7 +450,6 @@ function makeDigView(dig) {
       heap.visible = heapSkirt.visible = hh > 0.01;
       heap.scale.set(dig.heap.rx, Math.max(hh, 0.01), dig.heap.rz); heap.position.set(dig.heap.cx, 0, dig.heap.cz);
       heapSkirt.scale.set(dig.heap.rx * 1.3, Math.min(hh, 0.16), dig.heap.rz * 1.3); heapSkirt.position.copy(heap.position);
-      if (!s.lidOn) { lid.position.copy(offTurf); lid.rotation.set(0, Math.PI / 2 + 0.2, 0); }
     },
   };
 }
@@ -525,7 +543,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && !e.repeat) photo();
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
-    // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave really takes its lid off (until #63's hold E).
+    // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
     if (audio && n === 1 && dig && dig.state.progress >= 1 && dig.state.lidOn) dig.removeLid();
     else if (audio && (n <= 3 || !NIGHT)) audio.trigger(n); else goStill(n);
   }
@@ -709,9 +727,13 @@ function updateHaulHud() {
   if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
   const eye = eyeRay(), digNow = !!dig && !dig.done && (haul.isDigging() || canDig(eye));
   if (crossEl) crossEl.className = haul.isDragging() || haul.isDigging() ? 'hold' : haul.canGrab(eye) || digNow ? 'can' : '';
+  const pryNow = !!dig && dig.canPry && canPry();
   if (digBarEl) {
-    digBarEl.hidden = !digNow;
-    if (digNow) {
+    digBarEl.hidden = !digNow && !pryNow;
+    if (pryNow) {
+      digFillEl.style.width = `${(dig.state.lid * 100).toFixed(1)}%`;
+      digLabelEl.textContent = haul.isPrying() ? `Prying the lid ${Math.floor(dig.state.lid * 100)}%` : 'Hold E: crack the lid';
+    } else if (digNow) {
       digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
       digLabelEl.textContent = haul.isDigging() ? `Digging ${Math.floor(dig.state.progress * 100)}%` : dig.state.progress > 0 ? `Hold left mouse: keep digging (${Math.floor(dig.state.progress * 100)}%)` : 'Hold left mouse: dig';
     }
@@ -734,7 +756,8 @@ function frame(now) {
   if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
-  haul.tick(frameDt, eyeRay()); digView?.update(); updateHaulHud();
+  haul.setPry(keys.has('KeyE'));
+  haul.tick(frameDt, eyeRay()); digView?.update(frameDt); updateHaulHud();
   digEvents();
   audio?.tick();
   render();
@@ -751,5 +774,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { dig, digView, canDig, audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { dig, digView, canDig, canPry, audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
