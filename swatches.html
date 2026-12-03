@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Palette Swatches</title>
+<style>
+  :root { --void: #0b1026; --linen: #e2d9c2; --lantern: #f2a144; --moon: #9fb4e8; }
+  html { background: var(--void); }
+  body { margin: 0 auto; max-width: 1180px; padding: 20px 16px 40px; color: var(--linen); font: 14px/1.45 Georgia, 'Times New Roman', serif; }
+  html.grey { filter: grayscale(1); }
+  h1 { font-size: 26px; margin: 0 0 2px; letter-spacing: .02em; }
+  h2 { font-size: 17px; margin: 26px 0 10px; color: var(--moon); font-weight: normal; letter-spacing: .08em; text-transform: uppercase; }
+  .sub { opacity: .75; margin: 0 0 6px; }
+  button { font: inherit; background: none; color: var(--lantern); border: 1px solid var(--lantern); padding: 4px 12px; cursor: pointer; }
+  .count { color: var(--lantern); }
+  .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .chip { display: grid; grid-template-columns: 74px 1fr; gap: 10px; border: 1px solid #ffffff22; padding: 8px; }
+  .chip .c { height: 74px; }
+  .chip b { display: block; } .chip code { font: 12px monospace; opacity: .85; }
+  .chip .use { font-size: 12px; opacity: .8; margin: 2px 0 4px; }
+  .vals { display: flex; gap: 6px; font: 11px monospace; }
+  .vals span { display: inline-flex; align-items: center; gap: 4px; }
+  .vals i { display: inline-block; width: 12px; height: 12px; border: 1px solid #ffffff33; }
+  table { width: 100%; border-collapse: collapse; }
+  th { font-weight: normal; text-align: left; color: var(--moon); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; }
+  td { padding: 6px 8px; vertical-align: middle; border-top: 1px solid #ffffff1a; }
+  td canvas { display: block; width: 150px; height: 150px; image-rendering: pixelated; }
+  td.name b { display: block; font-size: 16px; } td.name span { font-size: 12px; opacity: .75; }
+  .note { font-size: 12px; opacity: .7; margin-top: 8px; }
+  @media (max-width: 760px) { td canvas { width: 72px; height: 72px; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<h1>Resurrection Guys: night palette</h1>
+<p class="sub">L0 look dev. <span class="count" id="count"></span> &middot; values are lightness 0 (black) to 100 (white), as the colour reads when lit by moonlight only or lantern only.</p>
+<p><button id="grey">Greyscale: off (G)</button></p>
+
+<h2>Palette</h2>
+<div class="chips" id="chips"></div>
+
+<h2>Materials</h2>
+<table>
+  <thead><tr><th>Material</th><th>Flat swatch</th><th>Surface cue</th><th>Moonlight only</th><th>Lantern only</th></tr></thead>
+  <tbody id="mats"></tbody>
+</table>
+<p class="note">Surface cues stay inside each material's own colour (a little lighter and darker), so the sheet still uses only the 8 palette colours. The material rows run dark to light: dirt, wood, stone, cloth. Turn on greyscale to check they stay apart.</p>
+
+<script type="module">
+import * as THREE from 'three';
+import { PALETTE, MATERIALS, hex } from './web/palette.js';
+
+// ---- value maths: lightness (CIE L*) of a colour lit by a tinted light ----
+const lin = (c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const rgbLin = (h) => [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16)));
+const Lstar = ([r, g, b]) => { const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b; return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+const lit = (h, light) => { const a = rgbLin(h), l = rgbLin(light); return Lstar(a.map((v, i) => v * l[i])); };
+const greyHex = (L) => { const Y = L > 8 ? ((L + 16) / 116) ** 3 : L / 903.3; const s = Y <= 0.0031308 ? 12.92 * Y : 1.055 * Y ** (1 / 2.4) - 0.055; const v = Math.round(s * 255).toString(16).padStart(2, '0'); return '#' + v + v + v; };
+const isLight = (k) => k === 'MOON' || k === 'LANTERN';
+
+// ---- palette chips ----
+const keys = Object.keys(PALETTE);
+document.getElementById('count').textContent = `${keys.length} colours`;
+const chips = document.getElementById('chips');
+for (const k of keys) {
+  const p = PALETTE[k];
+  const flat = Lstar(rgbLin(p.hex)), m = lit(p.hex, PALETTE.MOON.hex), l = lit(p.hex, PALETTE.LANTERN.hex);
+  const v = (label, L) => `<span><i style="background:${greyHex(L)}"></i>${label} ${Math.round(L)}</span>`;
+  chips.insertAdjacentHTML('beforeend', `<div class="chip"><div class="c" style="background:${p.hex}"></div><div>
+    <b>${p.name}</b><code>${p.hex}</code><div class="use">${p.use}${isLight(k) ? ' (a light colour: values show how it reads as a surface)' : ''}</div>
+    <div class="vals">${v('flat', flat)}${v('moon', m)}${v('lantern', l)}</div></div></div>`);
+}
+
+// ---- surface cue textures (64px, drawn only from the material's own colour) ----
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const shade = (h, f) => { const c = new THREE.Color(h); const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s, THREE.MathUtils.clamp(hsl.l * f, 0, 1)); return '#' + c.getHexString(); };
+function cueTexture(k) {
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'); const base = PALETTE[k].hex;
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  if (k === 'DIRT') { // coarse noise: clods of slightly lighter/darker earth, a few dark pebbles
+    for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) { const f = 0.8 + rnd() * 0.4; g.fillStyle = shade(base, f); g.fillRect(x, y, 2 + (rnd() < .3 ? 2 : 0), 2); }
+    for (let i = 0; i < 14; i++) { g.fillStyle = shade(base, 0.6); g.fillRect(rnd() * S | 0, rnd() * S | 0, 3, 2); }
+  } else if (k === 'STONE') { // flat chips: irregular facets with a darker edge
+    for (let i = 0; i < 26; i++) {
+      const cx = rnd() * S, cy = rnd() * S, r = 4 + rnd() * 9; g.beginPath();
+      for (let a = 0; a < 5; a++) { const t = a / 5 * Math.PI * 2 + rnd() * .5, rr = r * (0.6 + rnd() * .5); g.lineTo(cx + Math.cos(t) * rr, cy + Math.sin(t) * rr); }
+      g.closePath(); g.fillStyle = shade(base, 0.9 + rnd() * 0.18); g.fill(); g.strokeStyle = shade(base, 0.78); g.lineWidth = 1; g.stroke();
+    }
+  } else if (k === 'WOOD') { // grain stripes running along the plank
+    for (let y = 0; y < S; y++) { const f = 0.88 + 0.12 * Math.sin(y * 0.55 + Math.sin(y * 0.13) * 2) + (rnd() - .5) * .05; g.fillStyle = shade(base, f); g.fillRect(0, y, S, 1); }
+    for (let i = 0; i < 3; i++) { const y = rnd() * S | 0; g.fillStyle = shade(base, 0.72); g.fillRect(0, y, S, 1); }
+    g.fillStyle = shade(base, 0.7); g.fillRect(40, 20, 4, 3); // a knot
+  } else if (k === 'CLOTH') { // soft weave: over/under threads
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const over = ((x >> 1) + (y >> 1)) % 2 === 0, edge = over ? (x % 2) : (y % 2);
+      g.fillStyle = shade(base, over ? (edge ? 0.95 : 1.02) : (edge ? 0.9 : 0.96)); g.fillRect(x, y, 1, 1);
+    }
+  }
+  return cv;
+}
+
+// ---- cubes: one offscreen renderer, copied into a canvas per cell ----
+const R = 150;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(R, R, false);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); cam.position.set(2.6, 2.0, 3.4); cam.lookAt(0, -0.05, 0);
+function cubeView(k, lightKey) {
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(hex('VOID'));
+  const tex = new THREE.CanvasTexture(cueTexture(k)); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshLambertMaterial({ map: tex }));
+  scene.add(cube);
+  if (lightKey === 'MOON') { const d = new THREE.DirectionalLight(hex('MOON'), 3.0); d.position.set(-1.5, 3, 2); scene.add(d); }
+  else { const p = new THREE.PointLight(hex('LANTERN'), 9, 0, 1.4); p.position.set(1.7, 1.2, 1.4); scene.add(p); }
+  renderer.render(scene, cam);
+  const out = document.createElement('canvas'); out.width = renderer.domElement.width; out.height = renderer.domElement.height;
+  out.getContext('2d').drawImage(renderer.domElement, 0, 0); return out;
+}
+const tbody = document.getElementById('mats');
+for (const k of MATERIALS) {
+  const p = PALETTE[k], tr = document.createElement('tr');
+  tr.innerHTML = `<td class="name"><b>${p.name}</b><span>${p.hex} &middot; value moon ${Math.round(lit(p.hex, PALETTE.MOON.hex))}, lantern ${Math.round(lit(p.hex, PALETTE.LANTERN.hex))}</span></td>`;
+  const cell = (el) => { const td = document.createElement('td'); td.appendChild(el); tr.appendChild(td); };
+  const flat = document.createElement('canvas'); flat.width = flat.height = 8; const fg = flat.getContext('2d'); fg.fillStyle = p.hex; fg.fillRect(0, 0, 8, 8); cell(flat);
+  cell(cueTexture(k)); cell(cubeView(k, 'MOON')); cell(cubeView(k, 'LANTERN'));
+  tbody.appendChild(tr);
+}
+
+// ---- greyscale toggle (button, G key, or ?grey=1) ----
+const btn = document.getElementById('grey');
+const setGrey = (on) => { document.documentElement.classList.toggle("grey", on); btn.textContent = `Greyscale: ${on ? 'on' : 'off'} (G)`; };
+btn.onclick = () => setGrey(!document.documentElement.classList.contains("grey"));
+addEventListener('keydown', (e) => { if (e.code === 'KeyG') btn.onclick(); });
+setGrey(new URLSearchParams(location.search).get('grey') === '1');
+window.swatchesReady = true;
+</script>
+</body>
+</html>
