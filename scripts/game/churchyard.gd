@@ -8,7 +8,7 @@ extends Node3D
 ##   BODY     a body ragdoll lies inside (host simulates it and streams its pose to clients)
 ##   LOOT     three trinkets pop out onto the turf; walk over them to pocket them
 ##   EMPTY    nothing. A dead loss
-##   CREATURE something climbs out (placeholder hostile, group "creature")
+##   CREATURE something climbs out and chases the nearest crewman (creature.gd)
 ## The host rolls every grave's outcome at the start of the night and sends the table to
 ## clients, so everyone sees the same thing when a lid comes off.
 
@@ -313,6 +313,7 @@ func _physics_process(_delta: float) -> void:
 	if multiplayer.is_server():
 		_bank_arrivals()
 		_pick_up_loot()
+		_send_creatures()
 	if not multiplayer.is_server() or bodies.is_empty() or not _online():
 		return
 	_pose_tick += 1
@@ -356,6 +357,21 @@ func _pick_up_loot() -> void:
 					_loot_dirty = true
 					_show_loot(i, true)
 					print("[Churchyard] trinket pocketed at grave %d (%d tonight)" % [i, loot_total])
+
+
+## Host: stream every creature's position, facing and state to clients (20 Hz).
+func _send_creatures() -> void:
+	if creatures.is_empty() or not _online() or Engine.get_physics_frames() % 3 != 0:
+		return
+	for i in creatures:
+		var st: Array = creatures[i].net_state()
+		_recv_creature.rpc(i, st[0], st[1], st[2])
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _recv_creature(i: int, pos: Vector3, yaw: float, state: int) -> void:
+	if creatures.has(i):
+		creatures[i].apply_net_state(pos, yaw, state)
 
 
 ## World position of trinket k from grave i.
@@ -541,11 +557,11 @@ func _apply_lid(i: int, animate: bool) -> void:
 			c.name = "Creature"
 			c.grave = i
 			c.position = Vector3(0, 0, 0.3)
-			c.rotation.y = PI # faces the foot of the grave, where whoever opened it stands
+			c.rotation.y = PI # rises facing the foot of the grave, where whoever opened it stands
 			g.add_child(c)
 			c.build(animate)
 			creatures[i] = c
-			_callout(i, "Something's moving...", Color(1.0, 0.4, 0.3), animate)
+			_callout(i, "Something's moving... RUN!", Color(1.0, 0.4, 0.3), animate)
 	print("[Churchyard] grave %d opened: %s" % [i, OUTCOME_NAMES[outcomes[i]]])
 
 

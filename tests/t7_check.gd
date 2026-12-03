@@ -109,6 +109,8 @@ func _run() -> void:
 			Churchyard.OUT_CREATURE:
 				var c: Node3D = yard.creatures.get(g)
 				check(c != null and c.is_in_group("creature"), "creature: something climbed out")
+				if c:
+					c.set_physics_process(false) # the chase is t12's job: let us open the rest
 		found[out] = true
 		# Step back out of the hole area before the next one.
 	check(found.size() == 4, "all four outcomes seen in one night")
