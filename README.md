@@ -49,4 +49,6 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `tools/` | Godot download, check, export scripts |
 | `docs/netcode.md` | Netcode stack and decisions |
 | `gyms/ragdoll.html` | Browser ragdoll gym: drag/drop/re-grab a jointed body (three.js + Rapier, host-side sim in `web/ragdoll/`). Serve the repo root (`python3 -m http.server`) and open `/gyms/ragdoll.html` |
+| `web/game/plotBodies.js`, `web/game/wagonDelivery.js` | `index.html`: the body in the open grave (drag with left mouse) and the wagon load bed that counts "Bodies delivered" |
+| `tests/wagon-delivery.test.cjs` | Headless check: drop beside the wagon (no count), into the bed (1), re-grab/nudge (still 1) |
 | `tests/ragdoll-gym.test.cjs` | Headless 24-cycle drag/drop check of the ragdoll gym (`node tests/ragdoll-gym.test.cjs`) |

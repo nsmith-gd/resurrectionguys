@@ -10,11 +10,16 @@
   #hud { position: fixed; left: 12px; top: 10px; color: #dcd2ba; font: 13px/1.4 monospace;
          text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
   #hud b { color: #f2a144; }
+  #delivered { font-size: 15px; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
+  #cross.can { border-color: #f2a144; background: rgba(242,161,68,.4); }
+  #cross.hold { border-color: #f2a144; background: #f2a144; }
 </style>
-<script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js", "rapier": "./web/vendor/rapier.es.js" } }</script>
 </head>
 <body>
-<div id="hud">Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span><br><span id="readout"></span></div>
+<div id="cross"></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> on the body to drag it<br><span id="readout"></span></div>
 <script type="module" src="./web/plot.js"></script>
 </body>
 </html>
