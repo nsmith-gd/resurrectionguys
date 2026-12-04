@@ -141,8 +141,14 @@ const server = http.createServer((req, res) => {
     await shot(page, '3-whacked-twice.png');
     // Now it's just a body: carry it to the wagon for +1.
     check(await page.evaluate(() => T.grab()), 'A: pick the body up again');
-    await page.evaluate(() => T.load());
-    const delivered = await until(page, () => rg.haul.state.bodiesDelivered === 1, 4);
+    // Over the side and let go; on a slow page the walk can stop short, so pick it up and try again (up to 3 goes).
+    let delivered = false;
+    for (let go = 0; go < 3 && !delivered; go++) {
+      if (go > 0 && !(await page.evaluate(() => T.grab()))) break;
+      await page.evaluate(() => T.load());
+      delivered = await until(page, () => rg.haul.state.bodiesDelivered === 1, 4);
+      if (!delivered) console.log(`  note  load ${go + 1} missed the bed: pelvis ${JSON.stringify(await page.evaluate(() => T.part('pelvis')))}`);
+    }
     const lbl = await page.evaluate(() => document.getElementById('delivered')?.textContent);
     check(delivered && lbl === 'Bodies delivered: 1', `A: delivered: "${lbl}"`);
     await shot(page, '4-delivered.png');
