@@ -144,6 +144,10 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
   }
 
   const offs = [
+    events.on('grave:burst', ({ outcome }) => { // the dig wheel stopped on Clinger (#108): out it leaps, lid or no lid
+      if (outcome !== 'clinger') return;
+      clearTimeout(pending); spawn();
+    }),
     events.on('lid:open', ({ outcome }) => {
       if (outcome !== 'clinger') return;
       clearTimeout(pending); pending = setTimeout(spawn, CLINGER.leapDelay * 1000);

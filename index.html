@@ -11,6 +11,7 @@
          text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
   #hud b { color: #f2a144; }
   #delivered { font-size: 15px; }
+  #curses { font-size: 14px; color: #c9c3ba; } #curses.cursed { color: #ff8a6a; } #curses[hidden] + br { display: none; }
   #digagain { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 5; padding: 10px 22px;
               font: bold 18px system-ui, sans-serif; color: #0b1026; background: #f2a144; border: 0; border-radius: 4px; cursor: pointer; }
   #digagain[hidden] { display: none; }
@@ -217,7 +218,7 @@
 <button id="digagain" hidden>Dig again (R)</button>
 <div id="mixer" hidden></div>
 <div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div><div id="wheelbanner" hidden></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> at the marked grave to dig (the kind of grave picks the minigame), hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br><b id="curses" hidden>Curses: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> at the marked grave to dig (the kind of grave picks the minigame), hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
 <button id="audiodebug" hidden>Audio debug (M)</button>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div><div id="whatsnew"></div></div>
 <div id="version"></div>
