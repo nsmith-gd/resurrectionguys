@@ -15,7 +15,7 @@ Every ranked entry says what it is **made of** (the physical source in the world
 (the game state the sound encodes, so a player can read the night by ear).
 Where a **What the player hears** line still describes an older, comic clip (a smug owl, an
 out-of-tune cockerel), that clip is being re-sourced to this rule (the restless dead, ranks 1, 3 and 4, and the
-night watch, ranks 2 and 5, are done). The **Made of** line is the target sound,
+night watch, ranks 2 and 5, and the crew noise, ranks 6, 7 and 8, are done). The **Made of** line is the target sound,
 and the File column changes to the new clip when it lands.
 
 ## Entry format
@@ -182,15 +182,15 @@ Covers: Man down.
 |---|---|
 | **Rank** | 6 |
 | **Cue** | Crewmate down |
-| **What the player hears** | In the world: a heavy sack-of-potatoes thud as the body hits the ground, then a long, deflating, self-pitying groan ("ohhhh... not again...") that repeats softly every few seconds while they lie there. In everyone's ears: a short flat sting, two descending notes on an out-of-tune church organ, so the whole crew knows someone is down even if they're across the churchyard. Signature: the organ sting; no other cue uses it. |
-| **Made of** | A body dropping onto turf and soil, the man's own winded groaning breath while he lies there, and one flat note from the church organ for the whole crew. |
-| **Tells you** | A mate is down and where: the thud and the repeating groan come from his body, so you can find him in the dark; it keeps repeating until he's dragged to the wagon or gets up. |
+| **What the player hears** | In the world: a body hitting the dirt hard with a short, choked breath knocked out of it, then a low, muffled, pained breathing that goes on while they lie there, face-down. In everyone's ears: one low, muted bell tone dying away, so the whole crew knows someone is down even across the churchyard. Signature: the low bell; no other cue uses it. |
+| **Made of** | A body dropping onto turf and soil, the breath knocked out of him, his own laboured breathing into the dirt while he lies there, and for the whole crew one muted bell note, like a struck bowl or a distant handbell held still. |
+| **Tells you** | A mate is down and where: the fall and the pained breathing come from his body, so you can find him in the dark; it keeps repeating until he's dragged to the wagon or gets up. |
 | **Decision it drives** | Go and get them: drag the downed mate to the wagon to bring them back. |
-| **World or UI** | Both: world-positioned thud and repeating groan at the downed player (so you can find them in the dark), plus a UI sting heard by every crew member. |
-| **Where** | At the downed crewman's body, wherever they went down: in the build usually by the boss's grave (the chaser catches you there), on the watchman's patrol route, or on the way to the wagon at the gate. The organ sting is flat for everyone. |
+| **World or UI** | Both: world-positioned thud and repeating groan at the downed player (so you can find them in the dark), plus a UI bell tone heard by every crew member. |
+| **Where** | At the downed crewman's body, wherever they went down: in the build usually by the boss's grave (the chaser catches you there), on the watchman's patrol route, or on the way to the wagon at the gate. The bell tone is flat for everyone. |
 | **Night phase** | Early, mid, late, dawn. |
-| **Carry distance** | Thud and groan 50 m (findable from anywhere in the churchyard; louder as you close in). The UI sting has no distance: everyone hears it. Hearing radius for others: none (a downed player draws no extra attention; the dead and the watch are already busy). |
-| **Ducks / ducked by** | Ducks dig noise, rising night and ambient for the 1 second of the sting. Ducked by Creature hunting, Spotted alarm and Creature rising. The repeating groan is never fully pushed down, so the downed player can always be found. |
+| **Carry distance** | Fall and pained breathing 50 m (findable from anywhere in the churchyard; louder as you close in). The UI sting has no distance: everyone hears it. Hearing radius for others: none (a downed player draws no extra attention; the dead and the watch are already busy). |
+| **Ducks / ducked by** | Ducks dig noise, rising night and ambient for the 2 seconds of the bell tone. Ducked by Creature hunting, Spotted alarm and Creature rising. The pained breathing is never fully pushed down, so the downed player can always be found. |
 | **File** | [`crewmate_down_thud.ogg`](../../assets/audio/tier3/crewmate_down_thud.ogg) · [`crewmate_down_groan_loop.ogg`](../../assets/audio/tier3/crewmate_down_groan_loop.ogg) · [`crewmate_down_sting_ui.ogg`](../../assets/audio/tier3/crewmate_down_sting_ui.ogg) (UI sting) |
 
 ### Rank 7: Lid crack
@@ -201,16 +201,16 @@ Covers: Crack the lid.
 |---|---|
 | **Rank** | 7 |
 | **Cue** | Lid crack |
-| **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid clattering aside. Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
-| **Made of** | Nails squealing out of old coffin wood while you pry, the board splitting along its grain, and the lid dropping onto the soil beside the pit. |
-| **Tells you** | How close the lid is to coming off: the squeal rises as the pry goes on, so the crew knows when to get ready. The split = it's open, and the dead and the watch nearby have heard it. |
+| **What the player hears** | While prying: a slow, strained squeal of nails easing out of old wood, rising as the pry goes on. Then a dull, heavy wooden thunk as the lid shifts free, and a puff of dust settling. Signature: the long squeal, then the one heavy thunk; dry and dead, where Creature rising is wet and straining. On a restless coffin, Creature rising follows straight after. |
+| **Made of** | Nails squealing out of old coffin wood under a crowbar, the heavy lid shifting and dropping back onto its own edge, and grave dust settling off it. |
+| **Tells you** | How close the lid is to coming off: the squeal rises as the pry goes on, so the crew knows when to get ready. The thunk = it's open, and the dead and the watch nearby have heard it. |
 | **Decision it drives** | Is everyone ready before we open it? Get the cart close, get mates clear of the pit, decide who runs if it wakes. |
 | **World or UI** | World-positioned, at the coffin. |
 | **Where** | The grave being opened: in the build, the boss's grave first. |
 | **Night phase** | Early, mid, late, dawn. |
 | **Carry distance** | 30 m for players. Who else hears it: **the dead**: always wakes a stirring occupant in this coffin, and has a 1 in 3 chance to start stirring in any restless grave within 6 m; **the watch**: hears it from 25 m and turns toward it. |
-| **Ducks / ducked by** | Ducks dig noise and ambient briefly on the pop. Ducked by Creature hunting, Spotted alarm and Creature rising (which plays on top if the occupant wakes). |
-| **File** | [`lid_pry_squeal.ogg`](../../assets/audio/tier3/lid_pry_squeal.ogg) · [`lid_crack_pop_clatter.ogg`](../../assets/audio/tier3/lid_crack_pop_clatter.ogg) · both in one: [`lid_crack_full.ogg`](../../assets/audio/tier3/lid_crack_full.ogg) |
+| **Ducks / ducked by** | Ducks dig noise and ambient briefly on the thunk. Ducked by Creature hunting, Spotted alarm and Creature rising (which plays on top if the occupant wakes). |
+| **File** | [`lid_pry_squeal.ogg`](../../assets/audio/tier3/lid_pry_squeal.ogg) · [`lid_crack_thunk.ogg`](../../assets/audio/tier3/lid_crack_thunk.ogg) · both in one: [`lid_crack_full.ogg`](../../assets/audio/tier3/lid_crack_full.ogg) |
 
 ### Rank 8: Dig noise
 
@@ -218,8 +218,8 @@ Covers: Crack the lid.
 |---|---|
 | **Rank** | 8 |
 | **Cue** | Dig noise |
-| **What the player hears** | Each digger: shovel bite into wet soil, a scrape, the thump of earth thrown on the pile, plus heavy breathing that gets more theatrical the longer they dig. Each digger has a slightly different rhythm, so two diggers clatter out of step and three sounds like a brass band warming up. Signature: the out-of-step chorus; more shovels plainly sounds like more noise. |
-| **Made of** | A spade biting into wet soil, the blade scraping stone, earth thrown onto the spoil heap, and the digger's breathing. |
+| **What the player hears** | Each digger, close and dry: the shovel bite into soil, a short gritty scrape on stones, and the earth sliding off the blade, kept low. Under it, restrained breaths through the nose that get heavier the longer they dig, held back, never panting. Each digger has a slightly different rhythm, so two or three diggers fall out of step and plainly sound like more noise. Signature: the bite-scrape-fall of each stroke; more shovels plainly sounds like more noise. |
+| **Made of** | A spade biting into wet soil, the blade scraping stone, earth thrown onto the spoil heap, and the digger's breathing through the nose, held back. |
 | **Tells you** | How many are digging and how loud the crew is being: one source per digger, out of step with each other, so more diggers plainly sounds like more noise for the watch and the dead to hear. Breathing building up = that digger has been at it a long while. |
 | **Decision it drives** | How many of us dig at once? More diggers is faster but louder. |
 | **World or UI** | World-positioned, at the grave, one source per digger. |
@@ -404,9 +404,9 @@ file and licence, is on the shelf as one card per cue (`.ballast/media/t94/`). C
 | 3 | Creature rising | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel; ?wheel=chaser on this link makes it land on Chaser), then hold E on the coffin until the lid comes off. With the M table open, key 1 does the pry for you once it's dug. | `gyms/audio.html?rank=3` · button **3 · Creature rising** |
 | 4 | Coffin stirring | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), click once to spin the dig wheel (?wheel=chaser on this link makes it land on Chaser) and let it dig past 50%. The scratching and knock come up from under it until the lid is off; walk 8 m away and it's gone. With the M table open, key 4 jumps the dig past halfway. | `gyms/audio.html?rank=4` · button **4 · Coffin stirring** |
 | 5 | Watchman approaching | `index.html?pos=10.5,-11.5&yaw=3.1416&pitch=0` | Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his lantern's flame hiss once he is within 15 m. | `gyms/audio.html?rank=5` · button **5 · Watchman approaching** |
-| 6 | Crewmate down | `index.html?audiodebug&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | The link opens the M table (?audiodebug), so key 3 works: you go down at the grave (thud, organ sting, then the groan repeats at your body for 8 s, and you get back up). Or crack the lid and let the creature catch you. | `gyms/audio.html?rank=6` · button **6 · Crewmate down** |
-| 7 | Lid crack | `index.html?calm&nowatch&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: the creature and the watchman outrank it and would win the mix). Dig the marked grave out (click once to spin the dig wheel; ?calm makes it land on Body), then hold E on the coffin: the nails squeal while you pry and the lid goes CRACK-POP as it comes off. | `gyms/audio.html?rank=7` · button **7 · Lid crack** |
-| 8 | Dig noise | `index.html?calm&nowatch&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: his footsteps and the knocking outrank it). The link stands you at the marked grave: click to spin the dig wheel. A shovel sound every stroke while it spins, and breathing that builds the longer you dig and pants on for 5 s after. | `gyms/audio.html?rank=8` · button **8 · Dig noise** |
+| 6 | Crewmate down | `index.html?audiodebug&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | The link opens the M table (?audiodebug), so key 3 works: you go down at the grave (the fall, the low bell, then the pained breathing at your body for 8 s, and you get back up). Or crack the lid and let the creature catch you. | `gyms/audio.html?rank=6` · button **6 · Crewmate down** |
+| 7 | Lid crack | `index.html?calm&nowatch&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: the creature and the watchman outrank it and would win the mix). Dig the marked grave out (click once to spin the dig wheel; ?calm makes it land on Body), then hold E on the coffin: the nails squeal while you pry and the lid comes free with a heavy wooden thunk and a puff of dust. | `gyms/audio.html?rank=7` · button **7 · Lid crack** |
+| 8 | Dig noise | `index.html?calm&nowatch&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: his footsteps and the knocking outrank it). The link stands you at the marked grave: click to spin the dig wheel. A shovel sound every stroke while it spins, and held-back breathing through the nose that builds the longer you dig and runs on for 5 s after. | `gyms/audio.html?rank=8` · button **8 · Dig noise** |
 | 9 | Rising night | none yet | Not in the Play page yet: there is no night clock in the game. Hear its four stages in the audio gym (rank 9, or pick a moment in the mixer). | `gyms/audio.html?rank=9` · button **9 · Rising night** |
 | 10 | Churchyard night bed | `index.html?nowatch&at=wagon` | Always on in the Play page from the first click: wind and owls everywhere, the bell tolls from the church tower to the north about once a minute. The link stands you at the wagon in the gate, where the horse snorts and sighs, with the watchman left out (?nowatch): his footsteps carry 35 m and outrank the bed. | `gyms/audio.html?rank=10` · button **10 · Night bed** |
 | — | Crew talking (proximity voice, outside the ranking) | none yet | Gym only until proximity voice is built (#15): tick "Crew talking" in the audio gym's mixer. It is never ducked and ducks only the night bed. | `gyms/audio.html?voice` · mixer box **Crew talking** |
