@@ -94,8 +94,9 @@ export function zombie() {
   return g;
 }
 
-/** Ghost glow: a cold point light far below the lantern (22 at 4 m). The figure itself only lifts its own value a little. */
-export const GLOW = { intensity: 0.9, distance: 2.4, emissive: 0.2, opacity: 0.45 };
+/** Ghost glow: a cold point light far below the lantern (6 over 4.5 m since #113; the test keeps it under a tenth of it).
+ *  The figure itself only lifts its own value a little. */
+export const GLOW = { intensity: 0.5, distance: 2.2, emissive: 0.16, opacity: 0.45 };
 
 /** The ghost: a pale, semi-transparent hooded shape that floats and trails to wisps; a faint cold glow. */
 export function ghost() {

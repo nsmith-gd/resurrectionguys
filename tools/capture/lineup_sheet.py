@@ -6,7 +6,7 @@ import sys
 from PIL import Image, ImageDraw
 
 d = sys.argv[1] if len(sys.argv) > 1 else '.ballast/media/t115'
-ROWS = [('ghoul', 'Ghoul: hunched, long arms, 1.2 m'), ('zombie', 'Zombie: burial linen, crew height'), ('ghost', 'Ghost: accent #c4ece0, glow 0.9 vs lantern 22')]
+ROWS = [('ghoul', 'Ghoul: hunched, long arms, 1.2 m'), ('zombie', 'Zombie: burial linen, crew height'), ('ghost', 'Ghost: accent #c4ece0, glow 0.5 vs lantern 6')]
 COLS = [('moon', 'Moon only'), ('lantern', 'Lantern only'), ('grey', 'Greyscale (night light)')]
 W, H, PAD, TOP, LEFT = 336, 432, 8, 44, 190
 sheet = Image.new('RGB', (LEFT + len(COLS) * (W + PAD), TOP + len(ROWS) * (H + PAD)), (11, 16, 38))
