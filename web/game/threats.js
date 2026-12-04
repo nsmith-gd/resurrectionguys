@@ -262,6 +262,12 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   // ---- lid / dig events from the gameplay ----
   let pendingChaser = null;
   const offs = [
+    // A punishment on the dig wheel (#108): it bursts out the moment the wheel stops, lid or no lid.
+    events.on('grave:burst', ({ outcome, kind }) => {
+      if (outcome !== 'creature') return;
+      clearTimeout(pendingChaser); spawnChaser();
+      flash(kind === 'mimic' ? 'A Mimic bursts out of the grave!' : 'Something bursts out of the grave!', 2.5);
+    }),
     events.on('lid:open', ({ outcome, kind }) => {
       if (outcome !== 'creature') return;
       clearTimeout(pendingChaser);

@@ -2,7 +2,8 @@
 //   - a click at the grave spins the wheel; the dirt drops on its own in steps while it spins; the grave is dug when it stops;
 //   - the result shows big ('JACKPOT: Loot!', 'Punishment: Clinger!') and the pry gives what the wheel landed on:
 //     Body (a body to carry), Loot (a body; +1 bonus on the counter line at the wagon), Empty (no body),
-//     Chaser (a creature climbs out after you), Clinger (the #100 monster leaps onto you), Mimic (the body gets up and hunts you);
+//     Chaser, Clinger (the #100 monster), Mimic: punishments (#108) that burst out the moment the wheel stops, lid or no lid,
+//     with the body still in the coffin underneath;
 //   - ?wheel=<outcome> forces the landing; segment sizes follow the weights; zero weight leaves a segment out.
 // Frames are pumped by hand at 60 fps. Run: node tests/wheel.test.cjs [--shots <dir>]
 const { chromium } = require('playwright');
@@ -80,31 +81,26 @@ const server = http.createServer((req, res) => {
       let t = 0; while (!rg.dig.done && t < 12 * 60) { window.__pump(1); t++; }
       const banner = document.getElementById('wheelbanner'), shown = !banner.hidden, text = banner.textContent;
       const wheel = rg.dig.wheel; const under = wheel.landing;
-      return { nudged, outcome: rg.dig.state.outcome, under, shown, text };
+      window.__pump(2); // the frame after it stops: a punishment has burst out already (#108), before anything's pressed
+      return { nudged, outcome: rg.dig.state.outcome, under, shown, text, lidOn: rg.dig.state.lidOn,
+        chaser: !!rg.threats.state.chaser, clinger: rg.clinger?.state?.phase ?? null };
     });
     check(r.outcome === kind && r.under === kind && r.shown && r.text === BANNER[kind], `?wheel=${kind}: lands on ${r.under} even after a nudge (${r.nudged}), shows "${r.text}"`);
+    if (kind === 'chaser' || kind === 'mimic') check(r.lidOn && r.chaser && !r.clinger, `${kind}: it bursts out as the wheel stops, lid still on`);
+    else if (kind === 'clinger') check(r.lidOn && ['leap', 'on'].includes(r.clinger) && !r.chaser, `clinger: it leaps out as the wheel stops, lid still on (${r.clinger})`);
+    else check(!r.chaser && !r.clinger, `${kind}: nothing comes out`);
     if (shots && ['loot', 'clinger'].includes(kind)) await page.screenshot({ path: path.join(shots, `02-${kind}-banner.png`) });
     // Pry until the lid comes off, then look at once (the Mimic gets up on a real-time timer a few seconds later).
     const lid = await page.evaluate(() => { rg.dig.setPry('t', true); for (let i = 0; i < 300 && rg.dig.state.lidOn; i++) window.__pump(1); rg.dig.setPry('t', false); window.__pump(2);
       return { lid: window.__lid, body: !rg.haul.body.locked, down: !!rg.player.downed }; });
     check(lid.lid?.kind === kind, `?wheel=${kind}: the lid opens on ${lid.lid?.kind} (outcome ${lid.lid?.outcome})`);
-    if (kind === 'body' || kind === 'loot') check(lid.body, `${kind}: a body lies in the coffin to carry`);
+    if (kind !== 'empty') check(lid.body, `${kind}: a body lies in the coffin to carry${['chaser', 'clinger', 'mimic'].includes(kind) ? ' (underneath what burst out)' : ''}`);
+    if (['chaser', 'clinger', 'mimic'].includes(kind)) check(lid.lid?.outcome === 'body' && lid.lid?.burst, `${kind}: the lid gives a body, nothing more climbs out (${JSON.stringify(lid.lid)})`);
     if (kind === 'empty') check(!lid.body, 'empty: nothing in the coffin (a dead loss)');
-    if (kind === 'clinger') { // the Clinger monster (#100) leaps out of the coffin onto your back
-      check(lid.lid?.outcome === 'clinger', 'clinger: the lid tells the Clinger monster it is in this grave');
-      let ph = null; // it springs on a real-time timer (0.8 s): look for it for up to 6 s
-      for (let k = 0; k < 30 && !['leap', 'on'].includes(ph); k++) {
-        await page.waitForTimeout(200);
-        ph = await page.evaluate(() => { document.querySelector('canvas').dispatchEvent(new MouseEvent('click')); window.__pump(3); return rg.clinger?.state?.phase ?? null; }); // the night runs from the first click
-      }
-      check(['leap', 'on'].includes(ph), `clinger: it leaps out at you (${ph})`);
-    }
     const poll = async (fn, secs) => { for (let k = 0; k < secs * 5; k++) { await page.waitForTimeout(200); const v = await page.evaluate(fn); if (v) return v; } return null; }; // real-time timers
-    if (kind === 'chaser') check(!!(await poll(() => { window.__pump(2); return rg.threats.state.chaser; }, 8)), 'chaser: a creature climbs out after you');
-    if (kind === 'mimic') {
-      check(lid.body, 'mimic: looks like a fresh body at first');
-      const m = (await poll(() => { window.__pump(2); return rg.threats.state.chaser ? { chaser: true, body: !rg.haul.body.locked } : null; }, 10)) || { chaser: false, body: true };
-      check(m.chaser && !m.body, 'mimic: a few seconds later the body gets up and hunts you');
+    if (kind === 'mimic') { // it's out already; the body stays put in the coffin
+      const m = await poll(() => { window.__pump(2); return rg.threats.state.chaser ? { body: !rg.haul.body.locked } : null; }, 4);
+      check(m && m.body, 'mimic: the Mimic hunts you and the body is still there to take');
     }
     if (kind === 'loot') { // carry it to the wagon: +1 bonus on the counter line
       const b = await page.evaluate(() => {
