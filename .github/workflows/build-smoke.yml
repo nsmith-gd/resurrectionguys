@@ -204,6 +204,8 @@ jobs:
         run: node tests/vr.test.cjs
       - name: Night plot (index.html?night) - start-screen link, mouse look with pointer lock, climb out of the grave
         run: node tests/night-plot.test.cjs
+      - name: Night plot terrain (index.html?night) - slope to the church, wall bank, sunken path, level grave/wagon pads, 3-5 trees, walkable
+        run: node tests/night-terrain.test.cjs
       - name: The churchyard as a space (#123) - HRTF and inverse distance, distance low-pass, reverb near stone; the gym's Old pass / New pass
         run: node tests/space.test.cjs
       - name: Summary
