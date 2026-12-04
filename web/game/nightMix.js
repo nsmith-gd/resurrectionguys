@@ -239,6 +239,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       stopKnocking();
       if (outcome === 'creature' && live()) play('rising', buf.rising[0], { gain: 1 });
     },
+    'grave:burst': ({ outcome }) => handlers['lid:open']({ outcome }), // a creature bursts out at the wheel's stop (#108)
     'chaser:spawn': ({ getPos }) => {
       handlers['chaser:gone']();
       st.chaser = { getPos, loop: live() ? play('hunting', buf.hunting[0], { loop: true, gain: 1 }) : null };
