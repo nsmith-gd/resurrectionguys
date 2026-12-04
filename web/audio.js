@@ -163,7 +163,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       if (st.knocking && st.knocking.grave === grave) stopKnocking();
       if (outcome !== 'creature') { flash(`Lid off: ${outcome} (no creature${grave === 'boss' ? ', add &restless to make the boss\'s grave hold one' : ''})`); return; }
       // Creature rising (rank 3) at the coffin: ducks stirring and ambient by half for its ~2 s; bed to a quarter.
-      playAt(nodes.rising, pos, CARRY.rising, buses.world); duck(2.5, { stirring: 0.5, watch: 0.5, bed: 0.25 }); note('rising', 2.5, pos);
+      playAt(nodes.rising, pos, CARRY.rising, buses.world); duck(4.8, { stirring: 0.5, watch: 0.5, bed: 0.25 }); note('rising', 4.8, pos);
       flash(`Creature rising (rank 3) at ${grave === 'boss' ? "the boss's grave" : 'the grave'}`);
       // Stand-in chaser, unless the real one spawns by the time the rising finishes.
       const at = performance.now();
