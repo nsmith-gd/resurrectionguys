@@ -8,6 +8,11 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 93, change: 'The night has threats you can hear: the marked grave knocks once you dig past halfway, cracking the lid lets a creature out that hunts you, a watchman walks his rounds with a lantern (step into its light and he raises the alarm), and getting caught knocks you down for 8 s. Add ?calm for a plain body grave.',
+    note: 'Creature, watchman and man-down cues in the normal Play page.' },
+  { ticket: 92, change: 'Sound is on by default. A line under the controls says whether it is running and how many sound files loaded (red if something is wrong), and an Audio debug (M) button shows what is playing.',
+    note: 'I can\'t hear anything / is the sound on?' },
+  { ticket: 88, change: 'The Windows game\'s props have real shapes: rounded and cross headstones, a coursed stone wall, a plank wagon with spoked wheels, a framed lantern, a lumpy spoil heap.', note: 'Low-poly shape pass on the props.' },
   { ticket: 67, change: 'Digging is a timing minigame: click in time with the marker to shovel. Good timing digs faster; a miss pulls out less.', note: 'Hold a button and wait for ages; add a little timing minigame, casino-style.' },
   { ticket: 70, change: 'Running over or standing on a body no longer launches you into the air (Windows game; the browser version never had this bug).', note: 'Cart/body physics launching the player.' },
   { ticket: 73, change: 'Dig from wherever you stand at the grave: on top of it, either side, either end or the spoil heap, looking ahead. No more aiming the crosshair down at the dirt.',
