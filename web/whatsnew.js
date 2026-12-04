@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 98, change: 'Fight back: right-click (or F) swings your shovel. Hit the creature and it flies back about 3 m and lies stunned for 3 s; the third hit sends it back into the soil for good. A prompt shows while a monster is up.',
+    note: 'A way to combat the monsters.' },
   { ticket: 93, change: 'The night has threats you can hear: the marked grave knocks once you dig past halfway, cracking the lid lets a creature out that hunts you, a watchman walks his rounds with a lantern (step into its light and he raises the alarm), and getting caught knocks you down for 8 s. Add ?calm for a plain body grave.',
     note: 'Creature, watchman and man-down cues in the normal Play page.' },
   { ticket: 92, change: 'Sound is on by default. A line under the controls says whether it is running and how many sound files loaded (red if something is wrong), and an Audio debug (M) button shows what is playing.',
@@ -18,5 +20,5 @@ window.RG_WHATSNEW = [
   { ticket: 73, change: 'Dig from wherever you stand at the grave: on top of it, either side, either end or the spoil heap, looking ahead. No more aiming the crosshair down at the dirt.',
     note: 'Digging only worked from the dirt pile; standing over the grave did nothing.' },
   // { ticket: 68, change: 'Digging a grave takes about a quarter of the time it did.', note: 'Digging the grave is really, really long, and super boring.' },
-  // { ticket: 71, change: 'You carry the body in front of you instead of dragging it behind.', note: 'The body drags behind the player.' },
+  { ticket: 71, change: 'In the Windows game you carry the body in front of you, across your arms, its head and legs swinging, instead of dragging it behind.', note: 'The body drags behind the player.' },
 ];

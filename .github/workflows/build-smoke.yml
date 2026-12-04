@@ -177,6 +177,8 @@ jobs:
         run: node tests/audio-line.test.cjs
       - name: Threat cues (index.html) - knocking, rising, hunting, man down and back up, lantern alarm, one M table, ?calm
         run: node tests/threats.test.cjs
+      - name: Fight back (index.html?wheel=chaser) - shovel swing knocks the chaser back 3 m, 3 s stun, three hits banish it
+        run: node tests/shovel.test.cjs
       - name: What's new this build panel (index.html) on the start and Esc pause screens
         run: node tests/whatsnew.test.cjs
       - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
