@@ -58,7 +58,8 @@ const check = (ok, m) => { console.log((ok ? '  ok   ' : '  FAIL ') + m); if (!o
   const y0 = await S(() => window.rg.player.pos.y);
   let worst = 0;
   await S(() => window.rg.keys.add('KeyW'));
-  for (let i = 0; i < 12; i++) {
+  // until well up the slope (up to 8 s: CI's software renderer runs at a few frames a second)
+  for (let i = 0; i < 40 && (await S(() => window.rg.player.pos.z)) > -1.5; i++) {
     await page.waitForTimeout(200);
     const r = await S(() => { const p = window.rg.player.pos; return { y: p.y, g: window.rg.groundHeight(p.x, p.z), z: p.z, grounded: window.rg.player.grounded }; });
     if (r.grounded) worst = Math.max(worst, Math.abs(r.y - r.g));
