@@ -62,7 +62,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const L = await S(() => window.rg.layout), G = L.GRAVE;
 
   const line = await S(() => ({ t: document.getElementById('audioline').textContent, bad: document.getElementById('audioline').classList.contains('bad') }));
-  check(/^Audio: running · 29\/29 files loaded$/.test(line.t) && !line.bad, `all the files load, threats included: "${line.t}"`);
+  check(/^Audio: running · 30\/30 files loaded$/.test(line.t) && !line.bad, `all the files load, threats included: "${line.t}"`);
   const w0 = await S(() => window.rg.threats.state.watch);
   await sleep(1500);
   const w1 = await S(() => window.rg.threats.state.watch);

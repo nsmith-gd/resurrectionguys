@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 122, change: 'The churchyard night now gets later as you work: every grave opened moves it on a phase. Early: a few crickets and a far owl. Then one cricket thinning out and the wind rising in the yews. Late: no crickets, wind, a far-off dog and the lychgate creaking. Dawn: the first birds and a far cockerel, your cue to leave. The bell is one deep strike, and the horse only shifts a hoof and clinks its harness. M shows the phase.',
+    note: 'The night should sound lonely and late, not comic.' },
   { ticket: 107, change: 'No voice when a body comes out of the coffin: the old lid clatter, which rang like someone saying "twenty-six", is gone for good. Cracking the lid now plays only the nail squeal and then a heavy wooden thunk, and the build checks that sound for anything voice-like.',
     note: 'Remove the voice-like "26" sound when a body comes out of the coffin.' },
   { ticket: 69, change: 'Each kind of grave digs differently. An old grave (headstone) has the roulette wheel. A fresh grave (flowers) has Sweet spot: click while the marker is in the gold patch, which jumps after every hit. A pauper\'s grave (no stone) has Layers: stop the marker in the gold on topsoil, clay, then gravel. Minigame graves end with a quick wheel spin for what\'s in the coffin. Dig again moves on to the next kind of grave.',
