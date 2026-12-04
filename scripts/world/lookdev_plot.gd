@@ -58,7 +58,9 @@ func _ready() -> void:
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--swatches"):
+	if OS.get_cmdline_user_args().has("--stereo-eye"):
+		_auto_stereo_eye.call_deferred()
+	elif OS.get_cmdline_user_args().has("--swatches"):
 		_auto_swatches.call_deferred()
 	elif OS.get_cmdline_user_args().has("--views"):
 		_auto_views.call_deferred()
@@ -953,4 +955,64 @@ func _auto_swatches() -> void:
 			img = img.get_region(Rect2i((img.get_width() - s) / 2, (img.get_height() - s) / 2, s, s))
 			img.save_png(dir.path_join("cube-%s-%s.png" % [BOARD_KINDS[k][0], "lantern" if lantern else "moon"]))
 	print("LOOKDEV SWATCHES SAVED " + dir)
+	get_tree().quit(0)
+
+
+## --stereo-eye [--stills-dir=PATH] (#106): a headset-scale check of the grave. The crew stands on
+## the grave floor at eye height (1.65 m up, so the eyes are 0.2 m over the rim) and two cameras
+## 64 mm apart, each with a 100 degree headset-like field of view, render the left and right eye
+## side by side, as a stereo preview would. Saves stereo-eye-in-grave-{colour,greyscale}.png.
+const STEREO_IPD := 0.064
+const STEREO_FOV := 100.0
+const STEREO_EYE_SIZE := Vector2i(900, 1000)
+
+func _auto_stereo_eye() -> void:
+	var dir := OS.get_user_data_dir().path_join("stills")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	player.global_position = Vector3(0, -GRAVE_DEPTH, 0.45)
+	player.velocity = Vector3.ZERO
+	player.set_look(deg_to_rad(10.0), deg_to_rad(4.0)) # facing the headstone end, the lantern and the wall
+	player.camera.make_current()
+	await get_tree().create_timer(1.0).timeout
+	var eyes: Array[SubViewport] = []
+	for side in [-1.0, 1.0]:
+		var vp := SubViewport.new()
+		vp.size = STEREO_EYE_SIZE
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var cam := Camera3D.new()
+		cam.fov = STEREO_FOV
+		cam.near = 0.05
+		cam.cull_mask = player.camera.cull_mask
+		vp.add_child(cam)
+		add_child(vp)
+		var t := player.camera.global_transform
+		cam.global_transform = Transform3D(t.basis, t.origin + t.basis.x * side * STEREO_IPD * 0.5)
+		eyes.append(vp)
+	var eye_y := player.camera.global_position.y
+	for grey in [false, true]:
+		set_greyscale(false)
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		var w := STEREO_EYE_SIZE.x
+		var out := Image.create(w * 2 + 8, STEREO_EYE_SIZE.y, false, Image.FORMAT_RGB8)
+		out.fill(Color.BLACK)
+		for k in 2:
+			var img := eyes[k].get_texture().get_image()
+			img.convert(Image.FORMAT_RGB8)
+			if grey:
+				for y in img.get_height():
+					for x in img.get_width():
+						var c := img.get_pixel(x, y)
+						var l := c.srgb_to_linear()
+						var yy := 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+						img.set_pixel(x, y, Color(yy, yy, yy).linear_to_srgb())
+			out.blit_rect(img, Rect2i(Vector2i.ZERO, STEREO_EYE_SIZE), Vector2i(k * (w + 8), 0))
+		out.save_png(dir.path_join("stereo-eye-in-grave-%s.png" % ("greyscale" if grey else "colour")))
+	print("LOOKDEV STEREO EYE SAVED %s eye_y=%.2f rim_y=0.00 eyes_over_rim=%.2f m ipd=%.3f fov=%.0f" % [dir, eye_y, eye_y, STEREO_IPD, STEREO_FOV])
 	get_tree().quit(0)
