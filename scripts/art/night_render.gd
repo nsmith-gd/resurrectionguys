@@ -107,7 +107,13 @@ static func soften_moon(moon: DirectionalLight3D) -> void:
 	moon.shadow_normal_bias = 1.4
 	moon.shadow_blur = 1.6
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	moon.directional_shadow_max_distance = 45.0
+	# (#103) Shadows reach 30 m, not 45: the plot is 15 m each way and nothing past 30 m is near
+	# enough for its shadow detail to show. The first split covers the near 6 m (the grave and
+	# the crew), so a smaller 2048 map keeps the near shadows as sharp as the 4096 one at 45 m.
+	moon.directional_shadow_max_distance = 30.0
+	moon.directional_shadow_split_1 = 0.2
+	moon.directional_shadow_blend_splits = false
+	RenderingServer.directional_shadow_atlas_set_size(2048, true)
 
 
 ## A warm haze billboard round the lantern glass (child of `at`).
@@ -128,40 +134,108 @@ static func lantern_haze(at: Node3D, radius: float) -> MeshInstance3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED # (either winding draws the disc)
 	m.albedo_texture = tex
 	m.albedo_color = Color(NightPalette.LANTERN, 0.3)
 	m.disable_receive_shadows = true
-	var q := QuadMesh.new()
-	q.size = Vector2(radius * 2.0, radius * 2.0)
-	q.material = m
+	# (#103) A disc, not a square: the texture is clear past the circle, so the corners were all
+	# overdraw. The polygon circumscribes the circle, so nothing visible is cut.
+	var seg := 20
+	var rr := radius / cos(PI / seg)
+	var vs := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for k in seg:
+		var rim_a := Vector2(cos(TAU * k / seg), sin(TAU * k / seg)) * rr
+		var rim_b := Vector2(cos(TAU * (k + 1) / seg), sin(TAU * (k + 1) / seg)) * rr
+		for p in [Vector2.ZERO, rim_a, rim_b]:
+			vs.append(Vector3(p.x, p.y, 0))
+			uvs.append(Vector2(0.5 + p.x / (radius * 2.0), 0.5 - p.y / (radius * 2.0)))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vs
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var disc := ArrayMesh.new()
+	disc.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
 	mi.name = "LanternHaze"
-	mi.mesh = q
+	mi.mesh = disc
+	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.add_child(mi)
 	return mi
 
 
-static func _shadow_mat(img: Image) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0, 0, 0, 1)
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.disable_receive_shadows = true
-	m.render_priority = -1
-	return m
+## Contact shadows (#103): soft black geometry with the darkness in its vertex alpha, all on one
+## shared material, so every strip in the plot merges into a single draw (merge_contacts), and
+## cells that would be fully clear aren't drawn at all (less overdraw than a textured quad each).
+const CONTACT_CELL := 0.07 # metres between alpha samples across a fade (5 per 35 cm reach)
+
+static var _contact_mat: StandardMaterial3D
+
+static func contact_material() -> StandardMaterial3D:
+	if _contact_mat == null:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = Color(0, 0, 0, 1)
+		m.disable_receive_shadows = true
+		m.render_priority = -1
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED # the wall and pit strips are seen from either side
+		_contact_mat = m
+	return _contact_mat
 
 
-static func _quad(parent: Node3D, n: String, size: Vector2, xf: Transform3D, img: Image) -> MeshInstance3D:
-	var q := QuadMesh.new()
-	q.size = size
-	q.material = _shadow_mat(img)
+## Sample positions from -size/2 to size/2: every CONTACT_CELL within `band` of either end (where
+## the shadow fades), and only every CONTACT_COARSE in between (where it is flat or clear).
+const CONTACT_COARSE := 0.6
+
+static func _axis(size: float, band: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var x := -size * 0.5
+	while x < size * 0.5 - 1e-4:
+		out.append(x)
+		var near_end := minf(x + size * 0.5, size * 0.5 - x) < band
+		x += CONTACT_CELL if near_end else minf(CONTACT_COARSE, maxf(CONTACT_CELL, (size * 0.5 - band) - x))
+	out.append(size * 0.5)
+	return out
+
+
+## A grid of cells at sample positions `us` x `vs`; `alpha(u, v)` per corner; `place(u, v)` gives
+## the world point. Cells clear at every corner, or `skip(u, v)` at their middle, are left out.
+static func _grid(parent: Node3D, n: String, us: PackedFloat32Array, vs_: PackedFloat32Array, alpha: Callable, place: Callable, skip := Callable()) -> MeshInstance3D:
+	var nu := us.size() - 1
+	var nv := vs_.size() - 1
+	var a := PackedFloat32Array()
+	a.resize((nu + 1) * (nv + 1))
+	for j in nv + 1:
+		for i in nu + 1:
+			a[j * (nu + 1) + i] = alpha.call(us[i], vs_[j])
+	var verts := PackedVector3Array()
+	var cs := PackedColorArray()
+	for j in nv:
+		for i in nu:
+			var k := [j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i]
+			if a[k[0]] < 0.004 and a[k[1]] < 0.004 and a[k[2]] < 0.004 and a[k[3]] < 0.004:
+				continue
+			if skip.is_valid() and skip.call((us[i] + us[i + 1]) * 0.5, (vs_[j] + vs_[j + 1]) * 0.5):
+				continue
+			var uv := [Vector2(us[i], vs_[j]), Vector2(us[i + 1], vs_[j]), Vector2(us[i + 1], vs_[j + 1]), Vector2(us[i], vs_[j + 1])]
+			for t in [0, 1, 2, 0, 2, 3]:
+				verts.append(place.call(uv[t].x, uv[t].y))
+				cs.append(Color(0, 0, 0, a[k[t]]))
 	var mi := MeshInstance3D.new()
 	mi.name = n
-	mi.mesh = q
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.transform = xf
+	if verts.size() > 0:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = cs
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mi.mesh = am
+		mi.material_override = contact_material()
 	parent.add_child(mi)
 	return mi
 
@@ -169,66 +243,90 @@ static func _quad(parent: Node3D, n: String, size: Vector2, xf: Transform3D, img
 ## Ground contact shadow round a footprint of w x d metres: darkest at the footprint's edge,
 ## gone CONTACT_REACH out. Flat on the ground at `centre` (y = ground), turned by `yaw`.
 ## `hole` (world x/z) is left clear, e.g. an open grave the strip would otherwise hang over.
-static func ground_contact(parent: Node3D, centre: Vector3, w: float, d: float, yaw := 0.0, strength := CONTACT, hole := Rect2()) -> MeshInstance3D:
+## `inside` = false leaves out the cells under the footprint itself (hidden under the prop).
+static func ground_contact(parent: Node3D, centre: Vector3, w: float, d: float, yaw := 0.0, strength := CONTACT, hole := Rect2(), inside := true) -> MeshInstance3D:
 	var m := CONTACT_REACH
-	var sw := w + 2.0 * m
-	var sd := d + 2.0 * m
-	var res := 64
-	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
-	for y in res:
-		for x in res:
-			var px := ((x + 0.5) / res - 0.5) * sw
-			var pz := ((y + 0.5) / res - 0.5) * sd
-			var dx := maxf(absf(px) - w * 0.5, 0.0)
-			var dz := maxf(absf(pz) - d * 0.5, 0.0)
-			var t := clampf(1.0 - Vector2(dx, dz).length() / m, 0.0, 1.0)
-			if hole.has_area():
-				var wp := Vector2(centre.x, centre.z) + Vector2(px, pz).rotated(-yaw)
-				if hole.has_point(wp):
-					t = 0.0
-			img.set_pixel(x, y, Color(1, 1, 1, strength * t * t))
-	var xf := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -PI * 0.5), centre + Vector3(0, 0.004, 0))
-	return _quad(parent, "Contact", Vector2(sw, sd), xf, img)
+	var basis := Basis(Vector3.UP, yaw)
+	var origin := centre + Vector3(0, 0.004, 0)
+	var alpha := func(px: float, pz: float) -> float:
+		var dx := maxf(absf(px) - w * 0.5, 0.0)
+		var dz := maxf(absf(pz) - d * 0.5, 0.0)
+		var t := clampf(1.0 - Vector2(dx, dz).length() / m, 0.0, 1.0)
+		return strength * t * t
+	var place := func(px: float, pz: float) -> Vector3:
+		return origin + basis * Vector3(px, 0, pz)
+	var skip := func(px: float, pz: float) -> bool:
+		if hole.has_area() and hole.has_point(Vector2(centre.x, centre.z) + Vector2(px, pz).rotated(-yaw)):
+			return true
+		return not inside and absf(px) < w * 0.5 - CONTACT_CELL and absf(pz) < d * 0.5 - CONTACT_CELL
+	# Fine samples over the fade band on both sides of each footprint edge (2 m + a cell).
+	return _grid(parent, "Contact", _axis(w + 2.0 * m, 2.0 * m + CONTACT_CELL), _axis(d + 2.0 * m, 2.0 * m + CONTACT_CELL), alpha, place, skip)
 
 
 ## Darkening along the inside edges of a pit floor (w x d at `centre`) and up the base of its
 ## four walls: the grave's floor reads darker at the edges.
 static func pit_contact(parent: Node3D, centre: Vector3, w: float, d: float, strength := CONTACT) -> void:
 	var m := CONTACT_REACH * 1.3
-	var res := 64
-	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
-	for y in res:
-		for x in res:
-			var px := ((x + 0.5) / res) * w
-			var pz := ((y + 0.5) / res) * d
-			var edge := minf(minf(px, w - px), minf(pz, d - pz))
-			var t := clampf(1.0 - edge / m, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, strength * t * t))
-	var xf := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), centre + Vector3(0, 0.004, 0))
-	_quad(parent, "PitFloorContact", Vector2(w, d), xf, img)
+	var alpha := func(px: float, pz: float) -> float:
+		var edge := minf(minf(px + w * 0.5, w * 0.5 - px), minf(pz + d * 0.5, d * 0.5 - pz))
+		var t := clampf(1.0 - edge / m, 0.0, 1.0)
+		return strength * t * t
+	var place := func(px: float, pz: float) -> Vector3:
+		return centre + Vector3(px, 0.004, pz)
+	_grid(parent, "PitFloorContact", _axis(w, m + CONTACT_CELL), _axis(d, m + CONTACT_CELL), alpha, place)
 	# Up each wall from the floor.
-	var strip := _fade_up(strength * 0.8)
 	var h := CONTACT_REACH * 1.6
 	for side in [-1.0, 1.0]:
-		# long walls (faces at x = ±w/2, facing inward)
-		var bx := Basis(Vector3.UP, -side * PI * 0.5)
-		_quad(parent, "PitWallContact", Vector2(d, h), Transform3D(bx, centre + Vector3(side * (w * 0.5 - 0.004), h * 0.5, 0)), strip)
-		var bz := Basis(Vector3.UP, 0.0 if side < 0 else PI)
-		_quad(parent, "PitWallContact", Vector2(w, h), Transform3D(bz, centre + Vector3(0, h * 0.5, side * (d * 0.5 - 0.004))), strip)
+		_strip(parent, "PitWallContact", centre + Vector3(side * (w * 0.5 - 0.004), 0, 0), Vector3(0, 0, 1), d, h, strength * 0.8)
+		_strip(parent, "PitWallContact", centre + Vector3(0, 0, side * (d * 0.5 - 0.004)), Vector3(1, 0, 0), w, h, strength * 0.8)
 
 
 ## Vertical darkening up the bottom of a wall face: a strip `length` long, centred at `base`
 ## (on the ground, against the face), facing `normal`.
 static func wall_foot(parent: Node3D, base: Vector3, length: float, normal: Vector3, strength := CONTACT * 0.8) -> void:
-	var h := CONTACT_REACH * 1.4
-	var b := Basis.looking_at(-normal, Vector3.UP) # quad faces +Z: turn it to face `normal`
-	_quad(parent, "WallFoot", Vector2(length, h), Transform3D(b, base + Vector3(0, h * 0.5, 0) + normal * 0.004), _fade_up(strength))
+	_strip(parent, "WallFoot", base + normal * 0.004, normal.cross(Vector3.UP).normalized(), length, CONTACT_REACH * 1.4, strength)
 
 
-static func _fade_up(strength: float) -> Image:
-	var img := Image.create(4, 32, false, Image.FORMAT_RGBA8)
-	for y in 32:
-		var t := float(y) / 31.0 # 0 at the top row, 1 at the bottom
-		for x in 4:
-			img.set_pixel(x, y, Color(1, 1, 1, strength * t * t))
-	return img
+## A strip `length` along `along`, `h` tall from `base`, darkest at the bottom (fading as t^2).
+static func _strip(parent: Node3D, n: String, base: Vector3, along: Vector3, length: float, h: float, strength: float) -> void:
+	var alpha := func(_u: float, v: float) -> float:
+		var t := 1.0 - (v + h * 0.5) / h # 1 at the bottom, 0 at the top
+		return strength * t * t
+	var place := func(u: float, v: float) -> Vector3:
+		return base + along * u + Vector3.UP * (v + h * 0.5)
+	_grid(parent, n, PackedFloat32Array([-length * 0.5, length * 0.5]), _axis(h, h), alpha, place)
+
+
+## One draw for every contact shadow under `group` (they share contact_material()).
+static func merge_contacts(group: Node3D) -> int:
+	var vs := PackedVector3Array()
+	var cs := PackedColorArray()
+	var inv := group.global_transform.affine_inverse()
+	var n := 0
+	for c in group.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null:
+			continue
+		if mi.mesh:
+			var a := mi.mesh.surface_get_arrays(0)
+			var xf: Transform3D = inv * mi.global_transform
+			for v in (a[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				vs.append(xf * v)
+			cs.append_array(a[Mesh.ARRAY_COLOR])
+		n += 1
+		group.remove_child(mi)
+		mi.queue_free()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vs
+	arrays[Mesh.ARRAY_COLOR] = cs
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var out := MeshInstance3D.new()
+	out.name = "AllContactShadows"
+	out.mesh = am
+	out.material_override = contact_material()
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	group.add_child(out)
+	print("[lookdev] contact shadows: %d strips in one draw, %d triangles" % [n, vs.size() / 3])
+	return n
