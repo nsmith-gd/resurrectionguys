@@ -38,6 +38,7 @@ var _xr: XRInterface
 var _snapped := false
 var _ms_avg := 0.0
 var _readout_t := 0.0
+var _last_us := 0
 var _enter_btn: Button
 var _msg: Label
 
@@ -144,8 +145,8 @@ func _start_sim() -> void:
 	sim = true
 	camera.make_current()
 	# A comfortable resting pose for the left wrist: raised in front, turned toward the eyes.
-	left.position = Vector3(-0.16, -0.28, -0.36)
-	left.rotation = Vector3(deg_to_rad(40), deg_to_rad(25), deg_to_rad(10))
+	left.position = Vector3(-0.1, -0.13, -0.3)
+	left.rotation = Vector3(deg_to_rad(50), deg_to_rad(20), deg_to_rad(10))
 	right.position = Vector3(0.2, -0.38, -0.3)
 	_go_live()
 	_say("VR sim (no headset): stereo mirror view, wrist readout raised into view.")
@@ -245,7 +246,7 @@ func snap_turn(angle: float) -> void:
 func _wrist_readout() -> void:
 	wrist = Label3D.new()
 	wrist.name = "WristReadout"
-	wrist.pixel_size = 0.0006
+	wrist.pixel_size = 0.00028 # ~1.1 cm lines: readable at a raised wrist
 	wrist.font_size = 40
 	wrist.outline_size = 10
 	wrist.modulate = Color("#e8f0ff")
@@ -253,7 +254,7 @@ func _wrist_readout() -> void:
 	wrist.render_priority = 10
 	wrist.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	# Just above the back of the left wrist, facing up toward the eyes when you look at it.
-	wrist.position = Vector3(0.0, 0.045, 0.07)
+	wrist.position = Vector3(-0.03, 0.07, 0.03)
 	wrist.rotation = Vector3(deg_to_rad(-70), 0, 0)
 	wrist.text = "-- fps"
 	left.add_child(wrist)
@@ -275,7 +276,10 @@ func _hand_markers() -> void:
 
 
 func _process(delta: float) -> void:
-	_ms_avg = delta * 1000.0 if _ms_avg == 0.0 else lerpf(_ms_avg, delta * 1000.0, 0.1)
+	var now := Time.get_ticks_usec() # real time: Godot caps `delta` on slow frames
+	var ms := delta * 1000.0 if _last_us == 0 else (now - _last_us) / 1000.0
+	_last_us = now
+	_ms_avg = ms if _ms_avg == 0.0 else lerpf(_ms_avg, ms, 0.1)
 	_readout_t -= delta
 	if _readout_t <= 0.0 and wrist:
 		_readout_t = 0.25
