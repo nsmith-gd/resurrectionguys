@@ -169,6 +169,8 @@ jobs:
         run: node tests/wheel.test.cjs
       - name: Loot (index.html?wheel=loot) is a gold sack you haul to the wagon; banking it pauses for a pick-1-of-3 charm
         run: node tests/loot.test.cjs
+      - name: Dig minigame per kind of grave (index.html) - wheel, sweet spot, layers; Dig again moves on
+        run: node tests/dig-variants.test.cjs
       - name: Dig wheel gym (gyms/digwheel.html) - spin, nudge, live weights, tally, Spin x100, Reset grave
         run: node tests/digwheel-gym.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
