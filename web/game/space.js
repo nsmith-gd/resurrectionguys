@@ -11,8 +11,9 @@
 export const SPACE = {
   ref: 2, rolloff: 1, edge: 0.7,           // inverse model; the carry fade starts at 70% of carry
   lpNear: 16000, lpFar: 2000, lpSpan: 60,  // low-pass at the source -> at lpSpan metres and beyond
-  send: 0.14, sendNear: 0.55, near: 2, far: 12, // reverb send: base, and right up against stone; ramps from far to near
-  wet: 0.8,                                 // the reverb return
+  send: 0.22, sendNear: 0.6, near: 2, far: 12, // reverb send: base, and right up against stone; ramps from far to near
+  wet: 1.6,                                 // the reverb return (the convolver itself sits about 8 dB down):
+                                            // the reverb is ~17 dB under a cue out in the yard, ~8 dB under it against stone
   ir: 'assets/audio/space/churchyard_ir.ogg',
 };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));

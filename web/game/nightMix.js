@@ -35,7 +35,7 @@ import { SPACE, edgeFade, spaceGain, lowpassHz, sendFor, makeReverb, spacePanner
 const A = 'assets/audio/';
 export const CUES = [
   { id: 'hunting', r: 1, name: 'Creature hunting', carry: 30, where: 'on the creature' },
-  { id: 'alarm', r: 2, name: 'Spotted alarm', carry: 60, ref: 6, where: 'on the watchman' },
+  { id: 'alarm', r: 2, name: 'Spotted alarm', carry: 60, ref: 4, where: 'on the watchman' },
   { id: 'rising', r: 3, name: 'Creature rising', carry: 40, where: "the boss's grave's coffin" },
   { id: 'stirring', r: 4, name: 'Coffin stirring', carry: 8, where: "under the boss's grave" },
   { id: 'watch', r: 5, name: 'Watchman: footsteps + lantern', carry: 35, where: 'on the watchman, round his patrol' },

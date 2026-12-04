@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 123, change: 'The churchyard sounds like a place now: sounds come from where they are all round you (best on headphones), get duller the further off they are, and ring off the church and the walls with a soft outdoor echo. M shows the reverb at your spot. The audio gym has an Old pass / New pass switch to compare.',
+    note: 'Give the churchyard a space: reverb, distance, 3D.' },
   { ticket: 122, change: 'The churchyard night now gets later as you work: every grave opened moves it on a phase. Early: a few crickets and a far owl. Then one cricket thinning out and the wind rising in the yews. Late: no crickets, wind, a far-off dog and the lychgate creaking. Dawn: the first birds and a far cockerel, your cue to leave. The bell is one deep strike, and the horse only shifts a hoof and clinks its harness. M shows the phase.',
     note: 'The night should sound lonely and late, not comic.' },
   { ticket: 113, change: 'The browser night plot has the look-dev art: painted pixel-art turf, dirt, stone, wall, wood and linen; a gravedigger with a hat instead of a capsule; a church with a spire past the west edge; yews and a far skyline; and the moon is in the sky (look west, or press 4). The whole night was also rendering too dark, which is fixed.',
