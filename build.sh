@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Linux/macOS/CI twin of build.ps1: same output, builds/ResurrectionGuys-<version>-<gitsha>.zip.
 # Full engine output goes to builds/build.log; a failure prints BUILD FAILED and the log tail.
-# Usage: ./build.sh [Shipping|Development]
+# Usage: ./build.sh [Shipping|Development|Web]   (Web: only the browser game into builds/, no Godot; used by tools/smoke.cjs)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"; cd "$ROOT"
 CONFIG="${1:-Shipping}"
@@ -19,6 +19,7 @@ step "Copying the browser game (index.html) into builds"
 rm -rf builds/web && cp index.html builds/ && cp -r web builds/web
 printf "window.RG_BUILD = { version: '%s', sha: '%s', built: '%s' };\n" "$VERSION" "$SHA" "$(date -u +%FT%TZ)" > builds/build-info.js
 for f in index.html build-info.js web/plot.js web/vendor/three.module.min.js web/vendor/rapier.es.js; do [ -f "builds/$f" ] || fail "browser game file missing from builds: $f"; done
+if [ "$CONFIG" = Web ]; then echo "BUILD OK: builds/index.html (browser game only)"; exit 0; fi
 tools/get_godot.sh --templates >> "$LOG" 2>&1 || fail "could not fetch Godot or its export templates"
 OUT="$ROOT/builds/$NAME"; rm -rf "$OUT"; mkdir -p "$OUT"
 trap 'rm -f "$ROOT/build_info.json"' EXIT
