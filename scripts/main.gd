@@ -7,6 +7,8 @@ extends Node3D
 ##   --yard            jump straight into the solo physics test yard
 ##   --lookdev         open the solo look-dev night plot (with --boot-check: check it loads, then quit)
 ##   --lookdev-ots     the same, starting in the over-the-shoulder camera (V switches)
+##   --gym-perf        open the night-plot performance gym (VR budget readout, stereo sim, toggles)
+##                     (+ --perf-report=DIR: measure in stereo sim, save a table + screenshots, quit)
 ##   --view=plot       captures: hold a high three-quarter camera over the test plot
 ##   --map=plot|churchyard  where Host / Play solo put the crew (default: plot; --bot/--smoke default to churchyard)
 ##   --bot             drive your own player automatically (walk to a grave, dig)
@@ -328,6 +330,11 @@ func _build_menu() -> void:
 	lookdev_btn.pressed.connect(_open_lookdev)
 	_menu.add_child(lookdev_btn)
 
+	var perf_btn := Button.new()
+	perf_btn.text = "Gym: night plot performance"
+	perf_btn.pressed.connect(_open_perf_gym)
+	_menu.add_child(perf_btn)
+
 	var yard_btn := Button.new()
 	yard_btn.text = "Physics test yard (solo)"
 	yard_btn.pressed.connect(_open_test_yard)
@@ -493,6 +500,11 @@ func _open_lookdev() -> void:
 	get_tree().change_scene_to_file("res://scenes/lookdev_plot.tscn")
 
 
+## The night-plot performance gym (#102): the look-dev plot with the VR budget readout.
+func _open_perf_gym() -> void:
+	get_tree().change_scene_to_file("res://scenes/perf_gym.tscn")
+
+
 func _open_test_yard() -> void:
 	get_tree().change_scene_to_file("res://scenes/test_yard.tscn")
 
@@ -537,6 +549,9 @@ func _handle_cmdline() -> void:
 		if a.begins_with("--capture-code="):
 			var code := a.get_slice("=", 1)
 			Net.session_started.connect(func(_h): Net.join_code = code; _refresh_code_panel.call_deferred(), CONNECT_DEFERRED)
+	if args.has("--gym-perf"):
+		_open_perf_gym.call_deferred()
+		return
 	if args.has("--lookdev") or args.has("--lookdev-ots"): # the look-dev plot runs its own --boot-check
 		_open_lookdev.call_deferred()
 		return
