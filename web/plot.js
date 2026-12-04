@@ -590,7 +590,7 @@ function swingShovel() {
 }
 function updateShovel(dt) {
   if (swingPromptEl) {
-    const up = !!threats && (threats.monsterUp || clinger?.state?.phase === 'on') && !player.downed; // a Clinger on your back too (#100)
+    const up = !!threats && (threats.monsterUp || clinger?.state?.phase === 'on' || ['chase', 'grab'].includes(mimic?.state?.phase)) && !player.downed; // a Clinger on your back too (#100)
     swingPromptEl.hidden = !up;
     if (up) swingPromptEl.classList.toggle('cool', !threats.swingReady);
   }
@@ -611,6 +611,12 @@ if (threats) {
   const { setupClinger } = await import('./game/clinger.js');
   clinger = setupClinger({ scene, player, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, wagon: [WAGON.cx, 0, WAGON.cz], dom: renderer.domElement, haul,
     goDown: threats._debug.goDown, isDown: () => !!threats.state.down, firstPerson: () => camMode === 'fp', flash: threats.flash });
+}
+// The Mimic (#101): the boss's grave holds what looks like a body (?wheel=mimic) that wakes when you carry it.
+let mimic = null;
+if (threats) {
+  const { setupMimic } = await import('./game/mimic.js');
+  mimic = setupMimic({ scene, player, haul, groundHeight, wagon: [WAGON.cx, 0, WAGON.cz], goDown: threats._debug.goDown, isDown: () => !!threats.state.down, flash: threats.flash });
 }
 // The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
 // file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the
@@ -907,7 +913,7 @@ function frame(now) {
   haul.setPry(keys.has('KeyE') && !player.downed);
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digTiming?.update(frameDt); updateHaulHud();
   digEvents();
-  if (playing) { threats?.tick(frameDt); clinger?.tick(frameDt); }
+  if (playing) { threats?.tick(frameDt); clinger?.tick(frameDt); mimic?.tick(frameDt); }
   updateShovel(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
@@ -926,5 +932,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, mimic, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

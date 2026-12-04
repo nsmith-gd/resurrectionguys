@@ -103,6 +103,8 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     /** Let go of what you carry (#100: the Clinger makes you drop it). noGrab: you can't pick anything up. */
     drop() { system.release(ME); wantGrab = false; },
     noGrab: false,
+    /** Show or hide the body (#101: the Mimic swaps it for its awake stand-in). */
+    setBodyVisible(v) { for (const m of view.meshes) m.visible = v; },
     isPrying: () => !!dig?.state.prying,
     /** Host step(s) for real time dt. eye: { origin, dir, vel } of the local player. */
     tick(dt, eye) {

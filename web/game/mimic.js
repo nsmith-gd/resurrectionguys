@@ -20,13 +20,14 @@ export const MIMIC = {
   mashAdd: 0.15, mashDecay: 0.2,
   stunFor: 4,    // s it lies there after you throw it down (or whack it awake)
   speed: 2.8, catchAt: 0.9,
+  climbOut: 1.5, // s to climb down off the wagon after a bust before it can grab you
   whackReach: 2.2, whacksToKill: 2,
 };
 
 export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, isDown = () => false, flash = () => {}, events = gameEvents }) {
   const body = haul.body;
   let now = 0; // own clock: the sum of ticks (so a paused page doesn't wake it)
-  const st = { phase: null, carried: 0, wakeAt: 0, nextTwitch: 0, twitches: 0, whacks: 0, meter: 0, gripT: 0, stunUntil: 0, x: 0, z: 0, yaw: 0, busts: 0 };
+  const st = { phase: null, carried: 0, wakeAt: 0, nextTwitch: 0, twitches: 0, whacks: 0, meter: 0, gripT: 0, stunUntil: 0, readyAt: 0, x: 0, z: 0, yaw: 0, busts: 0 };
   // ---- awake: a pale hunched post in the body's colours, on the move ----
   const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xc9b48a, flatShading: true });
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.3), mat); torso.position.y = 0.6; torso.rotation.x = -0.35; torso.castShadow = true; g.add(torso);
@@ -93,7 +94,7 @@ export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, i
   function climbOut() { // a bust: it was dropped in the wagon before it was dead
     st.busts++;
     const c = centre(); st.x = c.x; st.z = c.z - 1.6; // down off the wagon's tail
-    hide(true); st.phase = 'chase';
+    hide(true); st.phase = 'chase'; st.readyAt = now + MIMIC.climbOut;
     events.emit('chaser:spawn', { id: 'mimic', kind: 'mimic', getPos: pos, standIn: true });
     flash('Bust! That was no body: it climbs out of the wagon!', 3);
   }
@@ -131,11 +132,12 @@ export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, i
         if (st.carried >= st.wakeAt) grab();
       }
     } else if (st.phase === 'stunned') {
-      if (now >= st.stunUntil && !isDown()) { const c = centre(); st.x = c.x; st.z = c.z; hide(true); st.phase = 'chase'; events.emit('chaser:spawn', { id: 'mimic', kind: 'mimic', getPos: pos, standIn: true }); flash('It gets up again!', 1.5); }
+      if (now >= st.stunUntil && !isDown()) { const c = centre(); st.x = c.x; st.z = c.z; hide(true); st.phase = 'chase'; st.readyAt = now + 0.6; events.emit('chaser:spawn', { id: 'mimic', kind: 'mimic', getPos: pos, standIn: true }); flash('It gets up again!', 1.5); }
     } else if (st.phase === 'chase') {
       const dx = p.x - st.x, dz = p.z - st.z, d = Math.hypot(dx, dz);
       st.yaw = Math.atan2(-dx, -dz);
-      if (d < MIMIC.catchAt && !isDown()) { st.phase = 'grab'; st.meter = 0; st.gripT = 0; flash('It grabs you!', 1.5); }
+      if (now < st.readyAt) { /* still climbing out / finding its feet */ }
+      else if (d < MIMIC.catchAt && !isDown()) { st.phase = 'grab'; st.meter = 0; st.gripT = 0; flash('It grabs you!', 1.5); }
       else if (!isDown()) { const s = Math.min(d, MIMIC.speed * dt) / (d || 1); st.x += dx * s; st.z += dz * s; }
     } else if (st.phase === 'grab') {
       // In its grip: face to face, you can't walk away.

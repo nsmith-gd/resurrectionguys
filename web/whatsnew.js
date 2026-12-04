@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 101, change: 'New monster, the Mimic: a grave can hold what looks like a body ("Body?"). Carry it and now and then it twitches (the body jolts, your view jerks); after 10-15 s in your arms it wakes and grabs you: mash Space to throw it down or it bites and you\'re down. Dropping it in the wagon before it\'s dead is a bust: it climbs out and chases. Two shovel swings put it down for good, and then it counts +1. See it with ?wheel=mimic.',
+    note: 'A body that wakes when you carry it; watch your mate\'s load for twitches.' },
   { ticket: 100, change: 'New monster, the Clinger: a grave can hold a small hunched thing that leaps onto your back. While it clings you walk at half speed, your steering drifts, you drop any body and it drains you (20 s and you\'re down). Mash Space, swing the shovel (right-click or F), or back hard into a headstone or wall to get it off; it comes back after 8 s unless you\'re in the wagon light. See it with ?wheel=clinger.',
     note: 'A social monster: alone you shake it off, with a mate they just pull it off you.' },
   { ticket: 98, change: 'Fight back: right-click (or F) swings your shovel. Hit the creature and it flies back about 3 m and lies stunned for 3 s; the third hit sends it back into the soil for good. A prompt shows while a monster is up.',
