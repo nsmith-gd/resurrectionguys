@@ -15,10 +15,11 @@ const dig = new GraveDig(world, RAPIER, PIT, {});
 const P = dig.p.wheel; // the tuning the dig sim spins with (spin time, nudge, weights): the sliders write here
 dig.wheel.p = P;       // one shared table, so a slider change shows on the wheel at once
 // Charms (#110) and curses (#108): the toggles and the curse counter tilt the wheel the same way a player's loadout and
-// the night's punishments do. The curses are the wheel's own (dig.wheel.state.curses): a punishment landed here adds one.
+// the night's punishments do. The curses are the wheel's own (dig.wheel.state.curses), set by the counter only.
 const CURSE_KINDS = ['chaser', 'clinger', 'mimic', 'empty'];
 const on = new Set(), CU = () => dig.wheel.state.curses;
 const mods = () => charmMods([...on]);
+dig.wheel.curse = () => false; // in the gym only the counter curses the wheel: landings don't, so tuning stays put
 /** The slices the next spin gets: base + curses + charms. */
 const weights = () => wheelWeights(P.weights, CU(), P.curseAdd, mods(), dig.wheel.state.pendingCurse);
 dig.modsFor = mods;
@@ -126,7 +127,7 @@ function spin() {
 /** 100 spins at once with the same tuning (no animation): into the tally and the last 20. */
 function spin100() {
   const w = new DigWheel(P);
-  w.p = P; w.mods = mods();
+  w.p = P; w.mods = mods(); w.curse = () => false;
   const curses0 = { ...CU() }; // the same curses every spin (a landing here would curse w as it goes)
   for (let i = 0; i < 100; i++) { Object.assign(w.state, { curses: { ...curses0 }, pendingCurse: null }); w.spin(P.spin); let r = null; while (!r) r = w.step(1 / 30); record(r); }
   renderLast(); renderTally();
