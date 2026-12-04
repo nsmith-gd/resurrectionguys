@@ -41,6 +41,11 @@
   #mixer .mn { color: #9a937f; font-size: 11px; margin-top: 4px; white-space: normal; }
   #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
   #cross.can { border-color: #f2a144; background: rgba(242,161,68,.4); }
+  /* Fight back (#98): shown while a monster is up; dims while the swing is on cooldown. */
+  #swingprompt { position: fixed; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); color: #ffd7b0; font: 600 14px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; white-space: nowrap; }
+  #swingprompt b { color: #f2a144; }
+  #swingprompt.cool { opacity: .45; }
+  #swingprompt[hidden] { display: none; }
   #cross.hold { border-color: #f2a144; background: #f2a144; }
   /* Boot: loading line -> "Click to start" overlay; any load failure -> error panel. */
   #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10;
@@ -106,6 +111,7 @@
         '<tr><td>Click (in time)</td><td>dig at the marked grave: click while the marker is in the gold</td></tr>' +
         '<tr><td>Hold left mouse</td><td>grab and drag a body</td></tr>' +
         '<tr><td>Hold E</td><td>crack the coffin lid</td></tr>' +
+        '<tr><td>Right-click / F</td><td>swing the shovel: knock a monster back (3 hits sends it under)</td></tr>' +
         '<tr><td>R</td><td>dig again (after a delivery)</td></tr>' +
         '<tr><td>M</td><td>audio debug: who\'s winning the mix (also the button, top right)</td></tr>' +
         '<tr><td>V</td><td>first person / over the shoulder</td></tr>' +
@@ -191,10 +197,11 @@
 </head>
 <body>
 <div id="cross"></div>
+<div id="swingprompt" hidden><b>Right-click</b>: swing shovel <span style="opacity:.6">(or F)</span></div>
 <button id="digagain" hidden>Dig again (R)</button>
 <div id="mixer" hidden></div>
 <div id="dig" hidden><div class="bar"><div id="digfill"></div></div><div id="digmeter" hidden><i class="zone"></i><i class="perf"></i><i id="digmark"></i></div><span id="diglabel"></span><div id="digjudge" hidden></div></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> in time at the marked grave to dig, hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> in time at the marked grave to dig, hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
 <button id="audiodebug" hidden>Audio debug (M)</button>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div><div id="whatsnew"></div></div>
 <div id="version"></div>
