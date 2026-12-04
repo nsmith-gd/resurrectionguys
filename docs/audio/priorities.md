@@ -5,9 +5,17 @@ over everything else on a night in the churchyard, and which decision each sound
 drives. It is a design contract for the mix, not a sound list: if two cues fight,
 the higher rank wins.
 
-Tone rule for every cue: **absurd, not dreadful.** Horror is seasoning. Every threat
-should be readable in under a second and a little bit funny the third time you hear it.
-No drones, no stingers built to make the player's stomach drop.
+## Tone rule
+
+**Creepy in sound, absurd in sight.** Every cue is a real material from the churchyard (soil, coffin wood,
+nails, lantern iron, gravel, stone, breath). No comic animal sounds, novelty props, cartoon vocals or detuned
+gags. Humour comes from what the player sees, not what they hear.
+
+Every ranked entry says what it is **made of** (the physical source in the world) and what it **tells you**
+(the game state the sound encodes, so a player can read the night by ear).
+Where a **What the player hears** line still describes an older, comic clip (a honk, a yawn, a
+pompous shout), that clip is being re-sourced to this rule. The **Made of** line is the target sound,
+and the File column changes to the new clip when it lands.
 
 ## Entry format
 
@@ -19,6 +27,8 @@ write "none" if something genuinely does not apply.
 | **Rank** | Mix priority, 1 = most important. Unique across the whole doc. |
 | **Cue** | Short name used in conversation and in the build. |
 | **What the player hears** | The sound itself, in plain words, plus its signature (what makes it unmistakable). |
+| **Made of** | The physical source in the churchyard: which real materials make the sound, and where they are (e.g. fingernails and knuckles on coffin wood under 1–2 m of soil). |
+| **Tells you** | The game state the sound encodes: what changes in the sound as the situation changes (closer, faster, which way, how many). |
 | **Decision it drives** | The one thing the player should do when they hear it. |
 | **World or UI** | World-positioned (comes from a place in the churchyard) or UI (heard flat, not from anywhere). |
 | **Where** | The real place in the build it comes from: a named grave (the boss's grave), the watchman's patrol route, the wagon at the gate, or a moving thing (the chaser, a downed crewman). |
@@ -66,6 +76,8 @@ from each other so a player knows, without looking, which stage they are in:
 | **Rank** | 1 |
 | **Cue** | Creature hunting |
 | **What the player hears** | A rhythmic, slightly asthmatic wheeze-honk on every other step ("hhhee-HONK ... hhhee-HONK"), over a lopsided flappy footfall, like a man in one boot and one bare foot. It speeds up as it closes on its target. Signature: the steady two-beat rhythm and the honk; nothing else in the churchyard is rhythmic. |
+| **Made of** | An uneven dragging gait: one bare foot planted, the other dragged through wet grass and the gravel of the path, and a ragged, wet breath through a throat full of grave soil. |
+| **Tells you** | How close it is and how fast it's closing: the breath gets louder and wetter as it nears, and the limp-pulse quickens inside 10 m. Steady pulse = it's on someone; the pulse fading = it's lost interest and is trudging back to its grave. |
 | **Decision it drives** | Run. If a mate is down or slow, grab them and drag them toward the wagon. |
 | **World or UI** | World-positioned, on the creature. |
 | **Where** | On the chaser. In the build it climbs out of the boss's grave (13.5 m north of the gate) and comes straight for the nearest player, so it usually crosses the open ground between the grave and the wagon at the gate. Speeds up within 10 m. |
@@ -81,6 +93,8 @@ from each other so a player knows, without looking, which stage they are in:
 | **Rank** | 3 |
 | **Cue** | Creature rising |
 | **What the player hears** | The lid splits with a long wet-wood splinter, then a big, theatrical, yawning groan, like an old man getting out of a very low armchair, ending in a joint-pop and an indignant "hmph". Signature: wood splintering plus the long rising yawn; it is one event, about 2 seconds, not a loop. |
+| **Made of** | Coffin wood under pressure: a long strained creak of the boards, the nails giving one by one, a wet collapse of the soil walls into the pit, and a low rattling exhale from the thing climbing out. |
+| **Tells you** | This coffin held something and it is out now, at this grave. Its 2 seconds are the time you have to get clear of the pit before it starts hunting. |
 | **Decision it drives** | Drop the shovel and scatter, away from the open grave. Do not stand in the pit. |
 | **World or UI** | World-positioned, at the cracked coffin. |
 | **Where** | At the coffin of the grave whose lid just came off and held a creature. In the build: the boss's grave, the marked grave with the orange post 13.5 m north of the gate (restless by default; `?calm` makes it a plain body grave). |
@@ -96,6 +110,8 @@ from each other so a player knows, without looking, which stage they are in:
 | **Rank** | 4 |
 | **Cue** | Coffin stirring |
 | **What the player hears** | Muffled knocking from under the soil, polite and irregular, like someone knocking on a door they suspect is the wrong door ("tok ... tok-tok ... tok?"). Occasionally a muffled cough. Gets clearer the deeper the dig. Signature: dull, low, muffled knocks coming from below the player's feet; it is the only cue that comes up through the ground. |
+| **Made of** | Fingernails and knuckles on coffin wood, under 1–2 m of soil: slow, irregular scratching and a single muffled knock, dulled by the earth between it and you. |
+| **Tells you** | This grave is restless, and how close you are to waking it: the scratching gets faster and clearer as the dig progress rises. Silence after it = you've stopped digging; it doesn't stop on its own. |
 | **Decision it drives** | Stop digging. Skip this grave, or decide as a crew to press on and crack it anyway. |
 | **World or UI** | World-positioned, from underground at the coffin. |
 | **Where** | Under a creature grave once its dig is past halfway, from the coffin 1.45 m down. In the build: the boss's grave (the marked grave with the orange post, 13.5 m north of the gate) unless `?calm` is on. Stops when the lid comes off. (Faint knocking while reading a grave, before digging, is not in yet.) |
@@ -120,6 +136,8 @@ and a human voice; the dead are wood, soil and wheezing.**
 | **Rank** | 2 |
 | **Cue** | Spotted alarm |
 | **What the player hears** | A shrill, slightly out-of-breath police-rattle whistle (two long blasts), then the watchman bellowing a pompous "OI! RESURRECTIONISTS!" with his voice cracking on the last word. Signature: the whistle; it is the only high-pitched, piercing sound in the churchyard. |
+| **Made of** | The watchman's brass rattle-whistle, blown hard, and his own voice shouting across the stones. |
+| **Tells you** | You've been seen, and where from: it comes from the watchman's position, so everyone knows which way to run. The flat sting under it tells the spotted player it's them. |
 | **Decision it drives** | Run, you're about to go down. Get out of the light now; drop what you're dragging if you have to. |
 | **World or UI** | World-positioned, on the watchman, so everyone can tell which way to run from. A short flat UI sting under it for the player who was spotted, so they know it's them. |
 | **Where** | On the watchman, wherever he is on his patrol route when a player steps into his lantern cone (9 m ahead of him); the flat sting is only in the spotted player's ears. The route's south leg runs 6 m in front of the wagon gate, so most catches happen between the graves and the wagon. |
@@ -135,6 +153,8 @@ and a human voice; the dead are wood, soil and wheezing.**
 | **Rank** | 5 |
 | **Cue** | Watchman approaching |
 | **What the player hears** | A slow, regular crunch of boots on gravel, plus the lantern's squeaky iron handle creaking on every swing, and now and then the watchman humming a tuneless hymn to himself or muttering ("...bloody students..."). Signature: the creak-crunch pair on a walking rhythm, steady and unhurried, plainly human, never wheezy. |
+| **Made of** | His boots on the gravel path, and the lantern's iron bail creaking in its hinge on every swing. Close in, his breath and a low murmured hymn. |
+| **Tells you** | His distance and his facing: the footsteps grow as he nears, and the lantern creak is louder on the side he's facing, so you hear which way the light points. Hearing the hymn = he's within 15 m; stop talking. |
 | **Decision it drives** | Kill your light, hide the cart, lie down and play dead among the bodies until he's passed. |
 | **World or UI** | World-positioned, on the watchman as he walks. |
 | **Where** | On the watchman as he walks his patrol route: a loop round the churchyard, east along the path 6 m in front of the wagon gate, north up the east fence, west behind the back row of graves, south down the west fence (about a minute a round). The hymn layer only within 15 m of him. |
@@ -162,6 +182,8 @@ Covers: Man down.
 | **Rank** | 6 |
 | **Cue** | Crewmate down |
 | **What the player hears** | In the world: a heavy sack-of-potatoes thud as the body hits the ground, then a long, deflating, self-pitying groan ("ohhhh... not again...") that repeats softly every few seconds while they lie there. In everyone's ears: a short flat sting, two descending notes on an out-of-tune church organ, so the whole crew knows someone is down even if they're across the churchyard. Signature: the organ sting; no other cue uses it. |
+| **Made of** | A body dropping onto turf and soil, the man's own winded groaning breath while he lies there, and one flat note from the church organ for the whole crew. |
+| **Tells you** | A mate is down and where: the thud and the repeating groan come from his body, so you can find him in the dark; it keeps repeating until he's dragged to the wagon or gets up. |
 | **Decision it drives** | Go and get them: drag the downed mate to the wagon to bring them back. |
 | **World or UI** | Both: world-positioned thud and repeating groan at the downed player (so you can find them in the dark), plus a UI sting heard by every crew member. |
 | **Where** | At the downed crewman's body, wherever they went down: in the build usually by the boss's grave (the chaser catches you there), on the watchman's patrol route, or on the way to the wagon at the gate. The organ sting is flat for everyone. |
@@ -179,6 +201,8 @@ Covers: Crack the lid.
 | **Rank** | 7 |
 | **Cue** | Lid crack |
 | **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid clattering aside. Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
+| **Made of** | Nails squealing out of old coffin wood while you pry, the board splitting along its grain, and the lid dropping onto the soil beside the pit. |
+| **Tells you** | How close the lid is to coming off: the squeal rises as the pry goes on, so the crew knows when to get ready. The split = it's open, and the dead and the watch nearby have heard it. |
 | **Decision it drives** | Is everyone ready before we open it? Get the cart close, get mates clear of the pit, decide who runs if it wakes. |
 | **World or UI** | World-positioned, at the coffin. |
 | **Where** | The grave being opened: in the build, the boss's grave first. |
@@ -194,6 +218,8 @@ Covers: Crack the lid.
 | **Rank** | 8 |
 | **Cue** | Dig noise |
 | **What the player hears** | Each digger: shovel bite into wet soil, a scrape, the thump of earth thrown on the pile, plus heavy breathing that gets more theatrical the longer they dig. Each digger has a slightly different rhythm, so two diggers clatter out of step and three sounds like a brass band warming up. Signature: the out-of-step chorus; more shovels plainly sounds like more noise. |
+| **Made of** | A spade biting into wet soil, the blade scraping stone, earth thrown onto the spoil heap, and the digger's breathing. |
+| **Tells you** | How many are digging and how loud the crew is being: one source per digger, out of step with each other, so more diggers plainly sounds like more noise for the watch and the dead to hear. Breathing building up = that digger has been at it a long while. |
 | **Decision it drives** | How many of us dig at once? More diggers is faster but louder. |
 | **World or UI** | World-positioned, at the grave, one source per digger. |
 | **Where** | The grave being dug: in the build, the boss's grave first, then any of the churchyard's graves. |
@@ -211,6 +237,8 @@ Covers: The rising night.
 | **Rank** | 9 |
 | **Cue** | Rising night |
 | **What the player hears** | A low ambient layer that steps up in clear stages, each step a noticeable change, not a slow creep. **Early**: crickets and a contented, slightly smug owl. **Mid**: crickets thin out, a fussy creaking of trees, a crow complaining. **Late**: the crickets are gone, a distant dog won't stop barking, and a slow two-note tick like a mantel clock. **Dawn warning** (last minute): the first cockerel, badly out of tune, crowing again every 15 seconds. Each grave dug also nudges it up within its stage (more barking, faster tick), since attention never drops. Signature: the clock tick and the cockerel; you can tell the stage with your eyes closed. |
+| **Made of** | The churchyard itself, a little emptier each stage: crickets, branches creaking in the yews, a distant dog, and at dawn the first cockerel from a farm beyond the wall. |
+| **Tells you** | How late it is and how much attention you've drawn: each stage change is a clear step, and each grave opened pushes it further within its stage. The cockerel = the last minute before dawn. |
 | **Decision it drives** | Press on or bank the cart? A step up is the cue for the crew argument. |
 | **World or UI** | UI / ambient: heard everywhere, not from a place. |
 | **Where** | Everywhere in the churchyard. |
@@ -234,6 +262,8 @@ the way of everything above it. It carries no threat; two parts of it are landma
 | **Rank** | 10 |
 | **Cue** | Churchyard night bed |
 | **What the player hears** | **The bed** (not from anywhere): a soft, gusty wind through yew trees and over headstones, with leaves skittering now and then, and a distant owl hooting at long, irregular gaps. **Church bell** (world-positioned): one deep, slightly cracked bell tolling the hour from the tower, with a lazy wobble on the last stroke. **Wagon horse** (world-positioned): a bored horse at the wagon, snorting, shifting its hooves, jingling its harness and occasionally letting out a long, judgemental sigh. Signature: wind + owl is "nothing is happening"; the bell and the horse are the only sounds that tell you where things are. |
+| **Made of** | Wind through the yews and over the headstones, dry leaves, a distant owl, the church bell in the tower, and the wagon horse's breath, hooves and harness at the gate. |
+| **Tells you** | Nothing is happening, and where you are: the bell marks the church to the north, the horse marks the wagon at the gate. The bed thins with each grave opened (fewer owls, then only a thin wind), so a quiet churchyard means a late, watchful one. |
 | **Decision it drives** | None by itself: it's the quiet that makes every other cue stand out. The bell and horse help with where am I: the bell marks the church and how far through the night it is; the horse marks the wagon in the dark, so the crew can haul toward it by ear. |
 | **World or UI** | Wind and owl: the bed, heard everywhere, not from a place. Church bell: world-positioned at the church tower. Wagon horse: world-positioned at the wagon. |
 | **Where** | Bed: the whole churchyard. Bell: the church tower, beyond the north fence. Horse: the wagon in the gate (south fence). |
