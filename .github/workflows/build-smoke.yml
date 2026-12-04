@@ -206,6 +206,8 @@ jobs:
         run: node tests/night-terrain.test.cjs
       - name: The churchyard as a space (#123) - HRTF and inverse distance, distance low-pass, reverb near stone; the gym's Old pass / New pass
         run: node tests/space.test.cjs
+      - name: Monster line-up (index.html?night&lineup) - ghoul, zombie, ghost beside the crew, static, keys 6/7/8, one accent colour
+        run: node tests/monster-lineup.test.cjs
       - name: Summary
         if: always()
         run: |
