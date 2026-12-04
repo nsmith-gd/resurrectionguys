@@ -1,7 +1,7 @@
 // The first night's own sounds in the churchyard (#83), on by default in index.html; they start on the first click.
 // Each ranked cue from docs/audio/priorities.md that the existing interactions make:
 //   Lid crack    rank 7  the pry squeal while E is held at the coffin, then the crack-pop as the lid comes off; carry 30 m
-//   Dig noise    rank 8  a shovel stroke every ~1.3 s plus breathing while left mouse digs the marked grave; carry 20 m.
+//   Dig noise    rank 8  a shovel sound on every timed stroke (#67) plus breathing while you dig the marked grave; carry 20 m.
 //                        The breathing runs on for a few seconds after you stop: you're still out of breath
 //   Night bed    rank 10 wind and owls everywhere, the bell from the church tower (80 m), the horse at the wagon (25 m)
 // Each cue is placed where it happens (equal-power panning toward its source) and fades to silence at its carry
@@ -132,11 +132,13 @@ export function setupNightMix({ camera, pos, game, panel, bed = true }) {
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
 
     const g = game();
+    if (g.strokes !== undefined && g.strokes !== st.strokes) { if (st.strokes !== undefined && g.strokes > st.strokes) play('dig', pick(buf.strokes), { gain: 0.9 }); st.strokes = g.strokes; }
     // ---- Dig noise (8): strokes while digging, breathing that builds the longer you dig and runs on after you stop ----
     if (g.digging) {
       if (!st.wasDigging) { st.nextStroke = now + 0.15; startBreath(); }
       st.digT += dt;
-      if (now >= st.nextStroke) { play('dig', pick(buf.strokes), { gain: 0.9 }); st.nextStroke = now + MIX.stroke + (Math.random() - 0.5) * 0.16; }
+      // A shovel sound on every timed stroke (#67); auto-dig (tests, stand-ins) strokes on a steady beat instead.
+      if (g.auto && now >= st.nextStroke) { play('dig', pick(buf.strokes), { gain: 0.9 }); st.nextStroke = now + MIX.stroke + (Math.random() - 0.5) * 0.16; }
       if (ch.dig.breath) ch.dig.breath.g.gain.setTargetAtTime(0.4 + 0.6 * Math.min(1, st.digT / MIX.breathFull), now, 0.5);
       st.digStop = now;
     } else {
