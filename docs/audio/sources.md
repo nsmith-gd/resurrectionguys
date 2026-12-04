@@ -100,6 +100,25 @@ Auditioned and not used (tier 4): 546759, 188288, 223640 (wind: too short, too q
 (hooves and blows: farm hum behind), 475481 (harness: very quiet), 861234 (nicker: too short). Removed in #122: the
 horse snorts (538697, 397236) and sigh (389631): the horse is a quiet hoof shift and a harness clink only.
 
+## The churchyard space (#123): the shared reverb
+
+One outdoor impulse response feeds the shared ConvolverNode in `web/game/space.js` (the Play page, the night plot's
+`?audio`, and the audio gym's New pass). Every cue sends to it; the send rises near the church and the walls.
+
+| File | Used for | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |
+|---|---|---|---|---|---|---|
+| `assets/audio/space/churchyard_ir.ogg` | The churchyard's reverb (all cues, by send) | 2.4 s stereo impulse response of an open wood at 30 m: an outdoor tail of about 1.3 s (RT60), no room | [779205](https://freesound.org/s/779205/) "IR_In The Forest.Distance 30m.Front 2_EM", newlocknew | CC0 | none required | from the impulse peak, 2.4 s; the direct sound (first 4 ms) faded out so the send only adds the space; 0.6 s fade to silence; −3 dBFS peak, 48 kHz (`tools/audio/build_space_ir.py`) |
+
+Auditioned and not used: 816877 "IR_Residential Area. 5-Storey Residential Buildings", newlocknew (CC0): a 0.35 s
+slap between flats, too urban and too short for a churchyard.
+
+## The gym's Old pass (#123): cycle 4 files
+
+`assets/audio/cycle4/` keeps the cycle 4 versions of the files the audio gym plays (as on main before the cycle 5
+re-sourcing in #119–#122), so the gym's Old pass / New pass switch can A/B them. Their sources are the cycle 4 rows of
+the tables above and in the git history of this file (all CC0). The lantern hiss came after cycle 4 and is silent in
+the Old pass.
+
 ## Audition gym
 
 | File | Cue (rank) | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |

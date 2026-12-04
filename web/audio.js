@@ -19,8 +19,12 @@
 //   Until the gameplay for a cue exists in index.html, sound-only stand-ins fire the same events: a stand-in
 //   watchman (grey post with an orange lantern) walks the patrol route and spots you in his cone, a stand-in
 //   chaser (green post) trots at you after the lid, and keys 1-4 do pry / spotted / go down / dig past halfway.
-// Carry distance = where a cue falls silent (linear roll-off).
+// Carry distance = where a cue falls silent. Since #123 the night is a space (web/game/space.js): HRTF panning with the
+// inverse distance model, a distance low-pass, and one shared outdoor reverb with more send near the church and walls;
+// ?pass=old plays it the cycle-4 way (equal-power, linear roll-off, dry). The HUD line names the pass and the send.
 import { gameEvents, graveOutcome } from './game/events.js';
+import { SPACE, edgeFade, lowpassHz, sendFor, makeReverb, spacePanner, yardReflectors } from './game/space.js';
+const OLD = new URLSearchParams(location.search).get('pass') === 'old';
 
 const FILES = {
   stirring: ['assets/audio/tier1/coffin_stirring.ogg'],
@@ -74,12 +78,36 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
   const nodes = {};
 
   function bus(name, parent) { const g = ctx.createGain(); g.connect(parent); buses[name] = g; return g; }
-  function panner(pos, carry) {
-    const p = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'linear', refDistance: 1, maxDistance: carry, rolloffFactor: 1 });
+  // The churchyard's stone (#123): the yard's walls and the church round the tower. The reverb send rises near them.
+  const REFLECT = yardReflectors({ w: PLOT.w, d: PLOT.d }, { x0: POS.tower[0] - 4, x1: POS.tower[0] + 4, z0: POS.tower[2] - 8, z1: POS.tower[2] + 4 });
+  let reverb = null;
+  const spaced = new Set(); // new pass: { p, lp, edge, send, carry, until } updated every tick from the listener
+  function panner(pos, carry, ref) {
+    if (OLD) {
+      const p = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'linear', refDistance: 1, maxDistance: carry, rolloffFactor: 1 });
+      setPos(p, pos); return p;
+    }
+    // HRTF + inverse model -> distance low-pass -> carry fade -> (out, and a send to the reverb)
+    const p = spacePanner(ctx, false, ref), lp = ctx.createBiquadFilter(), edge = ctx.createGain(), send = ctx.createGain();
+    lp.type = 'lowpass'; lp.Q.value = 0.5; send.gain.value = 0;
+    p.connect(lp).connect(edge); edge.connect(send).connect(reverb.bus);
+    p.connect = edge.connect.bind(edge); // whoever connects the panner gets the end of the chain
+    const e = { p, lp, edge, send, carry, until: Infinity }; p.__space = e; spaced.add(e);
     setPos(p, pos); return p;
   }
   function setPos(p, [x, y, z]) {
     if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
+    p.__pos = [x, y, z];
+  }
+  function tickSpace(lp3, now) {
+    for (const e of spaced) {
+      if (now > e.until) { spaced.delete(e); continue; }
+      const q = e.p.__pos, d = Math.hypot(lp3.x - q[0], lp3.y - q[1], lp3.z - q[2]);
+      e.lp.frequency.setTargetAtTime(lowpassHz(d), now, 0.05);
+      e.edge.gain.setTargetAtTime(edgeFade(d, e.carry), now, 0.03);
+      e.send.gain.setTargetAtTime(sendFor(q[0], q[2], REFLECT), now, 0.1);
+    }
+    st.hereSend = sendFor(lp3.x, lp3.z, REFLECT);
   }
   async function load(name) {
     for (const url of FILES[name] || []) {
@@ -96,7 +124,11 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     const g = ctx.createGain(); g.gain.value = gain; s.connect(g).connect(dest); s.start(ctx.currentTime + when); return s;
   }
   // A one-shot at a fixed place (its own panner, so several can overlap in different spots).
-  function playAt(buf, pos, carry, dest, opts) { const p = panner(pos, carry); p.connect(dest); return play(buf, p, opts); }
+  function playAt(buf, pos, carry, dest, opts) {
+    const p = panner(pos, carry); p.connect(dest);
+    if (p.__space && buf) p.__space.until = ctx.currentTime + buf.duration + 3; // a one-shot's chain is let go after its tail
+    return play(buf, p, opts);
+  }
   const note = (cue, sec, pos) => st.oneShots.push({ cue, until: ctx.currentTime + sec, pos });
 
   // ---- crude stand-ins, only used while a tier's files aren't in the repo yet ----
@@ -253,6 +285,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     if (started) return; started = true;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination); buses.master = master;
+    if (!OLD) reverb = makeReverb(ctx, master);
     for (const b of ['bed', 'stirring', 'watch', 'world', 'down', 'hunt', 'ui']) bus(b, master);
     const names = Object.keys(FILES);
     const bufs = await Promise.all(names.map(load));
@@ -298,6 +331,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
       L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = u.x; L.upY.value = u.y; L.upZ.value = u.z;
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
+    if (!OLD) tickSpace(p, now);
     tickStandIns(dt, now);
     const w = st.watch;
     if (night && !w.real) { // night plot: walks north->south, pauses out of earshot, then starts again from the north
@@ -346,7 +380,8 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       const chaseTxt = !st.chasers.size ? '' : ` · creature ${nearest < CARRY.hunting ? nearest.toFixed(0) + ' m' + (nearest < CARRY.huntFast ? ', faster' : '') : 'out of earshot'}`;
       const downTxt = !st.downed.size ? '' : ` · man down ${nearDown.toFixed(0)} m`;
       const keysTxt = night ? 'keys 1 rising, 2 alarm, 3 down' : 'keys 4 dig past halfway, 1 pry the lid, 2 spotted, 3 go down';
-      hudEl.textContent = `Audio on · loudest now: ${CUE_NAME[st.winning]} (rank ${RANK[st.winning]}) · knocking ${knockTxt}${chaseTxt} · watchman ${watchTxt}${downTxt} · bell in ${Math.max(0, st.nextBell - now).toFixed(0)} s · ${keysTxt}` +
+      const passTxt = OLD ? 'pass old (?pass=old: flat, dry)' : `pass new (HRTF, inverse, low-pass, reverb${reverb?.failed ? ' failed: dry' : ''}) · reverb send here ${((st.hereSend || 0) * 100).toFixed(0)}%`;
+      hudEl.textContent = `Audio on · ${passTxt} · loudest now: ${CUE_NAME[st.winning]} (rank ${RANK[st.winning]}) · knocking ${knockTxt}${chaseTxt} · watchman ${watchTxt}${downTxt} · bell in ${Math.max(0, st.nextBell - now).toFixed(0)} s · ${keysTxt}` +
         (stand.length ? ` · stand-in sounds: ${stand.join(', ')}` : '') + (performance.now() < flashUntil ? ` · ▶ ${flashText}` : '');
     }
   }
