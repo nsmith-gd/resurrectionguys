@@ -154,6 +154,7 @@ Example: `tools/godot.sh -- --host` and `tools/godot.sh -- --join=127.0.0.1` for
 | `docs/netcode.md` | Netcode stack and decisions |
 | `gyms/ragdoll.html` | Browser ragdoll gym: drag/drop/re-grab a jointed body (three.js + Rapier, host-side sim in `web/ragdoll/`). Serve the repo root (`python3 -m http.server`) and open `/gyms/ragdoll.html` |
 | `gyms/audio.html` | Audio gym: every ranked cue in rank order (decision + carry), and a night-moment mixer that plays the "Which sound wins" rows with ducking, per-cue distance, ducking on/off, master volume and a "Crew talking" track. Serve the repo root and open `/gyms/audio.html`. Check: `node tests/audio-gym.test.cjs` |
+| `gyms/digwheel.html` | Dig wheel gym (#97): the marked grave's dig sim and the roulette wheel. SPIN (or click), nudge, sliders for spin time, nudge strength and the six outcome weights, the last 20 results and a tally against the expected %, Spin x100, Reset grave. In the build: `builds/gyms/digwheel.html`. |
 | `web/game/plotBodies.js`, `web/game/wagonDelivery.js` | `index.html`: the body in the open grave (drag with left mouse) and the wagon load bed that counts "Bodies delivered" |
 | `tests/wagon-delivery.test.cjs` | Headless check: drop beside the wagon (no count), into the bed (1), re-grab/nudge (still 1) |
 | `tests/ragdoll-gym.test.cjs` | Headless 24-cycle drag/drop check of the ragdoll gym (`node tests/ragdoll-gym.test.cjs`) |
