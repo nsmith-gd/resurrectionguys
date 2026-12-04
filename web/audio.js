@@ -201,6 +201,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       const at = performance.now();
       setTimeout(() => { if (![...st.chasers.values()].some((c) => c.born >= at)) spawnStandInChaser(pos); }, 2400);
     },
+    'grave:burst': ({ grave = 'boss', outcome, pos = POS.grave }) => h['lid:open']({ grave, outcome: outcome === 'clinger' ? 'creature' : outcome, pos }), // #108
     'chaser:spawn': ({ id = 'chaser', getPos, standIn = false }) => { // Creature hunting (rank 1), carried by the chaser
       h['chaser:gone']({ id });
       const pan = panner(getPos(), CARRY.hunting); pan.connect(buses.hunt);
