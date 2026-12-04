@@ -86,8 +86,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const walk = await p.evaluate(async () => {
     const pl = window.rg.player; pl.yaw = Math.PI / 2; // looking -X
     const x0 = pl.pos.x, z0 = pl.pos.z; pl.stick = { f: 1, r: 0 };
-    // Hold the stick until it has walked half a metre (or 4 s): on a slow runner 600 ms can be only a few capped frames.
-    for (let t = 0; t < 4000 && Math.hypot(pl.pos.x - x0, pl.pos.z - z0) < 0.5; t += 50) await new Promise((r) => setTimeout(r, 50));
+    // Walk until it has gone 0.5 m (up to 6 s): a slow software-rendered frame rate clamps each step, so a fixed 600 ms
+    // can cover only a few centimetres on CI. The check is the direction, not the speed.
+    for (let t = 0; t < 6000 && Math.hypot(pl.pos.x - x0, pl.pos.z - z0) < 0.5; t += 100) await new Promise((r) => setTimeout(r, 100));
     pl.stick = null;
     return { dx: pl.pos.x - x0, dz: pl.pos.z - z0 };
   });
