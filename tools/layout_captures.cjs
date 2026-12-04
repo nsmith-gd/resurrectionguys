@@ -29,7 +29,8 @@ const server = http.createServer((req, res) => {
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/index.html?${q}`);
     for (let i = 0; i < 600 && !(await page.evaluate(() => window.RGBoot?.state === 'ready' || window.RGBoot?.state === 'error')); i++) await sleep(100);
-    await page.evaluate(() => { for (const id of ['boot', 'version', 'cross']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; } });
+    if (!q.includes('view=') && !q.includes('still=')) await page.evaluate(() => { for (const id of ['boot', 'version', 'cross']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; } });
+    else await page.evaluate(() => document.querySelectorAll('body > *:not(canvas):not(script)').forEach((el) => { if (!el.querySelector('canvas')) el.style.visibility = 'hidden'; })); // captures: the picture only (no VR notice, buttons, HUD)
     await sleep(2500); // a few frames for the shadows
     return { page, errors };
   };

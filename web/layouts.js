@@ -101,12 +101,14 @@ export function distances(L) { return { gateToGrave: polyLength(L.routes.gateToG
 export function buildLayout(L, ctx) {
   const { scene, M, mat, box, cyl, add, block, PIT } = ctx;
   const h = (x, z) => terrainHeight(L, x, z);
+  // The night plot's painted pixel-art textures (#113) where plot.js passes them (tmat), flat palette colours otherwise.
+  const T = (tex, key, f, extra = {}) => (ctx.tmat ? ctx.tmat(tex, f, extra) : mat(key, extra, f));
   const W = {
-    wall: mat('STONE', {}, 0.72), church: mat('STONE', {}, 0.62), roof: mat('STONE', {}, 0.32), dark: M.graveDark,
-    path: mat('DIRT', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 1.12),
-    patch: mat('DIRT', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    mound: mat('DIRT', {}, 0.9), needles: mat('TURF', {}, 0.55), yew: mat('TURF', {}, 0.42), bark: mat('WOOD', {}, 0.42),
-    timber: mat('WOOD', {}, 0.7),
+    wall: T('wall', 'STONE', 0.72), church: T('wall', 'STONE', 0.62), roof: T('stone', 'STONE', 0.32), dark: M.graveDark,
+    path: T('dirt', 'DIRT', 1.12, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    patch: T('dirt', 'DIRT', 1, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    mound: T('dirt', 'DIRT', 0.9), needles: T('turf', 'TURF', 0.55), yew: T('turf', 'TURF', 0.42), bark: T('wood', 'WOOD', 0.42),
+    timber: T('wood', 'WOOD', 0.7),
   };
   const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 
@@ -228,7 +230,7 @@ export function buildLayout(L, ctx) {
   for (const [x, z, kind, lean, yaw] of L.graves) {
     const y = h(x, z), old = !!L.slope;
     const mound = box(1.8, 0.3, 0.75, old ? M.turf : W.mound, x, y - 0.15 + (old ? 0.05 : 0.11), z, yaw, { collide: false, cast: false });
-    if (old) mound.material = ctx.mat('TURF', {}, 0.7);
+    if (old) mound.material = T('turf', 'TURF', 0.7);
     const hx = x - Math.cos(yaw) * 1.12, hz = z + Math.sin(yaw) * 1.12;
     headstone(kind, hx, h(hx, hz), hz, Math.PI / 2 + yaw, lean);
   }
