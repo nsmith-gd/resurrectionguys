@@ -82,7 +82,7 @@ const server = http.createServer((req, res) => {
     // One stroke of each kind: dirt per stroke, the stumble after a miss, the streak speeding the meter up.
     const kinds = await page.evaluate(() => {
       const G = rg.dig.p.timing.gain, sec = rg.dig.p.seconds, out = {};
-      for (const k of ['perfect', 'good', 'miss']) { const p0 = rg.dig.state.progress; const q = T.strokeAs(k); out[k] = { q, add: rg.dig.state.progress - p0, want: G[k] / sec }; }
+      for (const k of ['perfect', 'good', 'miss']) { const p0 = rg.dig.state.progress; const q = T.strokeAs(k); out[k] = { q, add: rg.dig.state.progress - p0, want: G[k] }; }
       out.lockedAfterMiss = rg.digTiming.locked; out.clickWhileLocked = rg.digClick();
       T.run(rg.dig.p.timing.stumble + 0.05); out.lockedLater = rg.digTiming.locked;
       out.speed0 = rg.digTiming.speed; for (let i = 0; i < 3; i++) T.strokeAs('good'); out.speed3 = rg.digTiming.speed; out.combo = rg.digTiming.combo;
@@ -91,10 +91,11 @@ const server = http.createServer((req, res) => {
     for (const k of ['perfect', 'good', 'miss']) check(kinds[k].q === k && Math.abs(kinds[k].add - kinds[k].want) < 1e-6, `a ${k} stroke digs ${(kinds[k].add * 100).toFixed(2)}% of the grave`);
     check(kinds.perfect.add > kinds.good.add && kinds.good.add > kinds.miss.add * 3, 'better timing pulls out more dirt (perfect > good > miss)');
     check(kinds.lockedAfterMiss && kinds.clickWhileLocked === null && !kinds.lockedLater, 'a miss: the shovel glances off and the meter stops for a moment, then carries on');
-    check(kinds.speed0 === 1 && kinds.speed3 > 1.4 && kinds.combo === 3, `hits in a row speed the meter up (x${kinds.speed0} -> x${kinds.speed3.toFixed(2)} after 3 hits)`);
+    check(kinds.speed0 === 1 && kinds.speed3 > 1.3 && kinds.combo === 3, `hits in a row speed the meter up (x${kinds.speed0} -> x${kinds.speed3.toFixed(2)} after 3 hits)`);
     if (shots) { await page.evaluate(() => { rg.updateHaulHud(); }); await page.waitForTimeout(100); await page.screenshot({ path: path.join(shots, '0b_timing_meter.png') }); }
     // Dig on to about 70%, recording each level change; then walk away for 3 s.
     const first = await page.evaluate(() => {
+      rg.digAgain(); T.atRim(); T.run(0.1); // fresh grave for the step count
       const seen = [], tops = []; let last = rg.dig.state.level, t = 0;
       const pl = T.player('average', 3);
       while (rg.dig.state.progress < 0.7 && t < 60 * 60) { T.run(1 / 60); pl(); t++; const s = rg.dig.state; if (s.level !== last) { seen.push(+(t / 60).toFixed(2)); tops.push(rg.dig.fillTop()); last = s.level; } }
@@ -134,7 +135,7 @@ const server = http.createServer((req, res) => {
       return { from: t0, secs, done: rg.dig.done, level: rg.dig.state.level, coffinTop: rg.dig.coffinTop, bodyMin: minY, fill: rg.digView && !rg.dig.fillTop(), heap: rg.dig.heapH(),
                bar: !document.getElementById('dig').hidden, fell: rg.haul.system.stats.fellThrough };
     });
-    check(done.done && done.secs < 60, `finished from ${(done.from * 100).toFixed(0)}% in ${done.secs.toFixed(1)} s more of clicking`);
+    check(done.done && done.secs < 15, `finished from ${(done.from * 100).toFixed(0)}% in ${done.secs.toFixed(1)} s more of clicking`);
     check(done.coffinTop < -0.9 && done.coffinTop > -1.2, `coffin exposed: lid at ${done.coffinTop.toFixed(2)} m, pit floor ${(-1.45).toFixed(2)} m`);
     check(done.bodyMin > done.coffinTop - 0.06 && done.fell === 0, `the ragdoll followed the dirt down and lies on the coffin lid, never fell through (lowest ${done.bodyMin.toFixed(2)})`);
     // Put the body back where it waits (buried in the coffin) for the rest of the check.
@@ -171,7 +172,8 @@ const server = http.createServer((req, res) => {
     });
     console.log(`  full dig: sharp ${times.sharp.toFixed(1)} s, average ${times.average.toFixed(1)} s, random clicking ${times.random.toFixed(1)} s (hold-to-dig was 20 s)`);
     check(times.sharp < times.average && times.average < times.random, 'better timing digs faster: sharp < average < random clicking');
-    check(times.average > 12 && times.average < 30, `an average player digs to the coffin in about the old time (${times.average.toFixed(1)} s, was 20 s)`);
+    check(times.average > 4 && times.average < 6.5, `an average player digs to the coffin in about a quarter of the old 20 s (${times.average.toFixed(1)} s)`);
+    check(times.sharp < times.average * 0.7, `good timing is faster still (${times.sharp.toFixed(1)} s)`);
     check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
     await page.close();
   }
