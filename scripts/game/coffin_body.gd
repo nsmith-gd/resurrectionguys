@@ -6,6 +6,11 @@ extends Node3D
 
 const PART_COUNT := 6
 const SKIN := Color(0.78, 0.74, 0.64) # shroud
+## Bodies live on their own physics layer (layer 3, bit value 4). They rest on the world (layer 1)
+## and on each other, but the crew (mask 1) walks through them: a CharacterBody standing on a
+## dragged, spring-driven ragdoll picks up its speed and gets flung into the air (#70).
+const BODY_LAYER := 4
+const BODY_MASK := 1 | BODY_LAYER
 const SKIN_HEAD := Color(0.7, 0.66, 0.6)
 
 var parts: Array[RigidBody3D] = []
@@ -42,6 +47,8 @@ func _part(n: String, size: Vector3, pos: Vector3, m: float, color: Color) -> Ri
 	rb.position = pos
 	rb.linear_damp = 0.3
 	rb.angular_damp = 1.5
+	rb.collision_layer = BODY_LAYER
+	rb.collision_mask = BODY_MASK
 	if not simulated:
 		if not client_solid:
 			rb.collision_layer = 0
