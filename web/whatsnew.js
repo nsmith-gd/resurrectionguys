@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 110, change: 'Wheel charms: when the night starts you pick 1 of 3 charms with keys 1/2/3 (Rabbit\'s Foot is always offered), and banking a Loot body offers another pick. Charms show on the HUD and tilt the dig wheel: Rabbit\'s Foot (Body slice +50%), Salt Pouch (cancels a curse), Iron Shovel (+2 nudges), Dowsing Rod (the slice it will land on glows while it spins), Gambler\'s Coin (Loot x2, Chaser +50%), Lucky Horseshoe (Empty halved). ?charms=rabbit,coin starts with those.',
+    note: 'A roguelike loadout that changes the odds on the wheel.' },
   { ticket: 113, change: 'The browser night plot has the look-dev art: painted pixel-art turf, dirt, stone, wall, wood and linen; a gravedigger with a hat instead of a capsule; a church with a spire past the west edge; yews and a far skyline; and the moon is in the sky (look west, or press 4). The whole night was also rendering too dark, which is fixed.',
     note: 'Bring the cycle-3 look into the browser; I couldn\'t see the church or the moon.' },
   { ticket: 112, change: 'Mouse look works in the night plot (Play \u2192 "Look-dev: night plot"): click to look, Esc frees the mouse, click again carries on. Down in a grave, hold Space and push into any wall to climb out, in first person or over the shoulder.',

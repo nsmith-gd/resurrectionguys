@@ -29,6 +29,10 @@
   td, th { padding: 2px 3px; text-align: right; } td:first-child, th:first-child { text-align: left; }
   th { color: #aab; font-weight: normal; }
   .off { color: #ff7a7a; }
+  #panel label.tog { margin-top: 3px; } #panel label.tog small { display: block; margin-left: 22px; color: #aab; }
+  #curses .curse { margin-top: 3px; } #curses .curse i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  #curses button { margin: 0 4px; padding: 0 7px; } #curses b { display: inline-block; min-width: 14px; text-align: center; color: #ff7a6a; }
+  #cursecount { margin-top: 4px; color: #ff7a6a; }
 </style>
 </head>
 <body>
@@ -45,6 +49,10 @@
   <label>Nudge strength (time cut per nudge) <span id="v-nudge"></span><input id="nudge" type="range" min="0" max="0.8" step="0.05" /></label>
   <h2>Weights (segment sizes)</h2>
   <div id="weights"></div>
+  <h2>Charms (#110)</h2>
+  <div id="charms"></div>
+  <h2>Curses on the wheel</h2>
+  <div id="curses"></div><div id="cursecount"></div>
   <h2>Last 20 results</h2>
   <div id="last"></div>
   <h2>Tally since the weights last changed</h2>

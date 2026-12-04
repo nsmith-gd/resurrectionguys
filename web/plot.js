@@ -13,6 +13,7 @@ import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
+import { CHARMS, CharmLoadout, offerCharms } from './game/charms.js';
 import { setupVR } from './xr.js';
 
 const params = new URLSearchParams(location.search);
@@ -22,6 +23,8 @@ export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (p
 const DUG = !NIGHT && params.has('dug');
 // ?wheel=clinger (or body, loot, empty, chaser, mimic) forces where the dig wheel lands (#96); ?calm forces a plain body.
 const WHEEL_FORCE = (() => { const w = (params.get('wheel') || '').toLowerCase(); return w && OUTCOMES.includes(w) ? w : params.has('calm') ? 'body' : null; })();
+// ?charms=rabbit,coin starts the night holding those charms (#110) with no pick; ?charms=none skips the pick.
+const CHARMS_PARAM = params.has('charms') ? (params.get('charms') || '').toLowerCase().split(',').map((c) => c.trim()).filter((c) => c in CHARMS) : null;
 const DIG_SECONDS = params.get('dig') === 'fast' ? 3 : 20;
 
 // ---------- tunables ----------
@@ -754,6 +757,7 @@ addEventListener('keydown', (e) => {
     // Churchyard: 1-4 are debug triggers only while the audio debug table is open (1 lid off, 2 spotted, 3 go down,
     // 4 dig past halfway). Night plot: ?audio 1-3 fire cues, otherwise the still presets.
     if (threats && nightMix?.shown) threats.trigger(n);
+    else if (charmOffer && n <= 3) pickCharm(n - 1); // the charm pick (#110): 1/2/3
     else if (audio && n <= 3) audio.trigger(n); else goStill(n);
   }
   if (e.code === 'Space') e.preventDefault();
@@ -776,7 +780,7 @@ const lockMouse = () => {
 };
 let skipMoves = 0;
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === renderer.domElement) skipMoves = 1; });
-renderer.domElement.addEventListener('click', () => { playing = true; lockMouse(); audio?.start(); nightMix?.start(); });
+renderer.domElement.addEventListener('click', () => { if (!playing) startNight(); playing = true; lockMouse(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (!locked && !(playing && e.buttons && e.target === renderer.domElement)) return;
@@ -996,7 +1000,10 @@ const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('
 let lootBonus = 0, lastDelivered = 0, bannerUntil = 0, lastOutcome = null;
 function updateHaulHud() {
   // Loot (#96): a rich corpse from a Loot grave adds +1 bonus on the counter line when it reaches the wagon.
-  if (haul.state.bodiesDelivered > lastDelivered) { if (dig?.state.outcome === 'loot') lootBonus++; lastDelivered = haul.state.bodiesDelivered; }
+  if (haul.state.bodiesDelivered > lastDelivered) {
+    if (dig?.state.outcome === 'loot') { lootBonus++; offerCharm(); } // banked loot buys another charm (#110)
+    lastDelivered = haul.state.bodiesDelivered;
+  }
   if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}` + (lootBonus ? ` · Loot bonus: +${lootBonus}` : '');
   if (digAgainEl) digAgainEl.hidden = !haul.body.delivered;
   const eye = eyeRay(), digNow = !!dig && !dig.done && canDig(eye);
@@ -1010,7 +1017,8 @@ function updateHaulHud() {
     } else if (digNow) {
       digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
       const pct = Math.floor(dig.state.progress * 100), w = dig.state.wheel;
-      digLabelEl.textContent = w.spinning ? (w.nudges < dig.p.wheel.maxNudges ? `Digging ${pct}% · click to nudge the wheel (${dig.p.wheel.maxNudges - w.nudges} left)` : `Digging ${pct}%`)
+      const maxN = dig.wheel.maxNudges;
+      digLabelEl.textContent = w.spinning ? (w.nudges < maxN ? `Digging ${pct}% · click to nudge the wheel (${maxN - w.nudges} left)` : `Digging ${pct}%`)
         : 'Click: spin the wheel and dig';
     }
   }
@@ -1025,9 +1033,47 @@ function updateHaulHud() {
   const w = dig?.state.wheel, showWheel = !!dig && !!wheelEl && ((digNow && !pryNow) || w.spinning || performance.now() < bannerUntil || (dig.done && dig.state.lidOn && !!dig.state.outcome && canPry()));
   if (wheelEl) {
     wheelEl.hidden = !showWheel;
-    if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.p.wheel.weights, result: dig.state.outcome, spinning: w.spinning });
+    // Not spinning yet: show the wheel this player would spin (their charms and the night's curses, #110).
+    if (!w.spinning && !dig.done && dig.modsFor) dig.wheel.mods = dig.modsFor('local');
+    const dowse = w.spinning && dig.wheel.mods?.dowse ? dig.wheel.landing : null;
+    if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.wheel.weights, result: dig.state.outcome, spinning: w.spinning, glow: dowse });
   }
 }
+// ---------- wheel charms (#110): pick 1 of 3 at the start of the night (keys 1/2/3), another for banked loot ----------
+// The host keeps each player's charms (loadout); the wheel's slices come from base weights + curses + charms.
+const loadout = dig ? new CharmLoadout() : null;
+if (dig) dig.modsFor = (id) => loadout.mods(id, dig.p.wheel.weights);
+const charmPickEl = document.getElementById('charmpick'), charmHudEl = document.getElementById('charms');
+let charmOffer = null; // the ids on offer while the pick is up
+for (const id of CHARMS_PARAM || []) loadout?.give('local', id);
+function startNight() { if (loadout && !CHARMS_PARAM) offerCharm(); }
+/** Put up a pick of 3 charms the player doesn't hold (the first pick always has Rabbit's Foot). */
+function offerCharm() {
+  if (!loadout || !charmPickEl) return;
+  const held = loadout.charms('local');
+  const ids = offerCharms(held, { first: held.length ? null : 'rabbit' });
+  if (!ids.length) return;
+  charmOffer = ids;
+  charmPickEl.querySelector('.title').textContent = held.length ? 'Loot banked: pick another charm' : 'Pick a charm for the night';
+  charmPickEl.querySelector('.cards').innerHTML = ids.map((id, i) => { const c = CHARMS[id];
+    return `<div class="card" data-id="${id}"><b class="key">${i + 1}</b><i style="background:${c.colour}">${c.icon}</i><div class="name">${c.name}</div><div class="text">${c.text}</div></div>`; }).join('');
+  charmPickEl.hidden = false;
+}
+function pickCharm(i) {
+  if (!charmOffer || !charmOffer[i]) return false;
+  loadout.give('local', charmOffer[i]); charmOffer = null; charmPickEl.hidden = true; renderCharms();
+  return true;
+}
+function renderCharms() {
+  if (!charmHudEl || !loadout) return;
+  const c = loadout.curses, curses = Object.entries(c).filter(([, n]) => n > 0).map(([k, n]) => `${OUTCOME_INFO[k].label} x${n}`);
+  charmHudEl.innerHTML = loadout.charms('local').map((id) => { const ch = CHARMS[id];
+    return `<span class="charm" data-id="${id}" title="${ch.text}"><i style="background:${ch.colour}">${ch.icon}</i>${ch.name}</span>`; }).join('')
+    + (curses.length ? `<span class="curse">Curses: ${curses.join(', ')}</span>` : '');
+  charmHudEl.hidden = !charmHudEl.innerHTML;
+}
+if (loadout) { loadout.onChange = renderCharms; renderCharms(); }
+
 // The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
 // creature grave (restless by default, ?calm for a body), Creature rising when its lid comes off.
 let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false;
@@ -1083,5 +1129,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { vr, climbTarget, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { vr, climbTarget, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, loadout, offerCharm, pickCharm, get charmOffer() { return charmOffer; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

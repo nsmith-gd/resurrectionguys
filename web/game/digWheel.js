@@ -49,8 +49,12 @@ export class DigWheel {
     this.rng = rng; this.force = force && OUTCOMES.includes(force) ? force : null;
     this.state = { angle: 0, vel: 0, spinning: false, result: null, nudges: 0, t: 0, left: 0, progress: 0 };
     this.decel = 0; this.target = 0;
+    this.mods = null; // charms and curses (#110, web/game/charms.js wheelMods): { weights, nudges, dowse } or null
   }
-  get segs() { return segments(this.p.weights); }
+  /** The slice sizes it spins with: the charms' and curses' weights if it has any, else the base tuning. */
+  get weights() { return this.mods?.weights || this.p.weights; }
+  get maxNudges() { return this.p.maxNudges + (this.mods?.nudges || 0); }
+  get segs() { return segments(this.weights); }
   /** What it would land on right now (the host's prediction; changes with nudges). */
   get landing() { return outcomeAt(this.segs, this.state.spinning ? this.target : this.state.angle); }
 
@@ -70,7 +74,7 @@ export class DigWheel {
   /** A click while it spins (host): it slows down sooner. Returns false if it did nothing. */
   nudge() {
     const s = this.state;
-    if (!s.spinning || s.nudges >= this.p.maxNudges || s.vel <= 0) return false;
+    if (!s.spinning || s.nudges >= this.maxNudges || s.vel <= 0) return false;
     s.nudges++;
     const left = Math.max(0.4, s.left * (1 - this.p.nudge));
     let d = s.vel * left / 2;
@@ -104,8 +108,9 @@ export class DigWheel {
   reset() { Object.assign(this.state, { vel: 0, spinning: false, result: null, nudges: 0, t: 0, left: 0, progress: 0 }); }
 }
 
-/** Draw the wheel into a 2D canvas: coloured, labelled segments, the pointer at the top. */
-export function drawWheel(ctx, { angle = 0, weights, result = null, spinning = false }) {
+/** Draw the wheel into a 2D canvas: coloured, labelled segments, the pointer at the top. `glow`: an outcome whose slice
+ *  glows (the Dowsing Rod charm, #110: where it will land, while it spins). */
+export function drawWheel(ctx, { angle = 0, weights, result = null, spinning = false, glow = null }) {
   const { width: W, height: H } = ctx.canvas, r = Math.min(W, H) / 2 - 10, cx = W / 2, cy = H / 2 + 6;
   ctx.clearRect(0, 0, W, H);
   const segs = segments(weights);
@@ -116,6 +121,11 @@ export function drawWheel(ctx, { angle = 0, weights, result = null, spinning = f
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, a0, a1); ctx.closePath();
     ctx.fillStyle = OUTCOME_INFO[g.id].colour; ctx.globalAlpha = !spinning && result && result !== g.id ? 0.45 : 1; ctx.fill();
     ctx.globalAlpha = 1; ctx.strokeStyle = '#1a1612'; ctx.lineWidth = 2; ctx.stroke();
+    if (glow === g.id) {
+      const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 110);
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * pulse; ctx.fillStyle = '#fff6c0'; ctx.fill();
+      ctx.globalAlpha = 1; ctx.shadowColor = '#fff0a0'; ctx.shadowBlur = 18; ctx.strokeStyle = '#fff0a0'; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
+    }
     if (g.a1 - g.a0 > 0.18) {
       ctx.save(); ctx.rotate((a0 + a1) / 2); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(r * 0.13)}px system-ui, sans-serif`;
