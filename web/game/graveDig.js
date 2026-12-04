@@ -9,6 +9,15 @@ import { addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
 
 import { DigWheel, WHEEL_DEFAULTS } from './digWheel.js';
 
+// Kinds of grave (#69): each one's clue, and which dig minigame it gets (web/game/digMinigames.js). Dig again moves
+// the marked grave on to the next kind, so passes vary; ?grave=fresh (or plain, pauper) picks one.
+export const GRAVE_TYPES = {
+  plain:  { minigame: 'wheel',  name: 'Old grave',      clue: 'An old headstone' },
+  fresh:  { minigame: 'sweet',  name: 'Fresh grave',    clue: 'Fresh flowers on loose earth' },
+  pauper: { minigame: 'layers', name: "Pauper's grave", clue: 'No stone, just packed clay and gravel' },
+};
+export const GRAVE_ORDER = ['plain', 'fresh', 'pauper'];
+
 export const DIG_DEFAULTS = {
   seconds: 20,      // auto-dig only (tests and stand-ins): seconds of holding for the whole grave
   prySeconds: 1.5,  // hold time to crack the lid once the coffin is bare
@@ -18,6 +27,7 @@ export const DIG_DEFAULTS = {
   coffin: { l: 1.86, h: 0.4, w: 0.72, wall: 0.04 },
   // The roulette dig wheel (#96): spin time, nudges and the weight (segment size) of each outcome.
   wheel: { ...WHEEL_DEFAULTS, weights: { ...WHEEL_DEFAULTS.weights } },
+  reveal: { spin: 2.0, turns: 2 }, // minigame graves (#69): once dug, a quick spin of the wheel decides the coffin
   fastFactor: 4,    // ?dig=fast (testing): spins are this many times shorter
 };
 
@@ -37,7 +47,8 @@ export class GraveDig {
     this.mound = { cx: pit.cx, cz: pit.cz, rx: pit.hx + 0.25, rz: pit.hz + 0.2 };
     this.p.wheel = { ...DIG_DEFAULTS.wheel, ...(opts.wheel || {}), weights: { ...DIG_DEFAULTS.wheel.weights, ...(opts.wheel?.weights || {}) } };
     this.wheel = new DigWheel(this.p.wheel, { rng: opts.rng, force: opts.force });
-    this.state = { progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false, strokes: 0,
+    this.type = GRAVE_TYPES[opts.type] ? opts.type : 'plain';
+    this.state = { type: this.type, progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false, strokes: 0,
       wheel: this.wheel.state, outcome: null };
     this.time = 0; this.lastStroke = -99;
     this.onResult = null;  // (outcome) => void: the wheel stopped on an outcome
@@ -59,10 +70,24 @@ export class GraveDig {
   moundH(level = this.state.level) { return this.p.moundH * Math.max(0, 1 - level / 2); }
   heapH(level = this.state.level) { return this.p.heapH * (level / this.p.steps); }
 
+  /** The dig minigame of this grave's kind: 'wheel' | 'sweet' | 'layers'. */
+  get minigame() { return GRAVE_TYPES[this.type].minigame; }
+  /** The next pass is another kind of grave (#69). Call with the grave reset. */
+  setType(type) { if (GRAVE_TYPES[type]) { this.type = type; this.state.type = type; } }
+  /** Dirt thrown out by a minigame stroke (host): `add` is the fraction of the grave the client's judged click dug.
+   *  When that finishes the grave, the wheel gives a quick spin to decide the coffin. Returns the progress added. */
+  stroke(playerId, add) {
+    if (this.done || this.minigame === 'wheel') return 0;
+    const before = this.state.progress;
+    this.state.strokes++; this.lastStroke = this.time;
+    this._advance(Math.max(0, Math.min(1, +add || 0)));
+    if (this.done) { const r = this.p.reveal; this.wheel.spin(r.spin / (this.p.fast ? this.p.fastFactor : 1), r.turns); }
+    return this.state.progress - before;
+  }
   get spinTime() { return this.p.wheel.spin / (this.p.fast ? this.p.fastFactor : 1); }
   /** A click at the grave (host): start the wheel. Returns true if it started. */
   spin(playerId) {
-    if (this.done || this.wheel.state.spinning) return false;
+    if (this.done || this.wheel.state.spinning || this.minigame !== 'wheel') return false;
     this.wheel.spin(this.spinTime); this.lastStroke = this.time; this.state.strokes++;
     return true;
   }
@@ -77,7 +102,7 @@ export class GraveDig {
 
   /** A player holds or lets go of the pry input (host only). Does nothing until the coffin is bare. */
   setPry(playerId, held) { if (held) this.pry.add(playerId); else this.pry.delete(playerId); }
-  get canPry() { return this.done && this.state.lidOn; }
+  get canPry() { return this.done && this.state.lidOn && !this.wheel.state.spinning; }
 
   /** One host step. */
   step(dt) {
@@ -95,7 +120,7 @@ export class GraveDig {
       this._advance(Math.max(0, w.progress - s.progress));
       if (res) { s.outcome = res; this._advance(1); this.onResult?.(res); }
     }
-    s.digging = !this.done && (this.held.size > 0 || w.spinning);
+    s.digging = !this.done && (this.held.size > 0 || w.spinning || this.time - this.lastStroke < 1.0);
     if (this.held.size > 0 && !this.done) this._advance(dt / this.p.seconds);
   }
   _advance(d) {
