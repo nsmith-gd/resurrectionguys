@@ -146,7 +146,7 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   };
 
   return {
-    tick, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
+    tick, flash, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
     dispose: () => { offs.forEach((o) => o()); clearTimeout(pendingChaser); },
     get state() {
       return { watch: st.watch ? { x: st.watch.x, z: st.watch.z, yaw: st.watch.yaw } : null, chaser: st.chaser ? { x: st.chaser.x, z: st.chaser.z, age: clock() - st.chaser.born } : null,

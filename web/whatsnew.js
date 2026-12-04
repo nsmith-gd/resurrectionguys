@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 100, change: 'New monster, the Clinger: a grave can hold a small hunched thing that leaps onto your back. While it clings you walk at half speed, your steering drifts, you drop any body and it drains you (20 s and you\'re down). Mash Space, swing the shovel, or back hard into a headstone or wall to get it off; it comes back after 8 s unless you\'re in the wagon light. See it with ?wheel=clinger.',
+    note: 'A social monster: alone you shake it off, with a mate they just pull it off you.' },
   { ticket: 93, change: 'The night has threats you can hear: the marked grave knocks once you dig past halfway, cracking the lid lets a creature out that hunts you, a watchman walks his rounds with a lantern (step into its light and he raises the alarm), and getting caught knocks you down for 8 s. Add ?calm for a plain body grave.',
     note: 'Creature, watchman and man-down cues in the normal Play page.' },
   { ticket: 92, change: 'Sound is on by default. A line under the controls says whether it is running and how many sound files loaded (red if something is wrong), and an Audio debug (M) button shows what is playing.',
