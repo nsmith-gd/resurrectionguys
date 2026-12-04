@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 111, change: 'A second way to dig: the slot machine (open the Play page with ?dig=slots). Click at the grave to pull; the dirt comes out while three reels spin and they stop one by one (click again to stop the next reel early). Three Loot is the jackpot: loot plus a free charm. Two of a kind gives that; a creature with no match is that punishment; a mix with no creature is a body. Curses add creature symbols to the reels and charms tilt them like the wheel.',
+    note: 'A second gambling minigame for the dig.' },
   { ticket: 110, change: 'Wheel charms: when the night starts you pick 1 of 3 charms with keys 1/2/3 (Rabbit\'s Foot is always offered), and banking a Loot body offers another pick. Charms show on the HUD and tilt the dig wheel: Rabbit\'s Foot (Body slice +50%), Salt Pouch (cancels a curse), Iron Shovel (+2 nudges), Dowsing Rod (the slice it will land on glows while it spins), Gambler\'s Coin (Loot x2, Chaser +50%), Lucky Horseshoe (Empty halved). ?charms=rabbit,coin starts with those.',
     note: 'A roguelike loadout that changes the odds on the wheel.' },
   { ticket: 107, change: 'No voice when a body comes out of the coffin: the old lid clatter, which rang like someone saying "twenty-six", is gone for good. Cracking the lid now plays only the nail squeal and then a heavy wooden thunk, and the build checks that sound for anything voice-like.',
