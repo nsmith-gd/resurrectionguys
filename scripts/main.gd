@@ -716,15 +716,15 @@ func _update_man_down(me: Node3D) -> void:
 	var who: String = mate.display_name()
 	var torso: Vector3 = mate.ragdoll_torso()
 	if me.dragging and best < 3.0:
-		_goal.text = "Keep holding E: drag %s to the wagon by the gate (%d m)" % [who, flat.call(torso, ChurchyardMap.WAGON)]
+		_goal.text = "Keep holding E: carry %s to the wagon by the gate (%d m)" % [who, flat.call(torso, ChurchyardMap.WAGON)]
 	elif best <= Churchyard.DRAG_REACH:
 		_goal.text = "%s is down! Hold E to grab them" % who
 	else:
-		_goal.text = "%s is down! Get to them (%d m) and drag them to the wagon" % [who, flat.call(torso, me.global_position)]
+		_goal.text = "%s is down! Get to them (%d m) and carry them to the wagon" % [who, flat.call(torso, me.global_position)]
 
 
 ## First night prompts, worked out from replicated state (so they're right for every player):
-## walk to the boss's grave -> dig -> pry the lid -> grab the body -> drag it to the wagon.
+## walk to the boss's grave -> dig -> pry the lid -> grab the body -> carry it to the wagon.
 func _update_first_night(me: Node3D, delta: float) -> void:
 	var on_yard := absf(me.global_position.x) < 100.0 and absf(me.global_position.z) < 75.0 # inside the churchyard walls
 	var banked: int = _yard.banked_count()
@@ -749,7 +749,7 @@ func _update_first_night(me: Node3D, delta: float) -> void:
 	elif me.dragging:
 		var held: int = _yard.body_near(me.global_position, 3.0)
 		var bp: Vector3 = _yard.body_position(held) if held >= 0 else me.global_position
-		_goal.text = "Keep holding E and drag it to the wagon by the gate (%d m)" % roundi(flat.call(bp, wagon))
+		_goal.text = "Keep holding E and carry it to the wagon by the gate (%d m)" % roundi(flat.call(bp, wagon))
 	elif _yard.bodies.size() > 0:
 		var near: int = _yard.body_near(me.global_position)
 		var any: int = near if near >= 0 else int(_yard.bodies.keys()[0])
