@@ -840,7 +840,10 @@ function digAgain() {
   dispatchEvent(new CustomEvent('rg:reset-grave'));
 }
 const digBarEl = document.getElementById('dig'), digFillEl = document.getElementById('digfill'), digLabelEl = document.getElementById('diglabel');
-const wheelEl = document.getElementById('digwheel'), wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner');
+// The wheel's canvas is made here, after the game's own canvas, so "the first canvas on the page" stays the game's.
+const wheelEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digwheel', width: 240, height: 250, hidden: true }) : null;
+if (wheelEl) document.body.append(wheelEl);
+const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner');
 let lootBonus = 0, lastDelivered = 0, bannerUntil = 0, lastOutcome = null;
 function updateHaulHud() {
   // Loot (#96): a rich corpse from a Loot grave adds +1 bonus on the counter line when it reaches the wagon.
