@@ -1,16 +1,29 @@
 // Host-side grave dig: the marked grave's dirt fill, its mound, the spoil heap and the coffin lid.
-// Players send "dig held" (setHeld) and "pry held" (setPry) intents; the host steps the sim, which owns the progress and
+// Players dig with timed shovel strokes (#67): each click is judged on the client's timing meter (web/game/digTiming.js)
+// and sent as stroke(player, 'perfect' | 'good' | 'miss'); a better stroke throws out more dirt. "Pry held" (setPry)
+// cracks the lid. setHeld is an auto-dig used only by tests and stand-ins. The host steps the sim, which owns the progress and
 // the physics colliders for the current depth. `state` is the replicated part: a view (the local
 // one now, clients later) only renders from it, and the walker reads its footing from surfaceAt().
 import { addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
 
 export const DIG_DEFAULTS = {
-  seconds: 20,      // hold time from untouched to the coffin exposed
+  seconds: 20,      // scale of the whole dig: a stroke's dirt is its gain below divided by this (and auto-dig's hold time)
   prySeconds: 1.5,  // hold time to crack the lid once the coffin is bare
   steps: 7,         // the dirt drops in this many visible steps
   moundH: 0.4,      // the undug grave's mound
   heapH: 0.75,      // the spoil heap beside the grave when it's all out
   coffin: { l: 1.86, h: 0.4, w: 0.72, wall: 0.04 },
+  // The shovel timing meter (#67): a marker sweeps across a track; click while it's in the gold zone.
+  timing: {
+    sweep: 1.1,        // seconds for the marker to cross the track before any streak
+    faster: 0.15,      // each hit in a row speeds the marker up by this much (x1.15, x1.30, ...)
+    maxSpeed: 2.2,     // fastest the streak gets (x2.2)
+    zone: 0.26,        // width of the gold "good" zone, as a fraction of the track
+    perfect: 0.08,     // width of the bright "perfect" middle
+    stumble: 1.0,      // a miss: the shovel glances off and the meter stops for this long
+    gain: { perfect: 3.0, good: 2.0, miss: 0.2 }, // dirt per stroke, in seconds of `seconds` (so 1.0 = 1/20 of the grave)
+    busy: 1.0,         // the player counts as digging (sound, crosshair) for this long after a stroke
+  },
 };
 
 export class GraveDig {
@@ -26,7 +39,9 @@ export class GraveDig {
     this.coffinTop = -pit.depth + c.h;           // lid top
     this.heap = { cx: pit.cx, cz: pit.cz - pit.hz - 0.95, rx: 1.25, rz: 0.75 }; // far (north) side: the approach from the gate stays clear
     this.mound = { cx: pit.cx, cz: pit.cz, rx: pit.hx + 0.25, rz: pit.hz + 0.2 };
-    this.state = { progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false };
+    this.p.timing = { ...DIG_DEFAULTS.timing, ...(opts.timing || {}), gain: { ...DIG_DEFAULTS.timing.gain, ...(opts.timing?.gain || {}) } };
+    this.state = { progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false, strokes: 0 };
+    this.time = 0; this.lastStroke = -99;
     this.held = new Set();
     this.pry = new Set();
     this.colliders = { fill: null, mound: null, heap: null, lid: null };
@@ -45,7 +60,16 @@ export class GraveDig {
   moundH(level = this.state.level) { return this.p.moundH * Math.max(0, 1 - level / 2); }
   heapH(level = this.state.level) { return this.p.heapH * (level / this.p.steps); }
 
-  /** A player holds or lets go of the dig input (host only). */
+  /** A player's shovel stroke, judged on their timing meter (host only). Returns the progress it added. */
+  stroke(playerId, quality) {
+    if (this.done) return 0;
+    const add = (this.p.timing.gain[quality] ?? 0) / this.p.seconds;
+    this.state.strokes++; this.lastStroke = this.time;
+    this._advance(add);
+    return add;
+  }
+
+  /** Auto-dig (tests and stand-ins only): progress at 1/seconds per second while held. */
   setHeld(playerId, held) { if (held) this.held.add(playerId); else this.held.delete(playerId); }
 
   /** A player holds or lets go of the pry input (host only). Does nothing until the coffin is bare. */
@@ -60,11 +84,16 @@ export class GraveDig {
       s.lid = Math.min(1, s.lid + dt / this.p.prySeconds);
       if (s.lid >= 1) { this.removeLid(); s.prying = false; this.onLidOff?.(); }
     }
-    s.digging = this.held.size > 0 && !this.done;
-    if (!s.digging) return;
-    s.progress = Math.min(1, s.progress + dt / this.p.seconds);
+    this.time += dt;
+    s.digging = !this.done && (this.held.size > 0 || this.time - this.lastStroke < this.p.timing.busy);
+    if (this.held.size > 0 && !this.done) this._advance(dt / this.p.seconds);
+  }
+  _advance(d) {
+    const s = this.state;
+    s.progress = Math.min(1, s.progress + d);
     const level = this.levelFor(s.progress);
     if (level !== s.level) { this._apply(level); this.onStep?.(level, this.p.steps); }
+    if (this.done) s.digging = false;
   }
 
   /** Lid off (used by the crack-the-lid step and ?dug). */
@@ -78,6 +107,7 @@ export class GraveDig {
   reset() {
     this.held.clear(); this.pry.clear();
     Object.assign(this.state, { progress: 0, lidOn: true, digging: false, lid: 0, prying: false });
+    this.lastStroke = -99;
     if (!this.colliders.lid) this._addLid();
     this._apply(0);
   }
