@@ -1,0 +1,2 @@
+STEREO-SIM high eye=1832x1920 avg=485.4 ms p95=628.0 ms (wide=434.9, grave-over-the-shoulder=489.6, lantern=562.1, wagon=455.0) [llvmpipe (LLVM 20.1.2, 256 bits), Linux]
+STEREO-SIM vr eye=1832x1920 avg=278.2 ms p95=345.2 ms (wide=246.7, grave-over-the-shoulder=254.4, lantern=310.6, wagon=301.3) [llvmpipe (LLVM 20.1.2, 256 bits), Linux]

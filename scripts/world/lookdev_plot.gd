@@ -35,6 +35,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): # --style=pixel|cues: which texture set to start with
 		if a.begins_with("--style="):
 			NightPalette.set_style(a.trim_prefix("--style="))
+	var start_preset := "high"
+	for a in OS.get_cmdline_user_args(): # --preset=high|vr (#104): which quality preset to start on
+		if a.begins_with("--preset="):
+			start_preset = a.trim_prefix("--preset=")
 	_env()
 	_build()
 	player = FirstPersonPlayer.new()
@@ -52,13 +56,27 @@ func _ready() -> void:
 	hud.player = player
 	add_child(hud)
 	var tag := Label.new()
-	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  F5: textures, pixel art / plain L0  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  Q: quality preset High / VR  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  F5: textures, pixel art / plain L0  ·  jump at the grave side to climb out  ·  Backspace: main menu"
 	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	tag.position = Vector2(16, -36)
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
+	_preset_label = Label.new()
+	_preset_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_preset_label.position = Vector2(-250, 16)
+	_preset_label.size = Vector2(234, 24)
+	_preset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_preset_label.add_theme_font_size_override("font_size", 18)
+	_preset_label.add_theme_constant_override("outline_size", 6)
+	_preset_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	hud.add_child(_preset_label)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--swatches"):
+	if OS.get_cmdline_user_args().has("--stereo-sim") or OS.get_cmdline_user_args().has("--frame-time"):
+		set_stereo_sim(true)
+	set_preset(start_preset)
+	if OS.get_cmdline_user_args().has("--frame-time"):
+		_auto_frame_time.call_deferred()
+	elif OS.get_cmdline_user_args().has("--swatches"):
 		_auto_swatches.call_deferred()
 	elif OS.get_cmdline_user_args().has("--views"):
 		_auto_views.call_deferred()
@@ -75,6 +93,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_4:
 		snap_still(event.keycode - KEY_0)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+		set_preset(NightRender.next_preset(NightRender.preset))
+		_say("Quality preset: %s" % NightRender.PRESET_NAMES[NightRender.preset])
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
 		save_screenshot()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
@@ -108,6 +129,18 @@ func _boot_check() -> void:
 	lights.sort()
 	if lights != ["LanternLight", "Moon"]:
 		fails.append("lights should be just the moon and the lantern, got %s" % [lights])
+	# (#104) Q cycles High -> VR -> High; VR keeps both lights, drops glow and the lantern's shadow.
+	var was := NightRender.preset
+	set_preset(NightRender.next_preset(was))
+	set_preset(NightRender.next_preset(NightRender.preset))
+	if NightRender.preset != was:
+		fails.append("Q doesn't cycle back to %s" % was)
+	set_preset("vr")
+	if _environment.glow_enabled or _lantern_light.shadow_enabled or not _lantern_light.is_visible_in_tree() or not _moon.shadow_enabled:
+		fails.append("VR preset settings wrong")
+	if not _preset_label.text.contains("VR"):
+		fails.append("preset not shown on screen")
+	set_preset(was)
 	set_ots(true)
 	await get_tree().process_frame
 	if not _ots_cam.current or _ots_cam.global_position.distance_to(player.global_position) < 1.0:
@@ -146,6 +179,10 @@ var _lantern_light: OmniLight3D
 var _flame_mat: StandardMaterial3D
 var _haze: MeshInstance3D
 var _flicker_t := 0.0
+var _environment: Environment
+var _moon: DirectionalLight3D
+var _preset_label: Label
+var _stereo: StereoSim
 
 func _env() -> void:
 	var we := WorldEnvironment.new()
@@ -160,6 +197,7 @@ func _env() -> void:
 	e.fog_density = 0.035
 	we.environment = e
 	add_child(we)
+	_environment = e
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
 	# (#86) The moon hangs behind the wall to the north-east, so its disc is in frame over the
@@ -169,6 +207,7 @@ func _env() -> void:
 	moon.light_energy = MOON_ENERGY
 	moon.shadow_enabled = true
 	add_child(moon)
+	_moon = moon
 	# Render pass (#86): sky with moon and stars, Filmic + glow, cold ground mist, soft shadows.
 	NightRender.dress_environment(e, moon)
 	NightRender.soften_moon(moon)
@@ -779,7 +818,7 @@ func _flicker(delta: float) -> void:
 	var k := 1.0 + FLICKER * w
 	_lantern_light.light_energy = LANTERN_ENERGY * k
 	_flame_mat.emission_energy_multiplier = FLAME_EMISSION * (1.0 + FLICKER * 2.0 * w)
-	(_haze.material_override as StandardMaterial3D).albedo_color.a = 0.3 * k
+	(_haze.material_override as StandardMaterial3D).albedo_color.a = NightRender.HAZE_ALPHA[NightRender.preset] * k
 
 
 func _place_ots() -> void:
@@ -848,6 +887,32 @@ func snap_still(n: int) -> void:
 		_still_cam.look_at_from_position(st["cam"], st["at"])
 		_still_cam.make_current()
 	_say("Still %d: %s  (V to play)" % [n, st["name"]])
+
+
+## Quality preset (#104): "high" (the look-dev pass) or "vr" (see NightRender.apply_preset).
+func set_preset(p: String) -> void:
+	var vps: Array = [get_viewport()]
+	if _stereo:
+		vps.append_array(_stereo.viewports())
+	NightRender.apply_preset(p, _environment, _moon, _lantern_light, vps)
+	if _preset_label:
+		_preset_label.text = "Preset: %s  (Q)" % NightRender.PRESET_NAMES[NightRender.preset]
+
+
+## Stereo-sim (#104): the plot drawn twice a frame at a headset's per-eye size, side by side.
+func set_stereo_sim(on: bool) -> void:
+	if on and _stereo == null:
+		var size := StereoSim.QUEST2_EYE
+		for a in OS.get_cmdline_user_args(): # --eye=WxH
+			if a.begins_with("--eye="):
+				var wh := a.trim_prefix("--eye=").split("x")
+				size = Vector2i(int(wh[0]), int(wh[1]))
+		_stereo = StereoSim.new(size)
+		add_child(_stereo)
+		set_preset(NightRender.preset)
+	elif not on and _stereo:
+		_stereo.queue_free()
+		_stereo = null
 
 
 func _say(text: String) -> void:
@@ -975,3 +1040,58 @@ func _auto_swatches() -> void:
 			img.save_png(dir.path_join("cube-%s-%s.png" % [BOARD_KINDS[k][0], "lantern" if lantern else "moon"]))
 	print("LOOKDEV SWATCHES SAVED " + dir)
 	get_tree().quit(0)
+
+
+## --frame-time [--stills-dir=PATH] [--eye=WxH] (#104): the stereo-sim frame time of each preset
+## from each of the four stills: per preset and camera, settles, then averages FRAME_TIME_FRAMES
+## frames (vsync and the fps cap off) and saves the mirror view. Prints one line per preset
+## ("STEREO-SIM <preset> avg=… ms p95=… ms") and quits.
+const FRAME_TIME_FRAMES := 40
+
+func _auto_frame_time() -> void:
+	var dir := OS.get_user_data_dir().path_join("frame-time")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.0).timeout
+	var lines: Array[String] = []
+	for p in NightRender.PRESETS:
+		set_preset(p)
+		var all: Array[float] = []
+		var per: Array[String] = []
+		for n in range(1, 5):
+			snap_still(n)
+			for i in 8:
+				await get_tree().process_frame
+			var ms: Array[float] = []
+			var t0 := Time.get_ticks_usec()
+			for i in FRAME_TIME_FRAMES:
+				await RenderingServer.frame_post_draw
+				var t1 := Time.get_ticks_usec()
+				ms.append((t1 - t0) / 1000.0)
+				t0 = t1
+			all.append_array(ms)
+			per.append("%s=%.1f" % [STILLS[n - 1]["name"], _mean(ms)])
+			get_viewport().get_texture().get_image().save_png(dir.path_join("mirror-%d-%s-%s.png" % [n, STILLS[n - 1]["name"], p]))
+		all.sort()
+		var line := "STEREO-SIM %s eye=%dx%d avg=%.1f ms p95=%.1f ms (%s) [%s, %s]" % [p, _stereo.eye_size.x, _stereo.eye_size.y,
+			_mean(all), all[int(all.size() * 0.95)], ", ".join(per), RenderingServer.get_video_adapter_name(), OS.get_name()]
+		print(line)
+		lines.append(line)
+	var f := FileAccess.open(dir.path_join("frame-time.txt"), FileAccess.WRITE)
+	f.store_string("\n".join(lines) + "\n")
+	f.close()
+	get_tree().quit(0)
+
+
+static func _mean(a: Array[float]) -> float:
+	var t := 0.0
+	for x in a:
+		t += x
+	return t / maxf(1.0, a.size())
