@@ -166,6 +166,8 @@ jobs:
         run: node tests/night-mix.test.cjs
       - name: What's new this build panel (index.html) on the start and Esc pause screens
         run: node tests/whatsnew.test.cjs
+      - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
+        run: node tests/cue-links.test.cjs
       - name: Summary
         if: always()
         run: |
