@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 113, change: 'The browser night plot has the look-dev art: painted pixel-art turf, dirt, stone, wall, wood and linen; a gravedigger with a hat instead of a capsule; a church with a spire past the west edge; yews and a far skyline; and the moon is in the sky (look west, or press 4). The whole night was also rendering too dark, which is fixed.',
+    note: 'Bring the cycle-3 look into the browser; I couldn\'t see the church or the moon.' },
   { ticket: 105, change: 'The look-dev night plot is in this same Play build: the start screen has a "Look-dev: night plot (with Enter VR)" button (and one back to Play). In the night plot, the Enter VR button at the bottom puts you in a VR headset at the crew\'s eye height: left stick walks where you look, right stick snap-turns, and fps shows on your left wrist. No headset: the button and a message say so, and the flat plot works as usual.',
     note: 'Put the night plot and Enter VR in the browser game, all in the same place.' },
   { ticket: 96, change: 'Digging is a roulette wheel: click at the marked grave to spin it, and the dirt comes out while it spins (about 7 s). Where it stops is what\'s in the coffin: Body, Loot (+1 bonus), Empty, or a punishment (Chaser, Clinger, Mimic). Click again while it spins to nudge it to a stop sooner.',
