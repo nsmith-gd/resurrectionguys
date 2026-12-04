@@ -9,6 +9,9 @@
 // pushed down to -3 dB, the rest to -6 dB (never cut); the night bed drops to 1/4 under tiers 1-2, 1/2 under tier 3.
 // Ducks drop in 0.08 s and come back over about 2 s.
 // A readout (key M) lists every cue playing, its rank, distance and live level, with the winner highlighted.
+// If a file fails to load, its cue plays a synthesized stand-in (web/game/standIns.js) marked "stand-in", never
+// silence (#92); status() is the always-on audio line: running and how many files loaded, or what's wrong.
+import { standIn } from './standIns.js';
 
 const A = 'assets/audio/';
 export const CUES = [
@@ -30,6 +33,9 @@ const FILES = {
   horse: ['tier4/horse_snort_1.ogg', 'tier4/horse_snort_2.ogg', 'tier4/horse_snort_3.ogg', 'tier4/horse_harness_1.ogg',
     'tier4/horse_harness_2.ogg', 'tier4/horse_sigh.ogg', 'tier4/horse_hoof_shift.ogg'],
 };
+// Which file groups each cue plays (to mark a cue "stand-in" when one of its groups fell back).
+const GROUPS = { dig: ['strokes', 'breath'], lid: ['squeal', 'pop'], bed: ['wind', 'owls'], bell: ['bell'], horse: ['horse'] };
+export const FILE_COUNT = Object.values(FILES).reduce((n, a) => n + a.length, 0);
 export const MIX = { stroke: 1.3, breathTail: 5, breathFull: 20, owlGap: [20, 60], bellEvery: 60, horseGap: [4, 9] };
 
 /** Distance roll-off as in the gym: full at 1 m, silent at the carry distance. */
@@ -62,8 +68,15 @@ export function setupNightMix({ camera, pos, game, panel, bed = true }) {
   const ch = {};
   const st = { digT: 0, digStop: -99, wasDigging: false, wasPrying: false, lidOn: true, nextStroke: 0, nextOwl: 0, nextBell: 0, nextHorse: 0, popUntil: 0, shown: false, winner: null, runner: null };
 
+  const files = { ok: [], failed: [] }; // file paths as they finish loading
+  const standIns = new Set();             // groups playing a stand-in
   async function load(path) {
-    try { const r = await fetch(A + path); if (!r.ok) return null; return await ctx.decodeAudioData(await r.arrayBuffer()); } catch { return null; }
+    try {
+      const r = await fetch(A + path);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const b = await ctx.decodeAudioData(await r.arrayBuffer());
+      files.ok.push(path); return b;
+    } catch (e) { files.failed.push(path); console.warn(`[audio] ${path} failed to load (${e.message || e}): playing a stand-in`); return null; }
   }
   function setPos(p, [x, y, z]) { if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); }
   function channel(c, at) {
@@ -90,6 +103,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true }) {
   const rnd = ([a, b]) => a + Math.random() * (b - a);
 
   async function start() {
+    if (ctx && ctx.state === 'suspended') ctx.resume(); // every click retries a context the browser held back
     if (started) return; started = true;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
@@ -97,7 +111,14 @@ export function setupNightMix({ camera, pos, game, panel, bed = true }) {
     if (bed) { channel(CUES[2], null); channel(CUES[3], pos.tower); channel(CUES[4], pos.wagon); }
     const names = Object.keys(FILES);
     const all = await Promise.all(names.map((n) => Promise.all(FILES[n].map(load))));
-    names.forEach((n, i) => { buf[n] = all[i].filter(Boolean); });
+    names.forEach((n, i) => {
+      buf[n] = all[i].filter(Boolean);
+      if (all[i].some((b) => !b)) { // a file failed: a stand-in takes its place in the set, never silence
+        standIns.add(n);
+        const s = standIn(ctx, n);
+        if (s) buf[n].push(s);
+      }
+    });
     st.ready = true;
     const now = ctx.currentTime;
     if (bed) {
@@ -193,7 +214,8 @@ export function setupNightMix({ camera, pos, game, panel, bed = true }) {
       const rms = Math.sqrt(s / c.data.length);
       const gain = c.dist.gain.value * c.duck.gain.value;
       const inRange = distGain(c.d, c.carry) > 0.001;
-      out.push({ id: c.id, rank: c.r, name: c.name, where: c.where, dist: c.at ? c.d : null, carry: c.carry, gain, duck: c.duck.gain.value, rms, inRange,
+      const sub = (GROUPS[c.id] || []).some((g) => standIns.has(g));
+      out.push({ id: c.id, rank: c.r, name: c.name, standIn: sub, where: c.where, dist: c.at ? c.d : null, carry: c.carry, gain, duck: c.duck.gain.value, rms, inRange,
         winner: inRange && c.r === st.winner, runner: inRange && c.r === st.runner });
     }
     return out.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id));
@@ -210,17 +232,31 @@ export function setupNightMix({ camera, pos, game, panel, bed = true }) {
     for (const r of R) {
       const meter = Math.max(0, Math.min(100, (60 + 20 * Math.log10(r.rms + 1e-9)) / 60 * 100));
       const d = r.dist === null ? 'everywhere' : r.inRange ? `${r.dist.toFixed(0)} m / ${r.carry} m` : `out of range (${r.carry} m)`;
-      h += `<tr class="${r.winner ? 'win' : r.inRange ? '' : 'idle'}"><td>${r.rank}</td><td>${r.name}${r.winner ? ' <i>winner</i>' : r.runner && r.rank !== 10 ? ' <i class="ru">runner-up</i>' : ''}</td>` +
+      h += `<tr class="${r.winner ? 'win' : r.inRange ? '' : 'idle'}"><td>${r.rank}</td><td>${r.name}${r.standIn ? ' <i class="si">stand-in</i>' : ''}${r.winner ? ' <i>winner</i>' : r.runner && r.rank !== 10 ? ' <i class="ru">runner-up</i>' : ''}</td>` +
         `<td>${d}</td><td class="n">${db(r.gain)}</td><td><div class="m"><i style="width:${meter.toFixed(0)}%"></i></div></td></tr>`;
     }
     panel.innerHTML = h + '</table><div class="mn">Lowest rank in earshot wins; runner-up −3 dB, the rest −6 dB; the night bed ¼ under tiers 1–2, ½ under tier 3.</div>';
   }
   function toggle(v = !st.shown) { st.shown = v; if (panel) panel.hidden = !v; draw(true); }
 
+  /** The always-visible audio line: { text, bad }. bad = the context isn't running or a file fell back. */
+  function status() {
+    if (!ctx) return { text: 'Audio: click to start', bad: false };
+    const n = files.ok.length + files.failed.length;
+    if (ctx.state !== 'running') return { text: `Audio: ${ctx.state}. The browser is holding the sound back: click the page`, bad: true };
+    if (n < FILE_COUNT) return { text: `Audio: running · loading ${n}/${FILE_COUNT} files…`, bad: false };
+    if (files.failed.length) {
+      const names = files.failed.map((f) => f.replace(/^.*\//, '')).join(', ');
+      return { text: `Audio: running · ${files.ok.length}/${FILE_COUNT} files loaded · failed (stand-in playing): ${names}`, bad: true };
+    }
+    return { text: `Audio: running · ${files.ok.length}/${FILE_COUNT} files loaded`, bad: false };
+  }
+
   return {
-    start, tick, toggle, rows, CUES,
+    start, tick, toggle, rows, status, CUES,
     get shown() { return st.shown; },
-    get state() { return { started, ctx: !!ctx, winner: st.winner, runner: st.runner, loaded: Object.fromEntries(Object.entries(buf).map(([k, v]) => [k, v.length])) }; },
+    get state() { return { started, ctx: !!ctx, winner: st.winner, runner: st.runner, loaded: Object.fromEntries(Object.entries(buf).map(([k, v]) => [k, standIns.has(k) ? FILES[k].length - files.failed.filter((f) => FILES[k].includes(f)).length : v.length])),
+      ctxState: ctx?.state ?? null, filesOk: files.ok.length, filesFailed: [...files.failed], standIns: [...standIns] }; },
     _debug: { ch, st, get ctx() { return ctx; }, get master() { return master; } },
   };
 }
