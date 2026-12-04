@@ -119,6 +119,15 @@ const server = http.createServer((req, res) => {
     await j.keyboard.press('Digit1'); await sleep(200);
     check((await j.evaluate(() => rg.loadout.charms('local').length)) === 1, 'key 1 takes the free charm');
     await j.close();
+    // ---------- a minigame grave (#69) reveals its coffin with a quick pull ----------
+    const m = await open('dig=slots,fast&grave=fresh' + LINK);
+    const mini = await m.evaluate(async () => {
+      rg.dig.stroke('local', 1); const spun = rg.dig.state.wheel.spinning;
+      for (let t = 0; t < 100 && !rg.dig.state.outcome; t++) await new Promise((r) => setTimeout(r, 100));
+      return { type: rg.dig.type, spun, outcome: rg.dig.state.outcome, syms: rg.dig.state.wheel.symbols };
+    });
+    check(mini.type === 'fresh' && mini.spun && !!mini.outcome && mini.syms.every(Boolean), `a fresh grave dug with its minigame: a quick pull decides the coffin (${mini.syms.join(' | ')} -> ${mini.outcome})`);
+    await m.close();
   } catch (e) { check(false, 'threw: ' + (e.stack || e)); }
   check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close(); server.close();

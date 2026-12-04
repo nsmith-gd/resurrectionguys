@@ -486,7 +486,7 @@ const haul = await setupBodies({
   scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
-  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast', force: WHEEL_FORCE, type: GRAVE_TYPE },
+  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: DIG_MODES.includes('fast'), force: WHEEL_FORCE, variant: DIG_MODES.includes('slots') ? 'slots' : 'wheel', type: GRAVE_TYPE },
   canDig: (eye) => canDig(eye),
   canPry: () => canPry(),
 });
