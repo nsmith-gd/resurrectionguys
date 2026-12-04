@@ -18,12 +18,12 @@ import { gameEvents } from './events.js';
 
 export const STAND_IN = { chaserSpeed: 3.0, chaserDelay: 2.4, climb: 1.5, giveUp: 45, catchAt: 0.9, coneLen: 9, coneHalf: Math.PI / 6,
   spotCooldown: 10, downFor: 8, watchSpeed: 1.4,
-  swingCooldown: 1.0, swingReach: 2.3, swingHalf: Math.PI * 0.33, knockback: 3.0, knockTime: 0.25, stun: 3.0, hitsToBanish: 3, sinkTime: 1.2 };
+  swingCooldown: 1.0, swingReach: 2.3, swingHalf: Math.PI * 0.33, knockback: 3.0, knockTime: 0.25, stun: 3.0, hitsToBanish: 3, sinkTime: 1.2, mimicDelay: 4 };
 // His beat: a loop clockwise from the south-west corner seen from above: east along the path in front of the gate,
 // north up the east side, west behind the back row, south down the west side.
 export const PATROL = [[-12, 6], [12, 6], [12, -13], [-12, -13]];
 
-export function setupThreats({ scene, player, coffin, groundHeight, lantern, watchman = true, events = gameEvents, dig = null }) {
+export function setupThreats({ scene, player, coffin, groundHeight, lantern, watchman = true, events = gameEvents, dig = null, onMimic = null }) {
   const post = (color, h) => {
     const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color, flatShading: true });
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.35), m); b.position.y = h / 2; b.castShadow = true; g.add(b);
@@ -166,9 +166,15 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   // ---- lid / dig events from the gameplay ----
   let pendingChaser = null;
   const offs = [
-    events.on('lid:open', ({ outcome }) => {
+    events.on('lid:open', ({ outcome, kind }) => {
       if (outcome !== 'creature') return;
       clearTimeout(pendingChaser);
+      // The dig wheel's punishments (#96): a Mimic lies there like a fresh body, then gets up and hunts you; a Chaser (or a
+      // restless grave dug without the wheel) climbs out. (The Clinger is web/game/clinger.js, #100: lid:open outcome 'clinger'.)
+      if (kind === 'mimic') {
+        pendingChaser = setTimeout(() => { onMimic?.(); spawnChaser(); flash('The body gets up. It was a Mimic!', 2.5); }, STAND_IN.mimicDelay * 1000);
+        return;
+      }
       pendingChaser = setTimeout(spawnChaser, STAND_IN.chaserDelay * 1000);
     }),
   ];

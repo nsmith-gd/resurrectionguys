@@ -12,13 +12,15 @@ import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
-import { DigTiming } from './game/digTiming.js';
+import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
 
 const params = new URLSearchParams(location.search);
 export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
 // The yard's marked grave is dug in play (#62): hold left mouse at it. ?dug starts it dug out with the lid off,
 // ?dig=fast digs it in about 3 s. The night plot's grave is simply open.
 const DUG = !NIGHT && params.has('dug');
+// ?wheel=clinger (or body, loot, empty, chaser, mimic) forces where the dig wheel lands (#96); ?calm forces a plain body.
+const WHEEL_FORCE = (() => { const w = (params.get('wheel') || '').toLowerCase(); return w && OUTCOMES.includes(w) ? w : params.has('calm') ? 'body' : null; })();
 const DIG_SECONDS = params.get('dig') === 'fast' ? 3 : 20;
 
 // ---------- tunables ----------
@@ -385,19 +387,16 @@ const haul = await setupBodies({
   scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
-  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast' },
+  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast', force: WHEEL_FORCE },
   canDig: (eye) => canDig(eye),
   canPry: () => canPry(),
 });
 const dig = haul.dig; // host sim of the marked grave (yard only)
-// The shovel timing meter (#67): at the grave each click is a stroke, judged by where the marker is on the track.
-const digTiming = dig ? new DigTiming(dig.p.timing) : null;
-/** One click at the grave: judge it on the meter and send the stroke to the dig sim. Returns the judgement or null. */
+// The roulette dig wheel (#96): at the grave a click sends 'spin' (or 'nudge' while it spins) to the host's dig sim,
+// which rolls where it lands. Returns 'spin' | 'nudge' | null.
 function digClick() {
   if (!dig || dig.done || haul.isDragging() || !canDig(eyeRay())) return null;
-  const q = digTiming.click();
-  if (q) digTiming.last.add = dig.stroke('local', q);
-  return q;
+  return dig.click('local');
 }
 const digView = dig ? makeDigView(dig) : null;
 
@@ -566,7 +565,7 @@ if (!NIGHT && dig && !params.has('mute')) {
 let threats = null;
 if (!NIGHT && dig) {
   const { setupThreats } = await import('./game/threats.js');
-  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch') });
+  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch'), onMimic: () => haul.hideBody() });
 }
 // ---------- fight back (#98): right-click or F swings the shovel at whatever's in front of you ----------
 // A greybox shovel held at the hip; a swing sweeps it right-to-left across the view in 0.35 s. Drawn in the world at
@@ -849,18 +848,18 @@ digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); 
 function digAgain() {
   haul.resetPass();
   digView?.reset();
-  digTiming?.reset();
   dispatchEvent(new CustomEvent('rg:reset-grave'));
 }
 const digBarEl = document.getElementById('dig'), digFillEl = document.getElementById('digfill'), digLabelEl = document.getElementById('diglabel');
-const digMeterEl = document.getElementById('digmeter'), digMarkEl = document.getElementById('digmark'), digJudgeEl = document.getElementById('digjudge');
-if (digMeterEl && digTiming) { // the gold zone and the perfect strip, sized from the tuning
-  const t = digTiming.t, z = digMeterEl.querySelector('.zone'), pf = digMeterEl.querySelector('.perf');
-  z.style.left = `${(50 - t.zone * 50).toFixed(1)}%`; z.style.width = `${(t.zone * 100).toFixed(1)}%`;
-  pf.style.left = `${(50 - t.perfect * 50).toFixed(1)}%`; pf.style.width = `${(t.perfect * 100).toFixed(1)}%`;
-}
+// The wheel's canvas is made here, after the game's own canvas, so "the first canvas on the page" stays the game's.
+const wheelEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digwheel', width: 240, height: 250, hidden: true }) : null;
+if (wheelEl) document.body.append(wheelEl);
+const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner');
+let lootBonus = 0, lastDelivered = 0, bannerUntil = 0, lastOutcome = null;
 function updateHaulHud() {
-  if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
+  // Loot (#96): a rich corpse from a Loot grave adds +1 bonus on the counter line when it reaches the wagon.
+  if (haul.state.bodiesDelivered > lastDelivered) { if (dig?.state.outcome === 'loot') lootBonus++; lastDelivered = haul.state.bodiesDelivered; }
+  if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}` + (lootBonus ? ` · Loot bonus: +${lootBonus}` : '');
   if (digAgainEl) digAgainEl.hidden = !haul.body.delivered;
   const eye = eyeRay(), digNow = !!dig && !dig.done && canDig(eye);
   if (crossEl) crossEl.className = haul.isDragging() || haul.isDigging() ? 'hold' : haul.canGrab(eye) || digNow ? 'can' : '';
@@ -872,19 +871,23 @@ function updateHaulHud() {
       digLabelEl.textContent = haul.isPrying() ? `Prying the lid ${Math.floor(dig.state.lid * 100)}%` : 'Hold E: crack the lid';
     } else if (digNow) {
       digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
-      const pct = Math.floor(dig.state.progress * 100), T = digTiming, last = T.last, age = last ? (performance.now() - last.at) / 1000 : 9;
-      digLabelEl.textContent = T.locked ? `The shovel glanced off! (${pct}%)` : T.combo > 1 ? `Digging ${pct}% · ${T.combo} in a row: faster!` :
-        dig.state.progress > 0 ? `Click in the gold to dig (${pct}%)` : 'Click when the marker is in the gold: dig';
-      digMarkEl.style.left = `${(T.x * 100).toFixed(1)}%`;
-      digMeterEl.className = T.locked ? 'stumble' : T.judge() === 'miss' ? '' : 'hot';
-      if (age < 0.7) {
-        digJudgeEl.hidden = false; digJudgeEl.className = last.q;
-        digJudgeEl.textContent = last.q === 'perfect' ? `PERFECT! +${(last.add * 100).toFixed(0)}%` : last.q === 'good' ? `Good +${(last.add * 100).toFixed(0)}%` : `Miss +${(last.add * 100).toFixed(1)}%`;
-        digJudgeEl.style.transform = `translate(-50%, ${(-age * 30).toFixed(0)}px)`; digJudgeEl.style.opacity = (1 - age / 0.7).toFixed(2);
-      } else digJudgeEl.hidden = true;
+      const pct = Math.floor(dig.state.progress * 100), w = dig.state.wheel;
+      digLabelEl.textContent = w.spinning ? (w.nudges < dig.p.wheel.maxNudges ? `Digging ${pct}% · click to nudge the wheel (${dig.p.wheel.maxNudges - w.nudges} left)` : `Digging ${pct}%`)
+        : 'Click: spin the wheel and dig';
     }
-    digMeterEl.hidden = !digNow || pryNow;
-    if (!digNow || pryNow) digJudgeEl.hidden = true;
+  }
+  // The result, big, for 2 s: 'JACKPOT: Loot!', 'Punishment: Clinger!'
+  if (dig && dig.state.outcome && dig.state.outcome !== lastOutcome) {
+    const info = OUTCOME_INFO[dig.state.outcome];
+    bannerEl.textContent = info.banner; bannerEl.className = info.kind; bannerUntil = performance.now() + 2000;
+  }
+  lastOutcome = dig?.state.outcome ?? null;
+  if (bannerEl) bannerEl.hidden = performance.now() > bannerUntil;
+  // The wheel: on screen at the grave until the coffin's opened (and while it's showing its result).
+  const w = dig?.state.wheel, showWheel = !!dig && !!wheelEl && ((digNow && !pryNow) || w.spinning || performance.now() < bannerUntil || (dig.done && dig.state.lidOn && !!dig.state.outcome && canPry()));
+  if (wheelEl) {
+    wheelEl.hidden = !showWheel;
+    if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.p.wheel.weights, result: dig.state.outcome, spinning: w.spinning });
   }
 }
 // The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
@@ -893,8 +896,13 @@ let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : f
 function digEvents() {
   if (!dig) return;
   const s = dig.state;
-  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature: ['creature', 'clinger'].includes(graveOutcome('boss', 'body')) }); }
-  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', outcome: graveOutcome('boss', 'body') });
+  // The wheel's outcome (#96) once it's spun: while it spins, the knocking follows where it would land right now (a tell:
+  // nudge it off a creature). Dug without the wheel (tests' auto-dig), the old rule: restless unless ?calm, or ?wheel=.
+  const fb = graveOutcome('boss', 'body'), kind = s.outcome || (s.wheel.spinning ? dig.wheel.landing : null) || (fb === 'creature' ? 'chaser' : fb);
+  const creature = OUTCOME_INFO[kind]?.kind === 'creature';
+  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature }); }
+  // outcome: what the listeners know (body, loot, empty, creature = something climbs out, clinger = the Clinger, #100).
+  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', kind, outcome: kind === 'chaser' || kind === 'mimic' ? 'creature' : kind });
   lastLid = s.lidOn;
 }
 function frame(now) {
@@ -905,7 +913,7 @@ function frame(now) {
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
   haul.setPry(keys.has('KeyE') && !player.downed);
-  haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digTiming?.update(frameDt); updateHaulHud();
+  haul.tick(frameDt, eyeRay()); digView?.update(frameDt); updateHaulHud();
   digEvents();
   if (playing) { threats?.tick(frameDt); clinger?.tick(frameDt); }
   updateShovel(frameDt);
@@ -926,5 +934,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
