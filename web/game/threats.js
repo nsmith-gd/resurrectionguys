@@ -11,19 +11,27 @@
 //             knocks it back 3 m and stuns it for 3 s (it slumps, then gets back up); the third hit sends it back into the
 //             soil for good (chaser:gone). Every swing fires shovel:swing { origin, dir, reach, half } for other monsters
 //             (a Clinger to knock loose, a Mimic to wake early) to listen to. Host-side: a client sends 'swing'.
+//   Escape    (#99) two ways to get away without fighting. Line of sight: anything 0.9 m or taller between you (a
+//             headstone, the obelisk, the churchyard wall, the wagon) hides you: it slows to a creep, and after 4 s unseen it loses you, walks to
+//             where it last saw you, wanders for 5 s with a '?' over it, then sinks back. Safe light: a ring of lantern
+//             light 4 m round the wagon that it won't enter; it stops at the edge and gives up after 6 s of you in it.
+//             It hunts at a little under your sprint (5.3 vs 5.8 m/s): running works, but only just.
 //   Down      you can't move for 8 s (a countdown in the middle of the screen), then you get back up (crew:up).
 // trigger(n): debug keys, only while the audio debug table is open: 1 lid off, 2 spotted, 3 go down, 4 dig past halfway.
 import * as THREE from 'three';
 import { gameEvents } from './events.js';
 
-export const STAND_IN = { chaserSpeed: 3.0, chaserDelay: 2.4, climb: 1.5, giveUp: 45, catchAt: 0.9, coneLen: 9, coneHalf: Math.PI / 6,
+export const STAND_IN = { chaserSpeed: 5.3, chaserDelay: 2.4, climb: 1.5, giveUp: 45, catchAt: 0.9, coneLen: 9, coneHalf: Math.PI / 6,
   spotCooldown: 10, downFor: 8, watchSpeed: 1.4,
+  loseAfter: 4, creepSpeed: 0.8, searchFor: 5, searchSpeed: 2.2, wanderSpeed: 1.4, reacquire: 3, sightTop: 0.9,
+  lightRadius: 4, lightGiveUp: 6,
   swingCooldown: 1.0, swingReach: 2.3, swingHalf: Math.PI * 0.33, knockback: 3.0, knockTime: 0.25, stun: 3.0, hitsToBanish: 3, sinkTime: 1.2 };
 // His beat: a loop clockwise from the south-west corner seen from above: east along the path in front of the gate,
 // north up the east side, west behind the back row, south down the west side.
 export const PATROL = [[-12, 6], [12, 6], [12, -13], [-12, -13]];
 
-export function setupThreats({ scene, player, coffin, groundHeight, lantern, watchman = true, events = gameEvents, dig = null }) {
+export function setupThreats({ scene, player, coffin, groundHeight, lantern, watchman = true, events = gameEvents, dig = null,
+  occluders = [], safeLight = null }) {
   const post = (color, h) => {
     const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color, flatShading: true });
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.35), m); b.position.y = h / 2; b.castShadow = true; g.add(b);
@@ -32,6 +40,47 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   };
   const clock = () => performance.now() / 1000;
   const st = { watch: null, chaser: null, down: null, lastSpot: -99, msg: null };
+
+  // ---- escape (#99): line of sight and the safe light ----
+  // Sight is judged from above: any occluder at least sightTop tall that the line between you crosses hides you.
+  const sightBlockers = occluders.filter((b) => !b.hidden && b.top >= STAND_IN.sightTop);
+  function segHitsBox(ax, az, bx, bz, b) { // slab test, 2D
+    let t0 = 0, t1 = 1;
+    for (const [a, d, lo, hi] of [[ax, bx - ax, b.x0, b.x1], [az, bz - az, b.z0, b.z1]]) {
+      if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) return false; continue; }
+      let u = (lo - a) / d, v = (hi - a) / d; if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+    }
+    return true;
+  }
+  const canSee = (c, p) => !sightBlockers.some((b) => segHitsBox(c.x, c.z, p.x, p.z, b));
+  const inLight = (x, z, pad = 0) => !!safeLight && Math.hypot(x - safeLight.x, z - safeLight.z) < STAND_IN.lightRadius + pad;
+  function keepOutOfLight(c) { // monsters stop at the edge of the ring
+    if (!safeLight) return;
+    const dx = c.x - safeLight.x, dz = c.z - safeLight.z, d = Math.hypot(dx, dz), R = STAND_IN.lightRadius + 0.3;
+    if (d >= R) return;
+    const ux = d > 1e-3 ? dx / d : 1, uz = d > 1e-3 ? dz / d : 0;
+    c.x = safeLight.x + ux * R; c.z = safeLight.z + uz * R;
+  }
+  if (safeLight) { // the ring of lantern light on the ground round the wagon
+    const R = STAND_IN.lightRadius, g = new THREE.Group();
+    const ringGeo = new THREE.RingGeometry(R - 0.14, R, 64); ringGeo.rotateX(-Math.PI / 2);
+    const discGeo = new THREE.CircleGeometry(R - 0.14, 64); discGeo.rotateX(-Math.PI / 2);
+    const mat = (o) => new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: o, depthWrite: false });
+    const ring = new THREE.Mesh(ringGeo, mat(0.7)), disc = new THREE.Mesh(discGeo, mat(0.1));
+    ring.renderOrder = disc.renderOrder = 2; g.add(disc, ring);
+    g.position.set(safeLight.x, 0.04, safeLight.z); scene.add(g);
+    st.lightMesh = g;
+  }
+  // The '?' over a chaser that has lost you.
+  const qTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
+    x.font = 'bold 56px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 6; x.strokeStyle = '#1a1208'; x.strokeText('?', 32, 34); x.fillStyle = '#ffcf6b'; x.fillText('?', 32, 34);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const qMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: qTex, depthTest: false, transparent: true }));
+  qMark.scale.set(0.9, 0.9, 1); qMark.renderOrder = 5; qMark.visible = false; scene.add(qMark);
 
   // ---- watchman ----
   if (watchman) {
@@ -73,17 +122,20 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     chaserGone();
     if (!chaserMesh) { chaserMesh = post(0x6f9a52, 1.4); chaserMesh.rotation.order = 'YXZ'; } // yaw, then tip over backwards
     chaserMesh.rotation.x = 0;
-    const c = { x: coffin[0], z: coffin[2], y: coffin[1], born: clock(), hits: 0, knock: null, stunUntil: 0, sink: null };
+    const c = { x: coffin[0], z: coffin[2], y: coffin[1], born: clock(), hits: 0, knock: null, stunUntil: 0, sink: null,
+      mode: 'hunt', lastSeen: { x: player.pos.x, z: player.pos.z }, unseen: 0, edgeFor: 0, search: null };
     st.chaser = c; chaserMesh.visible = true;
     events.emit('chaser:spawn', { id: 'stand-in', getPos: () => [c.x, c.y + 0.8, c.z], standIn: true });
   }
   function chaserGone() {
     if (!st.chaser) return;
-    st.chaser = null; if (chaserMesh) chaserMesh.visible = false;
+    st.chaser = null; if (chaserMesh) chaserMesh.visible = false; qMark.visible = false;
     events.emit('chaser:gone', { id: 'stand-in' });
   }
   function tickChaser(dt, now) {
-    const c = st.chaser; if (!c) return;
+    const c = st.chaser; if (!c) { qMark.visible = false; return; }
+    qMark.visible = c.mode === 'search' && !c.sink;
+    if (qMark.visible) qMark.position.set(c.x, c.y + 1.85, c.z);
     const p = player.pos, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
     const age = now - c.born;
     if (c.sink) { // banished: keels over and sinks into the soil
@@ -96,6 +148,7 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     if (c.knock) { // flying back from a hit
       const k = Math.min(1, (now - c.knock.t0) / STAND_IN.knockTime), e = 1 - (1 - k) * (1 - k);
       c.x = c.knock.x0 + (c.knock.x1 - c.knock.x0) * e; c.z = c.knock.z0 + (c.knock.z1 - c.knock.z0) * e;
+      keepOutOfLight(c);
       c.y = groundHeight(c.x, c.z) + Math.sin(Math.PI * k) * 0.5;
       chaserMesh.rotation.x = 1.35 * e;
       if (k >= 1) c.knock = null;
@@ -111,12 +164,56 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     chaserMesh.rotation.x = 0;
     if (age < STAND_IN.climb) c.y = coffin[1] + (groundHeight(c.x, c.z) - coffin[1]) * (age / STAND_IN.climb); // rising out of the coffin
     else if (age > STAND_IN.giveUp) { chaserGone(); return; }
-    else if (d < STAND_IN.catchAt && !st.down) { chaserGone(); goDown(); return; }
+    else if (d < STAND_IN.catchAt && !st.down && !inLight(p.x, p.z)) { chaserGone(); goDown(); return; }
     else {
-      const s = Math.min(d, STAND_IN.chaserSpeed * dt) / (d || 1); c.x += dx * s; c.z += dz * s;
+      const sees = !st.down && canSee(c, p);
+      let tx, tz, speed;
+      if (c.mode === 'hunt') {
+        if (sees) { c.lastSeen = { x: p.x, z: p.z }; c.unseen = 0; } else c.unseen += dt;
+        // You're standing in the wagon's light: it waits at the edge, then gives up.
+        c.edgeFor = inLight(p.x, p.z) ? c.edgeFor + dt : 0;
+        if (c.edgeFor >= STAND_IN.lightGiveUp) { banish('It gives up and slinks back into the soil.'); return; }
+        if (c.unseen >= STAND_IN.loseAfter) {
+          c.mode = 'search'; c.search = { phase: 'goto', until: 0, to: null };
+          events.emit('chaser:lost', { id: 'stand-in', at: [c.lastSeen.x, 0, c.lastSeen.z] });
+          flash('It lost you...', 2);
+        }
+        // Can't see you: it slows to a creep toward where it last saw you, sniffing about.
+        tx = sees ? p.x : c.lastSeen.x; tz = sees ? p.z : c.lastSeen.z; speed = sees ? STAND_IN.chaserSpeed : STAND_IN.creepSpeed;
+      }
+      if (c.mode === 'search') {
+        if (sees && d < STAND_IN.reacquire) { // stumbled right onto you
+          c.mode = 'hunt'; c.unseen = 0; c.search = null; c.lastSeen = { x: p.x, z: p.z };
+          events.emit('chaser:found', { id: 'stand-in' });
+          tx = p.x; tz = p.z; speed = STAND_IN.chaserSpeed;
+        } else {
+          const S = c.search;
+          if (S.phase === 'goto' && Math.hypot(c.lastSeen.x - c.x, c.lastSeen.z - c.z) < 0.3) { S.phase = 'wander'; S.until = now + STAND_IN.searchFor; }
+          if (S.phase === 'wander') {
+            if (now >= S.until) { banish('It lost you and sinks back into the soil.'); return; }
+            if (!S.to || Math.hypot(S.to.x - c.x, S.to.z - c.z) < 0.3) {
+              const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 2.5;
+              S.to = { x: c.lastSeen.x + Math.cos(a) * r, z: c.lastSeen.z + Math.sin(a) * r };
+            }
+            tx = S.to.x; tz = S.to.z; speed = STAND_IN.wanderSpeed;
+          } else { tx = c.lastSeen.x; tz = c.lastSeen.z; speed = STAND_IN.searchSpeed; }
+        }
+      }
+      const mx = tx - c.x, mz = tz - c.z, md = Math.hypot(mx, mz);
+      const k = Math.min(md, speed * dt) / (md || 1); c.x += mx * k; c.z += mz * k;
+      keepOutOfLight(c);
       c.y = groundHeight(c.x, c.z);
+      if (md > 1e-3) chaserMesh.rotation.y = Math.atan2(-mx, -mz);
+      chaserMesh.position.set(c.x, c.y, c.z);
+      return;
     }
     chaserMesh.position.set(c.x, c.y, c.z); chaserMesh.rotation.y = Math.atan2(-dx, -dz);
+  }
+  /** It sinks back into the soil (lost you, gave up at the light, or three shovel hits). */
+  function banish(msg) {
+    const c = st.chaser; if (!c || c.sink) return;
+    c.sink = { t0: clock(), y: c.y }; qMark.visible = false;
+    if (msg) flash(msg, 2.5);
   }
 
   // ---- the shovel (#98): host-side; a client sends 'swing' and the host calls this for that player ----
@@ -136,8 +233,7 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     c.hits++; res.hit = true; res.hits = c.hits;
     events.emit('chaser:hit', { id: 'stand-in', hits: c.hits, pos: [c.x, c.y + 0.8, c.z] });
     if (c.hits >= STAND_IN.hitsToBanish) {
-      c.sink = { t0: now, y: c.y }; res.banished = true;
-      flash('Back into the soil with you!', 2.5);
+      banish('Back into the soil with you!'); res.banished = true;
     } else {
       const ux = d > 1e-3 ? dx / d : dir[0], uz = d > 1e-3 ? dz / d : dir[2];
       c.knock = { t0: now, x0: c.x, z0: c.z, x1: c.x + ux * STAND_IN.knockback, z1: c.z + uz * STAND_IN.knockback };
@@ -211,9 +307,11 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     dispose: () => { offs.forEach((o) => o()); clearTimeout(pendingChaser); },
     get state() {
       return { watch: st.watch ? { x: st.watch.x, z: st.watch.z, yaw: st.watch.yaw } : null, chaser: st.chaser ? { x: st.chaser.x, z: st.chaser.z, age: clock() - st.chaser.born, hits: st.chaser.hits,
-        stunned: !!st.chaser.knock || clock() < st.chaser.stunUntil, sinking: !!st.chaser.sink } : null,
+        stunned: !!st.chaser.knock || clock() < st.chaser.stunUntil, sinking: !!st.chaser.sink, mode: st.chaser.mode,
+        unseen: st.chaser.unseen, edgeFor: st.chaser.edgeFor, sees: !st.down && canSee(st.chaser, player.pos), questionMark: qMark.visible } : null,
         down: st.down ? { left: st.down.until - clock() } : null };
     },
-    _debug: { st, spawnChaser, goDown, getUp },
+    _debug: { st, spawnChaser, goDown, getUp, canSee, inLight },
+    safeLight,
   };
 }

@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 99, change: 'Escape: the creature runs a little slower than your sprint. Break its line of sight (a headstone, the wall or the wagon between you) for 4 s and it loses you: a ? shows over it while it searches, then it sinks back. Or run to the ring of lantern light round the wagon: it won\'t step in, and gives up after 6 s.',
+    note: 'A way to escape the monsters.' },
   { ticket: 98, change: 'Fight back: right-click (or F) swings your shovel. Hit the creature and it flies back about 3 m and lies stunned for 3 s; the third hit sends it back into the soil for good. A prompt shows while a monster is up.',
     note: 'A way to combat the monsters.' },
   { ticket: 93, change: 'The night has threats you can hear: the marked grave knocks once you dig past halfway, cracking the lid lets a creature out that hunts you, a watchman walks his rounds with a lantern (step into its light and he raises the alarm), and getting caught knocks you down for 8 s. Add ?calm for a plain body grave.',
