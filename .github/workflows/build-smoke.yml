@@ -192,6 +192,8 @@ jobs:
         run: node tests/cue-links.test.cjs
       - name: The Clinger (index.html?wheel=clinger) - leaps on, slows and drains you, Space / shovel / headstone / crewmate get it off
         run: node tests/clinger.test.cjs
+      - name: Night plot in Play with Enter VR (index.html?night) - start-screen links, no-headset message, stereo-sim stick walk and snap turn
+        run: node tests/vr.test.cjs
       - name: Summary
         if: always()
         run: |

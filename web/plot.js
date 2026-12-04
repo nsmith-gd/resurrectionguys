@@ -15,6 +15,7 @@ import { gameEvents, graveOutcome } from './game/events.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
 import { makeMinigame } from './game/digMinigames.js';
 import { GRAVE_TYPES, GRAVE_ORDER } from './game/graveDig.js';
+import { setupVR } from './xr.js';
 
 const params = new URLSearchParams(location.search);
 export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
@@ -717,8 +718,9 @@ function step(dt) {
     if (k >= 1) { player.mantle = null; v.set(0, 0, 0); player.grounded = true; player.jumped = false; }
     return;
   }
-  const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-  const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  let f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  let r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  if (player.stick) { f += player.stick.f; r += player.stick.r; } // VR thumbstick (web/xr.js), head-relative via player.yaw
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const fwd = tmp.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const wish = new THREE.Vector3(fwd.x * f + -fwd.z * r, 0, fwd.z * f + fwd.x * r);
@@ -944,7 +946,9 @@ function digEvents() {
 function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   const frameDt = dt;
+  vr?.beforeStep(now);
   while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
+  vr?.afterStep();
   if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
@@ -957,18 +961,27 @@ function frame(now) {
   nightMix?.tick(frameDt);
   updateAudioLine();
   render();
-  requestAnimationFrame(frame);
+  if (!vr?.presenting) requestAnimationFrame(frame); // in VR the headset paces frames (renderer.setAnimationLoop)
 }
 function render() {
+  if (vr?.presenting) { renderer.setRenderTarget(null); renderer.render(scene, vr.head); return; } // straight to the headset
+  if (vr?.sim && VIEW !== 'top') { vr.renderSim(); return; }
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
     renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
     renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
   }
 }
+// VR (night plot only): Enter VR button, crew-eye rig, sticks, wrist readout; ?vrsim for a stereo mirror without a headset.
+const vr = NIGHT ? setupVR({ renderer, scene, camera, player, eyeHeight: BODY.eye, sim: params.has('vrsim') }) : null;
+if (vr) {
+  vr.onEnter = () => renderer.setAnimationLoop(frame);
+  vr.onExit = () => { renderer.setAnimationLoop(null); last = performance.now(); requestAnimationFrame(frame); };
+}
 requestAnimationFrame(frame);
+globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to the other one
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { vr, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
