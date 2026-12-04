@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dig Wheel Gym</title>
+<script type="importmap">
+{ "imports": { "three": "../web/vendor/three.module.min.js", "rapier": "../web/vendor/rapier.es.js" } }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1f26; font: 13px/1.35 system-ui, sans-serif; color: #e8e8e8; }
+  canvas#scene { display: block; position: fixed; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+  #wheel { position: fixed; left: calc(50% - 330px); top: 50%; transform: translate(-50%, -50%); width: 300px; height: 312px; pointer-events: none; }
+  #banner { position: fixed; left: calc(50% - 150px); top: 12%; transform: translateX(-50%); font: 800 40px system-ui, sans-serif; text-shadow: 0 3px 8px #000; white-space: nowrap; pointer-events: none; }
+  #banner.win { color: #ffd27a; } #banner.bust { color: #c9c3ba; } #banner.creature { color: #ff5a4a; }
+  #status { position: fixed; left: calc(50% - 150px); bottom: 24px; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 4px; pointer-events: none; }
+  #panel { position: fixed; top: 8px; right: 8px; width: 300px; background: rgba(15,17,20,.9); padding: 10px 12px; border-radius: 6px; max-height: calc(100% - 16px); overflow: auto; }
+  #panel h1 { font-size: 15px; margin: 0 0 4px; }
+  #panel h2 { font-size: 12px; margin: 10px 0 2px; color: #aab; text-transform: uppercase; letter-spacing: .5px; }
+  #panel label { display: block; margin-top: 5px; }
+  #panel label span { float: right; color: #ffd27a; }
+  #panel label i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #panel input[type=range] { width: 100%; }
+  #panel button { margin: 6px 4px 0 0; padding: 5px 9px; background: #3a4048; color: #fff; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
+  #panel button.big { background: #8a5a1c; border-color: #c48a3a; font-weight: bold; }
+  #last { display: flex; flex-wrap: wrap; gap: 3px; min-height: 22px; }
+  #last b { padding: 1px 5px; border-radius: 3px; font-size: 11px; color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 12px; }
+  td, th { padding: 2px 3px; text-align: right; } td:first-child, th:first-child { text-align: left; }
+  th { color: #aab; font-weight: normal; }
+  .off { color: #ff7a7a; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<canvas id="wheel" width="300" height="312"></canvas>
+<div id="banner" hidden></div>
+<div id="status"></div>
+<div id="panel">
+  <h1>Dig wheel gym</h1>
+  <div>Click the scene or SPIN to spin; click again while it spins to nudge it.</div>
+  <button id="b-spin" class="big">SPIN</button><button id="b-100">Spin x100</button><button id="b-reset">Reset grave</button>
+  <h2>Spin</h2>
+  <label>Spin time (s) <span id="v-spin"></span><input id="spin" type="range" min="2" max="15" step="0.5" /></label>
+  <label>Nudge strength (time cut per nudge) <span id="v-nudge"></span><input id="nudge" type="range" min="0" max="0.8" step="0.05" /></label>
+  <h2>Weights (segment sizes)</h2>
+  <div id="weights"></div>
+  <h2>Last 20 results</h2>
+  <div id="last"></div>
+  <h2>Tally since the weights last changed</h2>
+  <table id="tally"><thead><tr><th>Outcome</th><th>Count</th><th>Got</th><th>Expected</th></tr></thead><tbody></tbody></table>
+  <button id="b-clear">Clear tally</button>
+</div>
+<script type="module" src="./digwheel.js"></script>
+</body>
+</html>
