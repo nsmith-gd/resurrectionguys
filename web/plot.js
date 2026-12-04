@@ -1068,8 +1068,9 @@ function updateReadout() {
 }
 
 // ---------- loop ----------
+let lowResH = LOW_RES_HEIGHT;
 function resize() {
-  const h = Math.min(LOW_RES_HEIGHT, innerHeight), w = Math.round(h * innerWidth / innerHeight);
+  const h = Math.min(lowResH, innerHeight), w = Math.round(h * innerWidth / innerHeight);
   renderer.setSize(innerWidth, innerHeight, true);
   rt.setSize(w, h); blitMat.uniforms.res.value.set(w, h);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -1171,6 +1172,7 @@ function digEvents() {
   lastLid = s.lidOn;
 }
 function frame(now) {
+  const t0 = performance.now();
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   const frameDt = dt;
   vr?.beforeStep(now);
@@ -1188,16 +1190,45 @@ function frame(now) {
   nightMix?.tick(frameDt);
   updateAudioLine();
   render();
+  if (RENDER.measure) { const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PIXEL); RENDER.workMs = performance.now() - t0; } // reading a pixel back waits for the GPU
   if (!vr?.presenting) requestAnimationFrame(frame); // in VR the headset paces frames (renderer.setAnimationLoop)
 }
+// Render settings the look-dev gym (#117, gyms/lookdev.html) drives: stereo sim draws the scene twice, one eye per half
+// of the low-res target (6.4 cm apart), as a headset would; stats are the scene's draw calls and triangles per frame
+// (both eyes, without the final upscale); workMs is the frame's simulation + render time (GPU included while measure is on).
+const RENDER = { stereo: false, ipd: 0.064, quality: 'desktop', measure: false, workMs: 0, stats: { calls: 0, triangles: 0 } };
+renderer.info.autoReset = false;
+const eyeCam = new THREE.PerspectiveCamera(), eyeRight = new THREE.Vector3(), PIXEL = new Uint8Array(4);
 function render() {
+  renderer.info.reset();
   if (vr?.presenting) { renderer.setRenderTarget(null); renderer.render(scene, vr.head); return; } // straight to the headset
   if (vr?.sim && VIEW !== 'top') { vr.renderSim(); return; }
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
-    renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
+    const cam = viewCam || camera;
+    if (RENDER.stereo) {
+      const w = Math.floor(rt.width / 2), h = rt.height;
+      eyeRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
+      rt.scissorTest = true;
+      for (const s of [-1, 1]) {
+        eyeCam.copy(cam); eyeCam.aspect = w / h; eyeCam.updateProjectionMatrix();
+        eyeCam.position.addScaledVector(eyeRight, s * RENDER.ipd / 2); eyeCam.updateMatrixWorld();
+        const x = s < 0 ? 0 : w; rt.viewport.set(x, 0, w, h); rt.scissor.set(x, 0, w, h);
+        renderer.setRenderTarget(rt); renderer.render(scene, eyeCam);
+      }
+      rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
+    } else { renderer.setRenderTarget(rt); renderer.render(scene, cam); }
+    RENDER.stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
   }
+}
+/** Quality preset (#117): 'desktop' as baked, or 'vr' (VR-light): a smaller moon shadow map, no lantern shadow and a lower
+ * internal resolution. Lights, palette and exposure are untouched, so the moon/lantern contrast stays the same. */
+function setQuality(q) {
+  const vr = q === 'vr'; RENDER.quality = vr ? 'vr' : 'desktop';
+  if (moon) { moon.shadow.mapSize.setScalar(vr ? 1024 : LAYOUT ? 4096 : 2048); moon.shadow.map?.dispose(); moon.shadow.map = null; }
+  if (lantern) lantern.castShadow = !vr;
+  lowResH = vr ? 300 : LOW_RES_HEIGHT; resize();
 }
 // Layout picker (#116): on the night plot and the three churchyard layouts, buttons to switch between them, with the
 // two measured walks. Above the pause card, so Esc frees the mouse and you can click one.
@@ -1232,5 +1263,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { terrain, trees, lineup, goLineup, camera, vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { RENDER, setQuality, renderer, scene, get moon() { return moon; }, get lantern() { return lantern; }, terrain, trees, lineup, goLineup, camera, vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   blockers, MOVE, layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

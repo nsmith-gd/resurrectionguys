@@ -10,6 +10,8 @@
 window.RG_WHATSNEW = [
   { ticket: 115, change: 'Monster look-dev: open index.html?night&lineup to see the ghoul (hunched, long arms, low), the zombie (upright in ragged burial linen, crew height) and the ghost (pale, see-through, a faint cold glow) standing in a row beside a crewman by the open grave. They are still statues for now. Press 6, 7 or 8 to look at each one.',
     note: 'Monster look-dev line-up: ghoul, zombie, ghost next to the crew.' },
+  { ticket: 117, change: 'Look-dev gym with the VR budget, in the browser build: open gyms/lookdev.html next to the game. It shows fps, frame time against the 90 fps line (scene drawn twice, once per eye), draw calls and triangles, with Desktop / VR-light, terrain / trees / monster switches, the layout picker and lantern and moon sliders.',
+    note: 'I couldn\'t find the VR budget view.' },
   { ticket: 114, change: 'The night churchyard (index.html?night) is no longer a flat board: the ground rises gently toward the church, banks up under the wall, and the turf is lumpy. A worn dirt path runs from the wagon side to the foot of the grave, and bare, gnarled trees and a dark yew stand against the moonlit sky. You walk up and down the slope; the grave, stones and wagon stay level.',
     note: 'Gentle terrain and a few trees in the night plot.' },
   { ticket: 108, change: 'Punishments strike the moment the wheel stops: a Chaser, Clinger or Mimic bursts out before you touch the lid, and the body is still in the coffin underneath if you dare go in for it. Each punishment also curses the wheel for the rest of the night: its slice grows and gets a skull, and the HUD counts Curses: N. Empty adds a smaller curse.',

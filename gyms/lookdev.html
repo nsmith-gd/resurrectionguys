@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Look-dev gym — Resurrection Guys</title>
+<!-- Look-dev gym (#117): the night plot (or a churchyard layout, #116) with a frame-budget readout for VR.
+     fps, frame ms against the 90 fps budget (11.1 ms) with the scene drawn twice (one render per eye), draw calls and
+     triangles. Quality preset Desktop / VR-light, toggles for terrain, trees and the monster line-up, a layout picker,
+     lantern intensity and moon angle. URL: ?layout=a|b|c  &quality=vr  &stereo=0 (one eye)  &panel=0 (hide the panel). -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1026; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
+  #hud { position: fixed; left: 12px; top: 10px; color: #dcd2ba; font: 13px/1.4 monospace; text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
+  #hud b { color: #f2a144; }
+  #layouts { display: none !important; } /* the game's own layout buttons: the gym has its picker */
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
+  #cross.can, #cross.hold { border-color: #f2a144; }
+  #panel { position: fixed; right: 10px; top: 10px; width: 310px; max-height: calc(100vh - 20px); overflow-y: auto; z-index: 20;
+           background: #0b1026e6; border: 1px solid #9fb4e855; color: #e2d9c2; font: 12px/1.35 monospace; padding: 10px 12px; box-sizing: border-box; }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; color: #f2a144; letter-spacing: .05em; }
+  #panel h2 { font-size: 11px; margin: 10px 0 4px; color: #9fb4e8; text-transform: uppercase; letter-spacing: .08em; font-weight: normal; }
+  .big { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+  .big div { font-size: 11px; color: #9a937f; } .big b { display: block; font-size: 20px; color: #e2d9c2; font-weight: bold; }
+  .big b.over { color: #e06c5a; } .big b.ok { color: #b9d6a4; }
+  #graph { width: 100%; height: 90px; display: block; margin-top: 6px; background: #00000055; }
+  .row { display: grid; grid-template-columns: 92px 1fr 46px; gap: 6px; align-items: center; margin: 3px 0; }
+  .row input[type=range] { width: 100%; accent-color: #f2a144; }
+  .row output { text-align: right; color: #f2a144; }
+  .tog { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
+  .tog input { accent-color: #f2a144; } .tog.off { opacity: .45; cursor: default; }
+  .btns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  button { font: inherit; background: none; color: #e2d9c2; border: 1px solid #9fb4e877; padding: 3px 8px; cursor: pointer; }
+  button:hover { border-color: #f2a144; color: #f2a144; }
+  button.on { background: #f2a144; color: #0b1026; border-color: #f2a144; }
+  .note { opacity: .7; margin-top: 6px; font-size: 11px; }
+  @media (max-width: 640px) { #panel { width: auto; left: 10px; top: auto; bottom: 10px; max-height: 50vh; } }
+  /* the gym measures the flat and stereo-sim render; it is not a way into VR (#105s button and notice stay in Play) */
+  #entervr, #vrmsg { display: none !important; }
+</style>
+<script type="importmap">{ "imports": { "three": "../web/vendor/three.module.min.js", "rapier": "../web/vendor/rapier.es.js" } }</script>
+<script>window.RG_SCENE = 'night'; // the night look, never the greybox yard</script>
+</head>
+<body>
+<div id="cross"></div>
+<div id="hud"><span id="delivered" hidden></span>Click scene to look &middot; <b>WASD</b> walk &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>1-4</b> stills &middot; <b>Esc</b> mouse</div>
+<div id="panel">
+  <h1>LOOK-DEV GYM · VR BUDGET</h1>
+  <div class="big">
+    <div>fps<b id="fps">–</b></div>
+    <div>frame ms (budget 11.1)<b id="ms">–</b></div>
+    <div>draw calls<b id="calls">–</b></div>
+    <div>triangles<b id="tris">–</b></div>
+  </div>
+  <canvas id="graph" width="572" height="180"></canvas>
+  <div class="note" id="what">Frame ms: the whole frame's work, GPU included. The line is 11.1 ms (90 fps); the dotted line is 13.9 ms (72 fps).</div>
+  <label class="tog"><input type="checkbox" id="stereo" checked> stereo sim: draw the scene twice, one eye each</label>
+  <h2>Quality</h2>
+  <div class="btns"><button data-q="desktop">Desktop</button><button data-q="vr">VR-light</button></div>
+  <div class="note">VR-light: moon shadow 1024 px, no lantern shadow, lower internal resolution. Same lights, palette and exposure.</div>
+  <h2>Show</h2>
+  <label class="tog" data-g="terrain"><input type="checkbox" checked> terrain <span></span></label>
+  <label class="tog" data-g="trees"><input type="checkbox" checked> trees <span></span></label>
+  <label class="tog" data-g="monsters"><input type="checkbox" checked> monster line-up <span></span></label>
+  <h2>Layout</h2>
+  <div class="btns"><button data-l="">night plot</button><button data-l="a">A rows</button><button data-l="b">B slope</button><button data-l="c">C lychgate</button></div>
+  <h2>Light</h2>
+  <div class="row"><label>lantern</label><input type="range" data-k="lanternIntensity" min="0" max="60" step="0.5"><output></output></div>
+  <div class="row"><label>moon angle °</label><input type="range" data-k="moonAzimuth" min="0" max="360" step="1"><output></output></div>
+  <div class="row"><label>moon height °</label><input type="range" data-k="moonElevation" min="5" max="85" step="1"><output></output></div>
+  <div class="btns"><button id="reset">reset lights</button><button id="copy">copy numbers</button></div>
+  <div class="note">Numbers are this machine's. Draw calls and triangles are the same on any machine; ms depends on the GPU.</div>
+</div>
+<script type="module">
+await import('../web/plot.js');
+const rg = window.rg, R = rg.RENDER;
+const q = new URLSearchParams(location.search);
+if (q.get('panel') === '0') document.getElementById('panel').style.display = 'none';
+R.measure = true;
+R.stereo = q.get('stereo') !== '0';
+const stereoEl = document.getElementById('stereo'); stereoEl.checked = R.stereo;
+stereoEl.onchange = () => { R.stereo = stereoEl.checked; };
+
+// Quality preset
+const qBtns = [...document.querySelectorAll('[data-q]')];
+function quality(v) { rg.setQuality(v); qBtns.forEach((b) => b.classList.toggle('on', b.dataset.q === R.quality)); }
+qBtns.forEach((b) => (b.onclick = () => quality(b.dataset.q)));
+quality(q.get('quality') === 'vr' ? 'vr' : 'desktop');
+
+// Show toggles: anything tagged userData.lookdev = terrain|trees|monsters, or named for it (#114 terrain and trees, #115 line-up).
+const NAME = { terrain: /terrain/i, trees: /tree/i, monsters: /monster|line-?up/i };
+function members(g) {
+  const out = [];
+  rg.scene.traverse((o) => { if (o === rg.scene) return; if (o.userData.lookdev === g || NAME[g].test(o.name || '')) out.push(o); });
+  return out.filter((o) => !out.includes(o.parent)); // the top of each tagged branch
+}
+for (const el of document.querySelectorAll('[data-g]')) {
+  const g = el.dataset.g, list = members(g), box = el.querySelector('input');
+  el.querySelector('span').textContent = list.length ? `(${list.length})` : '(not in this scene yet)';
+  if (!list.length) { el.classList.add('off'); box.disabled = true; }
+  box.onchange = () => list.forEach((o) => (o.visible = box.checked));
+  const off = q.get('hide')?.split(',').includes(g); if (off && list.length) { box.checked = false; box.onchange(); }
+}
+
+// Layout picker: reloads with ?layout= (keeps quality and stereo)
+const cur = (q.get('layout') || '').toLowerCase();
+for (const b of document.querySelectorAll('[data-l]')) {
+  b.classList.toggle('on', b.dataset.l === (['a', 'b', 'c'].includes(cur) ? cur : ''));
+  b.onclick = () => { const n = new URLSearchParams(location.search); if (b.dataset.l) n.set('layout', b.dataset.l); else n.delete('layout');
+    n.set('quality', R.quality); n.set('stereo', R.stereo ? '1' : '0'); location.search = n.toString(); };
+}
+
+// Light sliders
+const inputs = [...document.querySelectorAll('[data-k]')];
+function sync() { for (const el of inputs) { el.value = rg.LIGHT[el.dataset.k]; el.parentElement.querySelector('output').textContent = (+rg.LIGHT[el.dataset.k]).toFixed(el.step < 1 ? 1 : 0); } }
+inputs.forEach((el) => el.addEventListener('input', () => { rg.applyLight({ [el.dataset.k]: parseFloat(el.value) }); sync(); }));
+document.getElementById('reset').onclick = () => { const D = rg.LIGHT_DEFAULTS; rg.applyLight({ lanternIntensity: D.lanternIntensity, moonAzimuth: D.moonAzimuth, moonElevation: D.moonElevation }); sync(); };
+sync();
+
+// Readout: fps from the frame-to-frame time, frame ms from the frame's own work (GPU finished), averaged over 0.5 s.
+const BUDGET = 1000 / 90, BUDGET72 = 1000 / 72;
+const hist = [], fpsEl = document.getElementById('fps'), msEl = document.getElementById('ms'), callsEl = document.getElementById('calls'), trisEl = document.getElementById('tris');
+const g = document.getElementById('graph'), gc = g.getContext('2d');
+let last = performance.now(), acc = [], accDt = [], shown = 0;
+const stats = { fps: 0, ms: 0, calls: 0, triangles: 0 };
+window.lookdevGym = { stats, hist, BUDGET };
+function tick(now) {
+  const dt = now - last; last = now;
+  acc.push(R.workMs); accDt.push(dt); hist.push(R.workMs); if (hist.length > 143) hist.shift();
+  if (now - shown > 500) {
+    shown = now;
+    stats.ms = acc.reduce((a, b) => a + b, 0) / acc.length; stats.fps = 1000 / (accDt.reduce((a, b) => a + b, 0) / accDt.length);
+    stats.calls = R.stats.calls; stats.triangles = R.stats.triangles; acc = []; accDt = [];
+    fpsEl.textContent = stats.fps.toFixed(0);
+    msEl.textContent = stats.ms.toFixed(1); msEl.className = stats.ms > BUDGET ? 'over' : 'ok';
+    callsEl.textContent = stats.calls; trisEl.textContent = stats.triangles.toLocaleString('en');
+  }
+  // graph: last ~2 s of frame ms, 0..33 ms, budget line and 72 fps line
+  const W = g.width, H = g.height, y = (ms) => H - Math.min(ms, 33.3) / 33.3 * H;
+  gc.clearRect(0, 0, W, H);
+  hist.forEach((v, i) => { gc.fillStyle = v > BUDGET ? '#e06c5a' : '#b9d6a4'; gc.fillRect(i * 4, y(v), 3, H - y(v)); });
+  gc.strokeStyle = '#f2a144'; gc.lineWidth = 2; gc.beginPath(); gc.moveTo(0, y(BUDGET)); gc.lineTo(W, y(BUDGET)); gc.stroke();
+  gc.setLineDash([6, 6]); gc.strokeStyle = '#9fb4e8'; gc.beginPath(); gc.moveTo(0, y(BUDGET72)); gc.lineTo(W, y(BUDGET72)); gc.stroke(); gc.setLineDash([]);
+  gc.fillStyle = '#f2a144'; gc.font = '20px monospace'; gc.fillText('11.1 ms · 90 fps', 6, y(BUDGET) - 6);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+document.getElementById('copy').onclick = async () => {
+  const txt = `layout ${cur || 'plot'} · ${R.quality} · ${R.stereo ? 'stereo x2' : 'one eye'} · ${stats.fps.toFixed(0)} fps · ${stats.ms.toFixed(1)} ms · ${stats.calls} draw calls · ${stats.triangles} triangles`;
+  try { await navigator.clipboard.writeText(txt); } catch { prompt('Copy these numbers', txt); }
+};
+</script>
+</body>
+</html>
