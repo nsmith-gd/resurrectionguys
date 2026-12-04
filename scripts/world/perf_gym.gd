@@ -17,6 +17,7 @@ extends "res://scripts/world/lookdev_plot.gd"
 ## all-on frame and each feature's cost from the wide still and from over the shoulder at the
 ## grave, saves perf-report.md / perf-report.csv and overlay screenshots into DIR, then quits.
 ## --perf-frames=N: frames sampled per measurement (default 60; fewer for a software renderer).
+## --perf-quick: only the all-on frame from each view (for before/after comparisons).
 
 const EYE_SIZE := Vector2i(1832, 1920)
 const IPD := 0.064
@@ -38,6 +39,7 @@ const FEATURES := [
 ]
 
 var _env_res: Environment
+var _gym_moon: DirectionalLight3D
 var _style_before := ""
 var _vsync_before := DisplayServer.VSYNC_ENABLED
 var _on := {}           # feature id -> bool
@@ -70,7 +72,7 @@ func _ready() -> void:
 	_style_before = NightPalette.style
 	_vsync_before = DisplayServer.window_get_vsync_mode()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	_moon = get_node("Moon")
+	_gym_moon = get_node("Moon")
 	for c in get_children():
 		if c is WorldEnvironment:
 			_env_res = c.environment
@@ -128,7 +130,7 @@ func _apply(id: String) -> void:
 	var on: bool = _on[id]
 	match id:
 		"moon_shadows":
-			_moon.shadow_enabled = on
+			_gym_moon.shadow_enabled = on
 		"glow":
 			_env_res.glow_enabled = on
 		"fog":
@@ -372,13 +374,14 @@ func _report(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--perf-frames="):
 			frames = int(a.trim_prefix("--perf-frames="))
+	var quick := OS.get_cmdline_user_args().has("--perf-quick") # all-on frame only, no per-feature costs
 	await get_tree().create_timer(1.0).timeout
 	set_stereo(true)
 	var views := [[1, "wide"], [2, "grave"]]
 	var rows := {}
 	for v in views:
 		snap_still(v[0])
-		var r := await measure_all(frames)
+		var r := {"base": await measure_ms(frames), "costs": {}} if quick else await measure_all(frames)
 		for f in FEATURES:
 			set_feature(f[0], true)
 		await measure_ms(maxi(4, frames / 4))
@@ -401,7 +404,7 @@ func _report(dir: String) -> void:
 	md += "| wide (flat %dx%d) | %.2f | %d | %d | %d | %d |\n\n" % [get_viewport().size.x, get_viewport().size.y, flat["ms"], flat["draw_calls"], flat["primitives"], flat["objects"], flat["lights"]]
 	md += "| Feature | Cost, wide (ms) | Cost, grave (ms) | Share of the frame, grave |\n|---|---:|---:|---:|\n"
 	var csv := "feature,cost_wide_ms,cost_grave_ms\n"
-	for f in FEATURES:
+	for f in ([] if quick else FEATURES):
 		var cw: float = rows["wide"]["costs"][f[0]]
 		var cg: float = rows["grave"]["costs"][f[0]]
 		md += "| %s | %+.2f | %+.2f | %.0f%% |\n" % [f[1], cw, cg, 100.0 * cg / maxf(rows["grave"]["base"], 0.001)]

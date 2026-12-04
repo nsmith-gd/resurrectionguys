@@ -493,6 +493,25 @@ func _build() -> void:
 
 	_swatch_board()
 	_contact_shadows()
+	_batch()
+
+
+## Draw-call cuts (#103, from the performance gym's numbers): small props stop casting moon
+## shadows, and every static drawn mesh is merged into one mesh per material (the materials are
+## world-mapped, so nothing moves or changes colour). Collision bodies stay where they were.
+var batch_report := {}
+
+func _batch() -> void:
+	var groups := []
+	for n in ["Ground", "Grave", "DirtPile", "Shovel", "Headstones", "Lantern", "Wall", "Backdrop", "Wagon", "SwatchBoard"]:
+		groups.append(get_node(n))
+	var small := StaticBatch.small_props_no_shadow(groups)
+	var b := Node3D.new()
+	b.name = "StaticBatch"
+	add_child(b)
+	var r := StaticBatch.merge(b, groups)
+	batch_report = {"small_no_shadow": small, "meshes_before": r[0], "meshes_after": r[1]}
+	print("[lookdev] batched %d static meshes into %d; %d small props no longer cast shadows" % [r[0], r[1], small])
 
 
 ## Contact shadows (#86; stand-in for SSAO, which the Compatibility renderer lacks): soft dark
@@ -517,10 +536,12 @@ func _contact_shadows() -> void:
 				if gname == "Wagon": # the body under the bed: a broad soft shadow under the whole cart
 					NightRender.ground_contact(cs, at, size.x + 0.4, size.z + 0.6, n.global_rotation.y, 0.45)
 					continue
-				NightRender.ground_contact(cs, at, size.x, size.z, n.global_rotation.y, NightRender.CONTACT, pit)
+				# (#103: the cells under the footprint are hidden by the prop, so they're left out)
+				NightRender.ground_contact(cs, at, size.x, size.z, n.global_rotation.y, NightRender.CONTACT, pit, false)
 				if gname == "Wall":
 					for nz in [-1.0, 1.0]:
 						NightRender.wall_foot(cs, at + Vector3(0, 0, nz * size.z * 0.5), size.x, Vector3(0, 0, nz))
+	NightRender.merge_contacts(cs) # one draw for all of them (#103)
 
 
 ## Material swatch board at the plot's west edge, along the wall: one cube of each plot material
@@ -799,7 +820,7 @@ func _flicker(delta: float) -> void:
 	var k := 1.0 + FLICKER * w
 	_lantern_light.light_energy = LANTERN_ENERGY * k
 	_flame_mat.emission_energy_multiplier = FLAME_EMISSION * (1.0 + FLICKER * 2.0 * w)
-	(_haze.mesh.material as StandardMaterial3D).albedo_color.a = NightRender.HAZE_ALPHA[NightRender.preset] * k
+	(_haze.material_override as StandardMaterial3D).albedo_color.a = NightRender.HAZE_ALPHA[NightRender.preset] * k
 
 
 func _place_ots() -> void:
