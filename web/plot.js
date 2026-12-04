@@ -695,7 +695,7 @@ if (!NIGHT && dig && !params.has('mute')) {
   const { setupNightMix } = await import('./game/nightMix.js');
   nightMix = setupNightMix({
     camera, panel: document.getElementById('mixer'),
-    pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz] },
+    pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz], gate: [0, 1.6, PLOT.d / 2] },
     game: () => ({ digging: haul.isDigging(), strokes: dig.state.strokes, auto: dig.held.size > 0, prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
   });
 }
@@ -705,7 +705,9 @@ if (!NIGHT && dig && !params.has('mute')) {
 let threats = null;
 if (!NIGHT && dig) {
   const { setupThreats } = await import('./game/threats.js');
-  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch'), onMimic: () => haul.hideBody() });
+  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch'), onMimic: () => haul.hideBody(),
+    occluders: blockers, safeLight: { x: WAGON.cx, z: WAGON.cz } }); // #99: headstones/wall/wagon hide you; the wagon's ring of light is safe
+  threats.STAND_IN.chaserSpeed = MOVE.sprint - 0.5; // just under your sprint: running works, but only just
 }
 // ---------- fight back (#98): right-click or F swings the shovel at whatever's in front of you ----------
 // A greybox shovel held at the hip; a swing sweeps it right-to-left across the view in 0.35 s. Drawn in the world at
@@ -747,7 +749,8 @@ function updateShovel(dt) {
 // The Clinger (#100): out of the boss's grave when it holds one (?wheel=clinger); onto your back, shake it off.
 let clinger = null;
 if (threats) {
-  const { setupClinger } = await import('./game/clinger.js');
+  const { setupClinger, CLINGER } = await import('./game/clinger.js');
+  CLINGER.wagonLight = threats.STAND_IN.lightRadius; // one wagon light (#99's ring on the ground) for every monster
   clinger = setupClinger({ scene, player, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, wagon: [WAGON.cx, 0, WAGON.cz], dom: renderer.domElement, haul,
     goDown: threats._debug.goDown, isDown: () => !!threats.state.down, firstPerson: () => camMode === 'fp', flash: threats.flash });
 }
@@ -782,6 +785,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat) digAgain();
   if (e.code === 'KeyF' && !e.repeat) swingShovel();
   if (e.code === 'KeyM' && !e.repeat && nightMix) { nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); }
+  if (e.code === 'Digit5' && !e.repeat && nightMix?.shown) { nightMix.graveOpened(); return; } // #122: the night's next phase
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
     // Churchyard: 1-4 are debug triggers only while the audio debug table is open (1 lid off, 2 spotted, 3 go down,
@@ -1155,4 +1159,4 @@ window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for
 
 // Hooks for automated captures / quick checks in the console.
 window.rg = { vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
-  layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
+  blockers, MOVE, layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
