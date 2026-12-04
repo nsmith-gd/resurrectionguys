@@ -4,4 +4,4 @@ It landed through the board's "Replace hold-to-dig with a timing minigame" task 
 Their measurements: a sharp player reaches the coffin in about 5 seconds, an average one in about 23. "Cut total dig time to about a quarter" (#68) is already on the board with another agent to bring the average down.
 The only note I had from your earlier playtests was the dig timing game; the earlier build failures were fixed in the last round. Your latest note was cut off after "none of the notes from my previous…", so if anything else is still missing, please list it.
 Captures: see `.ballast/media/t67/timed-dig-to-the-coffin.webm` for the timing game in real time.
-PR: https://github.com/nsmith-gd/resurrectionguys/pull/PRNUM (report only; my duplicate dig PR #61 was closed unmerged)
+PR: https://github.com/nsmith-gd/resurrectionguys/pull/70 (report only; my duplicate dig PR #61 was closed unmerged)
