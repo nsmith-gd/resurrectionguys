@@ -2,7 +2,7 @@
 // it, and the wagon's load bed that counts deliveries. Physics mirrors the plot's layout.
 import * as THREE from 'three';
 import { initRapier, addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
-import { Ragdoll } from '../ragdoll/ragdoll.js';
+import { Ragdoll, SACK_PARTS } from '../ragdoll/ragdoll.js';
 import { RagdollView } from '../ragdoll/ragdollView.js';
 import { BodySystem } from '../ragdoll/bodySystem.js';
 import { WagonDelivery } from './wagonDelivery.js';
@@ -66,13 +66,22 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   const body = system.add(new Ragdoll(world, { id: 'body1', position: spawn.pos, rotation: spawn.rot }));
   const view = new RagdollView(scene, { material: materials.body, headMaterial: materials.head });
   for (const m of view.meshes) { m.castShadow = true; m.receiveShadow = true; }
+  // The loot sack (#109): on a Loot landing the coffin holds a gold sack instead of a body. One heavy box, grabbed and
+  // carried exactly like a body (BodySystem), banked in the wagon on its own count (state.lootDelivered).
+  const sackSpawn = { pos: new THREE.Vector3(PIT.cx + 0.2, -PIT.depth + 0.04 + 0.29, PIT.cz), rot: new THREE.Quaternion() };
+  const sack = system.add(new Ragdoll(world, { id: 'loot1', kind: 'loot', parts: SACK_PARTS, joints: [], position: sackSpawn.pos, params: { mass: 25 } }));
+  const sackView = new RagdollView(scene, { parts: SACK_PARTS, material: new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.6, metalness: 0.3 }) });
+  const showSack = (v) => { for (const m of sackView.meshes) m.visible = v; };
+  const stowSack = () => { sack.reset(sackSpawn.pos, sackSpawn.rot); sack.lock(); showSack(false); };
+  stowSack();
   // Still buried: frozen and hidden in the closed coffin until the lid comes off.
   let buried = !!(dig && dig.state.lidOn);
   if (buried) { body.lock(); for (const m of view.meshes) m.visible = false; }
-  // Lid off: the body is there, lying in the coffin, free and ready to grab.
+  // Lid off: the body is there, lying in the coffin, free and ready to grab (or the sack, on Loot).
   if (dig) dig.onLidOff = () => {
     buried = false;
     if (dig.state.outcome === 'empty') return; // the wheel landed on Empty (#96): nothing in the coffin
+    if (dig.state.outcome === 'loot') { sack.reset(sackSpawn.pos, sackSpawn.rot); sack.unlock(); showSack(true); return; }
     body.reset(spawn.pos, spawn.rot); body.unlock();
     for (const m of view.meshes) m.visible = true;
   };
@@ -92,7 +101,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   const hand = new THREE.Vector3();
   let acc = 0;
   const api = {
-    world, system, body, delivery, spawn, dig, dragPenalty: 0.45,
+    world, system, body, sack, delivery, spawn, sackSpawn, dig, dragPenalty: 0.45,
     get buried() { return buried && body.locked && !body.delivered; },
     get state() { return delivery.state; },
     isDragging: () => system.isDragging(ME),
@@ -109,7 +118,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     tick(dt, eye) {
       acc = Math.min(acc + Math.max(0, dt), 0.25);
       while (acc >= DT - 1e-6) { api.step(eye); acc -= DT; }
-      view.apply(body.snapshot());
+      view.apply(body.snapshot()); sackView.apply(sack.snapshot());
     },
     step(eye) {
       const dragging = system.isDragging(ME);
@@ -143,7 +152,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     /** Another pass: the body back on the coffin lid in the grave, delivered count kept. */
     resetPass() {
       system.release(ME); wantGrab = false; wantPry = false;
-      delivery.undeliver(body);
+      delivery.undeliver(body); delivery.undeliver(sack); stowSack();
       body.reset(spawn.pos, spawn.rot);
       if (dig) { // the yard's grave: fill it in, lid on, the body back in the closed coffin
         dig.reset();
