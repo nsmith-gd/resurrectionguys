@@ -82,9 +82,10 @@ const server = http.createServer((req, res) => {
     if (shots) { await page.waitForTimeout(100); await page.screenshot({ path: path.join(shots, '0b_wheel_spinning.png') }); }
     const nudge = await page.evaluate(() => { const left0 = rg.dig.state.wheel.left; const c = rg.digClick(); return { c, left0, left1: rg.dig.state.wheel.left }; });
     check(nudge.c === 'nudge' && nudge.left1 < nudge.left0 * 0.85, `a click while it spins nudges it: ${nudge.left0.toFixed(1)} s left -> ${nudge.left1.toFixed(1)} s`);
-    const land = await page.evaluate(() => { let t = 0; while (!rg.dig.done && t < 20 * 60) { T.run(1 / 60); t++; } rg.updateHaulHud();
-      return { done: rg.dig.done, outcome: rg.dig.state.outcome, banner: document.getElementById('wheelbanner').textContent, shown: !document.getElementById('wheelbanner').hidden }; });
-    check(land.done && !!land.outcome && land.shown && land.banner.includes(land.outcome[0].toUpperCase() + land.outcome.slice(1)), `it stops with the grave dug, on ${land.outcome}: "${land.banner}" shown big`);
+    const land = await page.evaluate(async () => { let t = 0; while (!rg.dig.done && t < 20 * 60) { T.run(1 / 60); t++; } rg.updateHaulHud();
+      const { OUTCOME_INFO } = await import('./web/game/digWheel.js'); // the banner each outcome shows (a Mimic says "Body?")
+      return { done: rg.dig.done, outcome: rg.dig.state.outcome, want: OUTCOME_INFO[rg.dig.state.outcome]?.banner, banner: document.getElementById('wheelbanner').textContent, shown: !document.getElementById('wheelbanner').hidden }; });
+    check(land.done && !!land.outcome && land.shown && land.banner === land.want, `it stops with the grave dug, on ${land.outcome}: "${land.banner}" shown big`);
     // A fresh grave, auto-dug (the test stand-in) to about 70%, for the step count and the footing checks.
     const first = await page.evaluate(() => {
       rg.digAgain(); T.atRim(); T.run(0.1);
