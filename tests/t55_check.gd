@@ -32,7 +32,9 @@ func _run() -> void:
 	check(p.is_on_floor() and absf(p.global_position.y) < 0.05, "spawned standing on the plot")
 	for n in ["Grave", "DirtPile", "Shovel", "Lantern", "Wall", "Wagon", "Headstones"]:
 		check(plot.has_node(n), "has the " + n)
-	check(plot.get_node("Headstones").get_child_count() == 7, "four headstones (+3 filled graves)")
+	# #88: each stone and mound is a collider plus a separately drawn shaped mesh, so count the solid props.
+	var solids := plot.get_node("Headstones").get_children().filter(func(c): return c is StaticBody3D)
+	check(solids.size() == 7, "four headstones (+3 filled graves)")
 
 	# Walk in from the foot of the grave (south), heading north.
 	p.global_position = Vector3(0, 0.05, 2.0)

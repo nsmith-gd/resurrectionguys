@@ -91,14 +91,36 @@ Step "Building $Name ($Config)"
 Step 'Copying the browser game (index.html) into builds'
 try {
   $WebOut = Join-Path $Builds 'web'
-  if (Test-Path $WebOut) { Remove-Item $WebOut -Recurse -Force }
+  foreach ($d in 'web', 'assets', 'gyms') { $p = Join-Path $Builds $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
   Copy-Item (Join-Path $Root 'index.html') $Builds -Force
   Copy-Item (Join-Path $Root 'web') $WebOut -Recurse -Force
+  Copy-Item (Join-Path $Root 'gyms') (Join-Path $Builds 'gyms') -Recurse -Force
+  # Keep Godot's import step out of builds\ (it would add .import files beside the copied sounds).
+  [IO.File]::WriteAllText((Join-Path $Builds '.gdignore'), '')
+  # The sounds: only the .ogg files under assets\audio (not Godot's .import sidecars), same folders.
+  $AudioSrc = Join-Path $Root 'assets\audio'
+  foreach ($ogg in Get-ChildItem $AudioSrc -Recurse -File -Filter '*.ogg') {
+    $dest = Join-Path (Join-Path $Builds 'assets\audio') $ogg.FullName.Substring($AudioSrc.Length).TrimStart('\', '/')
+    New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+    Copy-Item $ogg.FullName $dest -Force
+  }
   $built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   [IO.File]::WriteAllText((Join-Path $Builds 'build-info.js'),
     "window.RG_BUILD = { version: '$Version', sha: '$Sha', built: '$built' };`n", (New-Object Text.UTF8Encoding $false))
-  foreach ($f in 'index.html', 'build-info.js', 'web\plot.js', 'web\vendor\three.module.min.js', 'web\vendor\rapier.es.js') {
+  foreach ($f in 'index.html', 'build-info.js', 'web\plot.js', 'web\vendor\three.module.min.js', 'web\vendor\rapier.es.js', 'gyms\audio.html') {
     if (-not (Test-Path (Join-Path $Builds $f))) { Fail "browser game file missing from builds: $f" }
+  }
+  # Every sound the game loads (web\game\nightMix.js FILES, web\audio.js FILES and HORSE) must be in the build, by name.
+  $audioJs = Get-Content (Join-Path $Root 'web\audio.js') -Raw
+  $nightJs = Get-Content (Join-Path $Root 'web\game\nightMix.js') -Raw
+  $sounds = @([regex]::Matches($audioJs + $nightJs, 'tier\d+/[A-Za-z0-9_]+\.ogg') | ForEach-Object { $_.Value })
+  $horseDir = [regex]::Match($audioJs, 'assets/audio/(tier\d+)/\$\{n\}').Groups[1].Value
+  $horseList = [regex]::Match($audioJs, '(?s)const HORSE = \[(.*?)\]').Groups[1].Value
+  $sounds += @([regex]::Matches($horseList, "'([A-Za-z0-9_]+)'") | ForEach-Object { "$horseDir/$($_.Groups[1].Value).ogg" })
+  $sounds = @($sounds | Sort-Object -Unique)
+  if (-not $horseDir -or $sounds.Count -lt 20) { Fail 'could not read the sound lists in web\game\nightMix.js and web\audio.js' }
+  foreach ($f in $sounds) {
+    if (-not (Test-Path (Join-Path $Builds "assets\audio\$f"))) { Fail "sound missing from builds: assets/audio/$f (listed in web\game\nightMix.js or web\audio.js)" }
   }
 } catch { Fail "Could not copy the browser game into builds: $($_.Exception.Message)" }
 
