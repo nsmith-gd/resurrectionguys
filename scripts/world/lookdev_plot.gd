@@ -32,6 +32,9 @@ func spawn_point() -> Vector3:
 
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args(): # --style=pixel|cues: which texture set to start with
+		if a.begins_with("--style="):
+			NightPalette.set_style(a.trim_prefix("--style="))
 	_env()
 	_build()
 	player = FirstPersonPlayer.new()
@@ -49,7 +52,7 @@ func _ready() -> void:
 	hud.player = player
 	add_child(hud)
 	var tag := Label.new()
-	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  F5: textures, pixel art / plain L0  ·  jump at the grave side to climb out  ·  Backspace: main menu"
 	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	tag.position = Vector2(16, -36)
 	tag.modulate = Color(1, 1, 1, 0.55)
@@ -74,6 +77,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_ots(not is_ots())
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
 		set_greyscale(not is_greyscale())
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		NightPalette.set_style("cues" if NightPalette.style == "pixel" else "pixel")
+		_say("Textures: %s" % ("painterly pixel art (#81)" if NightPalette.style == "pixel" else "plain L0 surface cues (#56)"))
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_BACKSPACE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
