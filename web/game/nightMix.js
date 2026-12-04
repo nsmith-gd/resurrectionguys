@@ -5,8 +5,8 @@
 //   Creature rising    rank 3  at the boss's grave's coffin when its lid comes off on a restless grave; 40 m
 //   Coffin stirring    rank 4  knocking under the boss's grave once the dig is past halfway on a restless grave; 8 m
 //   Watchman           rank 5  heavy boots + lantern creak on him round his patrol (35 m), the flame's hiss within 15 m
-//   Crewmate down      rank 6  thud + repeating groan at the downed body, an organ sting flat for everyone; 50 m
-//   Lid crack          rank 7  the pry squeal while E is held at the coffin, then the crack-pop as the lid comes off; 30 m
+//   Crewmate down      rank 6  body fall + a muffled pained breath looping at the downed body, one low bell tone flat for everyone; 50 m
+//   Lid crack          rank 7  the pry squeal while E is held at the coffin, then the heavy thunk and dust as the lid comes off; 30 m
 //   Dig noise          rank 8  a shovel sound on every timed stroke (#67) plus breathing while you dig the marked grave; 20 m.
 //                              The breathing runs on for a few seconds after you stop: you're still out of breath
 //   Night bed          rank 10 wind and owls everywhere, the bell from the church tower (80 m), the horse at the wagon (25 m)
@@ -41,7 +41,7 @@ const FILES = {
   strokes: ['tier3/dig_stroke_1.ogg', 'tier3/dig_stroke_2.ogg', 'tier3/dig_stroke_3.ogg'],
   breath: ['tier3/dig_breathing_loop.ogg'],
   squeal: ['tier3/lid_pry_squeal.ogg'],
-  pop: ['tier3/lid_crack_pop_clatter.ogg'],
+  thunk: ['tier3/lid_crack_thunk.ogg'],
   wind: ['tier4/wind_loop.ogg'],
   owls: ['tier4/owl_hoot_1.ogg', 'tier4/owl_hoot_2.ogg', 'tier4/owl_hoot_3.ogg', 'tier4/owl_hoot_4.ogg'],
   bell: ['tier4/bell_toll.ogg'],
@@ -61,7 +61,7 @@ const THREAT_FILES = {
   groan: ['tier3/crewmate_down_groan_loop.ogg'],
 };
 // Which file groups each cue plays (to mark a cue "stand-in" when one of its groups fell back).
-const GROUPS = { dig: ['strokes', 'breath'], lid: ['squeal', 'pop'], bed: ['wind', 'owls'], bell: ['bell'], horse: ['horse'],
+const GROUPS = { dig: ['strokes', 'breath'], lid: ['squeal', 'thunk'], bed: ['wind', 'owls'], bell: ['bell'], horse: ['horse'],
   hunting: ['hunting'], alarm: ['alarm', 'rattle'], rising: ['rising'], stirring: ['stirring'], watch: ['footsteps', 'hiss'], down: ['thud', 'groan', 'sting'] };
 const count = (f) => Object.values(f).reduce((n, a) => n + a.length, 0);
 /** Files the default Play page loads (with the threats) and without them. */
@@ -271,12 +271,12 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       if (now - st.digStop > MIX.breathTail) st.digT = Math.max(0, st.digT - dt * 2);
     }
     st.wasDigging = g.digging;
-    // ---- Lid crack (7): squeal while prying, rising as the nails come out; the crack-pop when the lid comes off ----
+    // ---- Lid crack (7): squeal while prying, rising as the nails come out; the thunk when the lid comes off ----
     if (g.prying) {
       if (!ch.lid.squeal && buf.squeal[0]) ch.lid.squeal = play('lid', buf.squeal[0], { loop: true, gain: 0.8 });
       ch.lid.squeal?.s.playbackRate.setTargetAtTime(0.9 + 0.3 * (g.lid || 0), now, 0.1);
     } else stopSqueal();
-    if (st.lidOn && !g.lidOn) { stopSqueal(); play('lid', buf.pop[0], { gain: 1 }); }
+    if (st.lidOn && !g.lidOn) { stopSqueal(); play('lid', buf.thunk[0], { gain: 1 }); }
     st.lidOn = g.lidOn; st.wasPrying = g.prying;
     // ---- Night bed (10): owls at random around you, the bell every minute, the horse every few seconds ----
     if (bed) {

@@ -14,7 +14,7 @@
 //     Creature hunting   rank 1  on the chaser, loops, faster within 10 m; carry 30 m
 //     Watchman           rank 5  footsteps + lantern creak on him round his patrol route (35 m); the flame's hiss within 15 m
 //     Spotted alarm      rank 2  on the watchman when a player enters his lantern cone, + a flat sting for that player
-//     Crewmate down      rank 6  thud + repeating groan at the downed body (50 m), organ sting flat for everyone
+//     Crewmate down      rank 6  body fall + muffled pained breath at the downed body (50 m), one low bell tone flat for everyone
 //     Church bell / wagon horse / wind: the night bed (rank 10)
 //   Until the gameplay for a cue exists in index.html, sound-only stand-ins fire the same events: a stand-in
 //   watchman (grey post with an orange lantern) walks the patrol route and spots you in his cone, a stand-in
@@ -113,7 +113,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     hiss: () => mk(4, () => (Math.random() * 2 - 1) * 0.05),
     alarm: () => mk(3.4, (t) => (t < 1.4 || (t > 1.7 && t < 3.2) ? Math.sin(2 * Math.PI * 2100 * t) * 0.5 : 0)),
     rattle: () => mk(1.4, (t) => (Math.random() * 2 - 1) * Math.exp(-(t % 0.05) * 90) * 0.6),
-    sting: () => mk(1.3, (t) => Math.sin(2 * Math.PI * (t < 0.42 ? 147 : 120) * t) * 0.4 * Math.max(0, 1 - t / 1.3)),
+    sting: () => mk(1.8, (t) => Math.sin(2 * Math.PI * 98 * t) * 0.4 * Math.exp(-t * 1.6) * Math.min(1, t * 25)),
     thud: () => mk(0.6, (t) => (Math.sin(2 * Math.PI * 60 * t) + (Math.random() * 2 - 1) * 0.4) * Math.exp(-t * 10) * 0.8),
     groan: () => mk(5, (t) => (t < 2 ? Math.sin(2 * Math.PI * (150 - 30 * t) * t) * 0.3 * Math.sin(Math.PI * t / 2) : 0)),
   };
@@ -196,7 +196,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       play(nodes.sting, buses.ui, { gain: 0.9 }); duck(1.3, { bed: 0.5 });
       st.downed.set(id, { getPos, pan, src });
       if (standInFor) setTimeout(() => h['crew:up']({ id }), standInFor * 1000);
-      flash(`Crewmate down (rank 6): ${local ? 'you are' : 'a mate is'} down. Thud and groan at the body, organ sting for everyone`);
+      flash(`Crewmate down (rank 6): ${local ? 'you are' : 'a mate is'} down. Body fall and pained breath at the body, low bell for everyone`);
     },
     'crew:up': ({ id = 'me' }) => { const d = st.downed.get(id); if (!d) return; try { d.src.stop(); } catch {} d.pan.disconnect(); st.downed.delete(id); },
   };
