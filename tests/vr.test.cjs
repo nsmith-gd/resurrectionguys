@@ -86,7 +86,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const walk = await p.evaluate(async () => {
     const pl = window.rg.player; pl.yaw = Math.PI / 2; // looking -X
     const x0 = pl.pos.x, z0 = pl.pos.z; pl.stick = { f: 1, r: 0 };
-    await new Promise((r) => setTimeout(r, 600)); pl.stick = null;
+    // Hold the stick until it has walked half a metre (or 4 s): on a slow runner 600 ms can be only a few capped frames.
+    for (let t = 0; t < 4000 && Math.hypot(pl.pos.x - x0, pl.pos.z - z0) < 0.5; t += 50) await new Promise((r) => setTimeout(r, 50));
+    pl.stick = null;
     return { dx: pl.pos.x - x0, dz: pl.pos.z - z0 };
   });
   check(walk.dx < -0.4 && Math.abs(walk.dz) < Math.abs(walk.dx) * 0.2, `stick forward walks where the head looks (dx ${walk.dx.toFixed(2)}, dz ${walk.dz.toFixed(2)})`);
