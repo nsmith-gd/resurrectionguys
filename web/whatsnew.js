@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 109, change: 'Loot is a real thing now: when the wheel lands on Loot, a gold sack lies in the coffin instead of a body. Grab it and haul it to the wagon like a body; it counts on its own line, "Loot banked", under "Bodies delivered". Banking it pauses the night and offers three charms in the middle of the screen: press 1, 2 or 3 to take one (the charms are placeholders for now, with no effect yet).',
+    note: 'Loot is a real sack you haul to the wagon, and it wins a charm.' },
   { ticket: 107, change: 'No voice when a body comes out of the coffin: the old lid clatter, which rang like someone saying "twenty-six", is gone for good. Cracking the lid now plays only the nail squeal and then a heavy wooden thunk, and the build checks that sound for anything voice-like.',
     note: 'Remove the voice-like "26" sound when a body comes out of the coffin.' },
   { ticket: 113, change: 'The browser night plot has the look-dev art: painted pixel-art turf, dirt, stone, wall, wood and linen; a gravedigger with a hat instead of a capsule; a church with a spire past the west edge; yews and a far skyline; and the moon is in the sky (look west, or press 4). The whole night was also rendering too dark, which is fixed.',
