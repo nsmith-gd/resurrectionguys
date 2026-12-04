@@ -93,13 +93,14 @@ static func cue_image(kind: String, base: Color, seed := 11) -> Image:
 
 ## A lit, matte material: flat `base` colour with the `kind` surface cue, world-mapped.
 ## `key` caches it (several bases can share a kind, e.g. headstone vs. darker wall stone).
-static func material(key: String, kind: String, base: Color) -> StandardMaterial3D:
+## `world` = false maps the texture on the object instead (a moving body, so it doesn't swim).
+static func material(key: String, kind: String, base: Color, world := true) -> StandardMaterial3D:
 	if _cache.has(key):
 		return _cache[key]
 	var m := StandardMaterial3D.new()
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
+	m.uv1_world_triplanar = world
 	m.roughness = 1.0
 	m.metallic_specular = 0.2
 	_cache[key] = m

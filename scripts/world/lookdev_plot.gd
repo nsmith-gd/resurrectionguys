@@ -420,9 +420,7 @@ func _crew_body() -> void:
 ## Palette material with texture coordinates on the body (not the world), so the cloth cue
 ## doesn't swim as he walks.
 func _body_mat(key: String, kind: String, base: Color) -> StandardMaterial3D:
-	var m := NightPalette.material("body_" + key, kind, base).duplicate() as StandardMaterial3D
-	m.uv1_world_triplanar = false
-	return m
+	return NightPalette.material("body_" + key, kind, base, false)
 
 
 func _pivot(n: String, parent: Node3D, at: Vector3) -> Node3D:
