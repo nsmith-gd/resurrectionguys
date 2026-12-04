@@ -165,6 +165,8 @@ jobs:
         run: node tests/yard-layout.test.cjs
       - name: Dig the marked grave (index.html) in steps down to the coffin
         run: node tests/dig.test.cjs
+      - name: Roulette dig wheel (index.html) - the spin digs, the landing decides the coffin, ?wheel= forces it
+        run: node tests/wheel.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
         run: node tests/lid.test.cjs
       - name: Churchyard haul (index.html) - drop and re-grab, deliver, Dig again, deliver again

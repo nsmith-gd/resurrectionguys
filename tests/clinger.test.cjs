@@ -15,7 +15,13 @@ let fails = 0;
 const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); if (!ok) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (page, fn, secs, arg) => { for (let t = 0; t < secs * 10; t++) { if (await page.evaluate(fn, arg)) return true; await sleep(100); } return false; };
-const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { rg.digTiming.update(0.016); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); }, on);
+// Dig as a player does since #96: click to spin the dig wheel (?wheel=clinger makes it land on Clinger). Aim along the
+// link's facing first, as a player at the grave would.
+const clicker = (page, on) => page.evaluate((v) => {
+  clearInterval(window.__clk); if (!v) return;
+  const q = new URLSearchParams(location.search); if (q.has('yaw')) rg.player.yaw = +q.get('yaw'); if (q.has('pitch')) rg.player.pitch = +q.get('pitch');
+  window.__clk = setInterval(() => { if (!rg.dig.spinning && !rg.dig.done) rg.digClick(); }, 16);
+}, on);
 const phase = (page) => page.evaluate(() => rg.clinger.state?.phase ?? null);
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); } };
 

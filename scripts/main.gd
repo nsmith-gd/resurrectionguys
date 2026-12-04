@@ -329,6 +329,10 @@ func _build_menu() -> void:
 	lookdev_btn.text = "Look-dev: night plot"
 	lookdev_btn.pressed.connect(_open_lookdev)
 	_menu.add_child(lookdev_btn)
+	var lookdev_vr_btn := Button.new() # (#105)
+	lookdev_vr_btn.text = "Look-dev: night plot (VR)"
+	lookdev_vr_btn.pressed.connect(_open_lookdev_vr)
+	_menu.add_child(lookdev_vr_btn)
 
 	var perf_btn := Button.new()
 	perf_btn.text = "Gym: night plot performance"
@@ -498,6 +502,29 @@ func _play_solo() -> void:
 ## The solo look-dev night plot (open grave, dirt pile, lantern, wall, wagon).
 func _open_lookdev() -> void:
 	get_tree().change_scene_to_file("res://scenes/lookdev_plot.tscn")
+
+
+## The look-dev night plot in a VR headset (#105): OpenXR on desktop, WebXR in a browser.
+## OpenXR has to be switched on when the game starts, so on desktop (unless it already is) this
+## restarts the game with --xr-mode on, straight into the plot in VR. Without a headset or
+## runtime the plot says so and stays flat (VrRig).
+func _open_lookdev_vr() -> void:
+	var xr := XRServer.find_interface("OpenXR")
+	if OS.has_feature("web") or (xr and xr.is_initialized()):
+		VrRig.requested = true
+		_open_lookdev()
+		return
+	var args := PackedStringArray()
+	if OS.has_feature("editor"):
+		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	args.append_array(["--xr-mode", "on", "--", "--lookdev", "--vr"])
+	var pid := OS.create_process(OS.get_executable_path(), args)
+	if pid <= 0:
+		VrRig.requested = true # couldn't restart: open it here; it will say there's no headset
+		_open_lookdev()
+		return
+	print("[VR] restarted with OpenXR on (pid %d)" % pid)
+	get_tree().quit()
 
 
 ## The night-plot performance gym (#102): the look-dev plot with the VR budget readout.

@@ -72,6 +72,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   // Lid off: the body is there, lying in the coffin, free and ready to grab.
   if (dig) dig.onLidOff = () => {
     buried = false;
+    if (dig.state.outcome === 'empty') return; // the wheel landed on Empty (#96): nothing in the coffin
     body.reset(spawn.pos, spawn.rot); body.unlock();
     for (const m of view.meshes) m.visible = true;
   };
@@ -112,7 +113,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     },
     step(eye) {
       const dragging = system.isDragging(ME);
-      // At the grave a click is a shovel stroke (the timing meter, web/game/digTiming.js), never a grab.
+      // At the grave a click spins (or nudges) the dig wheel (web/game/digWheel.js), never a grab.
       const atGrave = !!dig && !dragging && !dig.done && canDig(eye);
       dig?.setPry(ME, wantPry && !!dig?.canPry && canPry());
       dig?.step(DT);
@@ -136,6 +137,8 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
       const hit = world.castRay(new RAPIER.Ray(eye.origin, eye.dir), system.grab.reach, true);
       return !!(hit && hit.collider.userData?.ragdoll && !hit.collider.userData.ragdoll.locked);
     },
+    /** The body is gone (#96 Mimic: it got up and walked off): dropped, frozen and hidden until the next pass. */
+    hideBody() { system.release(ME); wantGrab = false; body.lock(); for (const m of view.meshes) m.visible = false; },
     resetBody() { system.release(ME); body.reset(spawn.pos, spawn.rot); },
     /** Another pass: the body back on the coffin lid in the grave, delivered count kept. */
     resetPass() {

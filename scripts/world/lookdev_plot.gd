@@ -36,6 +36,11 @@ func _ready() -> void:
 		if a.begins_with("--style="):
 			NightPalette.set_style(a.trim_prefix("--style="))
 	var start_preset := "high"
+	var args := OS.get_cmdline_user_args()
+	var want_vr := VrRig.requested or args.has("--vr") or args.has("--vr-sim")
+	VrRig.requested = false
+	if want_vr:
+		start_preset = "vr" # (#105) VR opens on the VR preset
 	for a in OS.get_cmdline_user_args(): # --preset=high|vr (#104): which quality preset to start on
 		if a.begins_with("--preset="):
 			start_preset = a.trim_prefix("--preset=")
@@ -71,10 +76,15 @@ func _ready() -> void:
 	_preset_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	hud.add_child(_preset_label)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--stereo-sim") or OS.get_cmdline_user_args().has("--frame-time"):
+	if args.has("--stereo-sim") or args.has("--frame-time") or args.has("--vr-sim"):
 		set_stereo_sim(true)
 	set_preset(start_preset)
-	if OS.get_cmdline_user_args().has("--frame-time"):
+	if want_vr:
+		vr = VrRig.new(player)
+		add_child(vr)
+	if args.has("--vr-capture"):
+		_auto_vr_capture.call_deferred()
+	elif OS.get_cmdline_user_args().has("--frame-time"):
 		_auto_frame_time.call_deferred()
 	elif OS.get_cmdline_user_args().has("--stereo-eye"):
 		_auto_stereo_eye.call_deferred()
@@ -143,6 +153,9 @@ func _boot_check() -> void:
 	if not _preset_label.text.contains("VR"):
 		fails.append("preset not shown on screen")
 	set_preset(was)
+	# (#105) Opened for VR with no headset (as here): the message, and the flat plot still works.
+	if vr and (vr.active or vr.status != "no headset" or not player.controls_enabled):
+		fails.append("VR without a headset should stay in the flat plot (status=%s)" % vr.status)
 	set_ots(true)
 	await get_tree().process_frame
 	if not _ots_cam.current or _ots_cam.global_position.distance_to(player.global_position) < 1.0:
@@ -185,6 +198,7 @@ var _environment: Environment
 var _moon: DirectionalLight3D
 var _preset_label: Label
 var _stereo: StereoSim
+var vr: VrRig # (#105) set when the plot was opened for VR
 
 func _env() -> void:
 	var we := WorldEnvironment.new()
@@ -925,6 +939,8 @@ func _say(text: String) -> void:
 
 func _physics_process(_delta: float) -> void:
 	# Walking off a still hands the camera back to the player.
+	if vr and vr.active:
+		return
 	if _still_cam and _still_cam.current and Input.get_vector("move_left", "move_right", "move_forward", "move_back") != Vector2.ZERO:
 		player.camera.make_current()
 
@@ -1157,3 +1173,53 @@ func _auto_stereo_eye() -> void:
 		out.save_png(dir.path_join("stereo-eye-in-grave-%s.png" % ("greyscale" if grey else "colour")))
 	print("LOOKDEV STEREO EYE SAVED %s eye_y=%.2f rim_y=0.00 eyes_over_rim=%.2f m ipd=%.3f fov=%.0f" % [dir, eye_y, eye_y, STEREO_IPD, STEREO_FOV])
 	get_tree().quit(0)
+
+
+## --vr --vr-sim --vr-capture [--stills-dir=PATH] (#105): no headset needed. The VR rig with its
+## stereo-sim mirror: checks the crew-eye height, a head-relative walk and a snap turn, saves the
+## mirror view at the start, after the walk and after the turn, prints "VR SIM PASS" and quits.
+func _auto_vr_capture() -> void:
+	var dir := OS.get_user_data_dir().path_join("vr")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.5).timeout
+	var fails: Array[String] = []
+	if not vr.active:
+		fails.append("rig not active")
+	var eye := vr.camera.global_position.y - player.global_position.y
+	if absf(eye - FirstPersonPlayer.EYE_HEIGHT) > 0.02:
+		fails.append("eye height %.2f" % eye)
+	await _vr_shot(dir.path_join("vr-mirror-1-start.png"))
+	# Walk: hold "stick forward" 1.2 s; the crew should move the way the head faces.
+	var b := vr.camera.global_transform.basis
+	var fwd := Vector3(-b.z.x, 0, -b.z.z).normalized()
+	var from := player.global_position
+	Input.action_press("move_forward")
+	await get_tree().create_timer(1.2).timeout
+	Input.action_release("move_forward")
+	await get_tree().create_timer(0.3).timeout
+	var moved := player.global_position - from
+	moved.y = 0.0
+	if moved.length() < 1.5 or moved.normalized().dot(fwd) < 0.95:
+		fails.append("head-relative walk went %s" % moved)
+	await _vr_shot(dir.path_join("vr-mirror-2-after-walk.png"))
+	var yaw := player.rotation.y
+	var head := vr.camera.global_position
+	vr.snap_turn(deg_to_rad(VrRig.SNAP_DEG))
+	if absf(angle_difference(yaw, player.rotation.y) - deg_to_rad(VrRig.SNAP_DEG)) > 0.01 or vr.camera.global_position.distance_to(head) > 0.02:
+		fails.append("snap turn")
+	await _vr_shot(dir.path_join("vr-mirror-3-after-snap-turn.png"))
+	print("VR SIM %s eye=%.2f m walked=%.2f m [%s]%s" % ["PASS" if fails.is_empty() else "FAIL", eye, moved.length(), vr.wrist.text.replace("\n", " | "),
+		"" if fails.is_empty() else " problems=" + ", ".join(fails)])
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+func _vr_shot(path: String) -> void:
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)

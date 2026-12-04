@@ -35,8 +35,8 @@ const server = http.createServer((req, res) => {
       window.T = {
         atRim() { P.pos.set(L.cx, 0, L.cz + L.hz + 0.7); P.vel.set(0, 0, 0); P.yaw = 0; P.pitch = -0.75; P.mantle = null; rg.updateCamera(); },
         run(secs) { for (let i = 0; i < Math.round(secs * 60); i++) { rg.step(1 / 120); rg.step(1 / 120); rg.updateCamera(); rg.haul.tick(1 / 60, rg.eyeRay()); rg.digView.update(1 / 60); } },
-        // Dig it out with timed clicks (#67): click whenever the marker is in the gold.
-        dig() { T.atRim(); for (let i = 0; i < 1200 && !rg.dig.done; i++) { T.run(1 / 60); rg.digTiming.update(1 / 60); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); } T.run(0.2); },
+        // Dig it out with the wheel (#96): one click spins it, and it digs while it spins.
+        dig() { T.atRim(); rg.digClick(); for (let i = 0; i < 1200 && !rg.dig.done; i++) T.run(1 / 60); T.run(0.2); },
         body() { let lo = 1e9, hi = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
           for (const p of rg.haul.body.parts) { const t = p.rb.translation(); lo = Math.min(lo, t.y); hi = Math.max(hi, t.y); x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
           return { lo, hi, x0, x1, z0, z1 }; },
