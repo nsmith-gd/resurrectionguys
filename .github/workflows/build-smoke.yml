@@ -171,7 +171,7 @@ jobs:
         run: node tests/digwheel-gym.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
         run: node tests/lid.test.cjs
-      - name: Lid-open sound has nothing voice-like in it (crack, pop, thud; no ringing clatter)
+      - name: Cracking the coffin lid sounds like wood, not a voice (no "twenty-six" clatter); a body adds no other sound
         run: node tests/lid-sound.test.cjs
       - name: Churchyard haul (index.html) - drop and re-grab, deliver, Dig again, deliver again
         run: |
@@ -194,6 +194,8 @@ jobs:
         run: node tests/clinger.test.cjs
       - name: Night plot in Play with Enter VR (index.html?night) - start-screen links, no-headset message, stereo-sim stick walk and snap turn
         run: node tests/vr.test.cjs
+      - name: Night plot (index.html?night) - start-screen link, mouse look with pointer lock, climb out of the grave
+        run: node tests/night-plot.test.cjs
       - name: Summary
         if: always()
         run: |

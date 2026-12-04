@@ -1,16 +1,21 @@
-// #107 check, headless: the sound when the coffin lid comes off (and the body is there to lift) has nothing in it that
-// sounds like a voice. The old clatter rang at a steady 184 Hz on each of three bounces, which players heard as a voice
-// saying "twenty-six". This decodes the clip the game plays on lid-open (nightMix FILES.pop) in the browser and looks for
-// voice-like stretches: 80 ms or more of strong periodicity at a speaking pitch (80-400 Hz). A thud or crack has none.
-// Run: node tests/lid-sound.test.cjs [file.ogg ...]   (default: the lid-open clip and the audition clip that contains it)
+// #107 check, headless: the sounds of cracking the coffin lid, the moment the body comes out, have nothing in them that
+// sounds like a voice. The old lid clatter (lid_crack_pop_clatter.ogg, replaced in #121) rang at a steady 184 Hz on each
+// of three bounces, which players heard as a voice saying "twenty-six"; this check fails on it (120 ms at 182 Hz).
+// It reads the lid cue's clips from web/game/nightMix.js (FILES.squeal while prying, FILES.thunk as the lid comes off),
+// decodes each in the browser and looks for voice-like stretches: 80 ms or more of strong periodicity at a speaking
+// pitch (80-400 Hz). Wood, nails and thuds have none. It also checks that a body under the lid adds no other cue.
+// Run: node tests/lid-sound.test.cjs [file.ogg ...]   (default: the lid cue's clips and the lid_crack_full audition clip)
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
+const mix = fs.readFileSync(path.join(ROOT, 'web/game/nightMix.js'), 'utf8');
+const group = (k) => [...(mix.match(new RegExp(`\\b${k}:\\s*\\[([^\\]]*)\\]`)) || [, ''])[1].matchAll(/'([^']+\.ogg)'/g)].map((m) => `assets/audio/${m[1]}`);
+const lidFiles = [...group('squeal'), ...group('thunk')];
 const files = process.argv.slice(2).length ? process.argv.slice(2).map((f) => path.resolve(f))
-  : ['assets/audio/tier3/lid_crack_pop_clatter.ogg', 'assets/audio/tier3/lid_crack_full.ogg'].map((f) => path.join(ROOT, f));
+  : [...lidFiles, 'assets/audio/tier3/lid_crack_full.ogg'].map((f) => path.join(ROOT, f));
 const serve = () => new Promise((res) => {
   const s = http.createServer((req, rsp) => {
     if (req.url === '/') { rsp.writeHead(200, { 'Content-Type': 'text/html' }); rsp.end('<!doctype html><title>lid</title>'); return; }
@@ -21,10 +26,14 @@ const serve = () => new Promise((res) => {
 });
 
 (async () => {
-  // The game's lid-open cue must be the clip checked here.
-  const mix = fs.readFileSync(path.join(ROOT, 'web/game/nightMix.js'), 'utf8');
-  let failed = !/pop:\s*\['tier3\/lid_crack_pop_clatter\.ogg'\]/.test(mix);
-  if (failed) console.log('LID SOUND FAIL: nightMix FILES.pop is not tier3/lid_crack_pop_clatter.ogg');
+  let failed = false;
+  const bad = (m) => { console.log('LID SOUND FAIL: ' + m); failed = true; };
+  if (lidFiles.length < 2) bad(`nightMix should name the lid's squeal and thunk clips (found: ${lidFiles.join(', ') || 'none'})`);
+  if (/lid_crack_pop_clatter/.test(mix)) bad('nightMix still plays the old lid clatter');
+  // On lid-open only a creature adds a cue (rising); a body (or loot, or empty) adds none.
+  const onLid = (mix.match(/'lid:open':[\s\S]*?\n {4}\},/) || [''])[0];
+  if (!onLid) bad("couldn't find nightMix's lid:open handler");
+  else if ((onLid.match(/play\(/g) || []).length !== 1 || !/outcome === 'creature'[^\n]*play\('rising'/.test(onLid)) bad("lid:open should play only 'rising', and only for a creature");
   const server = await serve();
   const browser = await chromium.launch();
   const page = await browser.newPage();
@@ -49,11 +58,11 @@ const serve = () => new Promise((res) => {
       return { dur: buf.duration, longest: longest * H / SR, at, f0 };
     }, `/${i}`);
     const name = path.relative(ROOT, files[i]);
-    const bad = r.longest >= 0.08;
-    console.log(`${bad ? 'FAIL' : 'ok  '} ${name}: ${r.dur.toFixed(2)} s, longest voice-like stretch ${(r.longest * 1000).toFixed(0)} ms` + (r.longest ? ` (at ${r.at.toFixed(2)} s, ~${r.f0.toFixed(0)} Hz)` : ''));
-    if (bad) failed = true;
+    const voice = r.longest >= 0.08;
+    console.log(`${voice ? 'FAIL' : 'ok  '} ${name}: ${r.dur.toFixed(2)} s, longest voice-like stretch ${(r.longest * 1000).toFixed(0)} ms` + (r.longest ? ` (at ${r.at.toFixed(2)} s, ~${r.f0.toFixed(0)} Hz)` : ''));
+    if (voice) failed = true;
   }
   await browser.close(); server.close();
-  console.log(failed ? 'LID SOUND FAIL' : 'LID SOUND PASS: the lid-open sound is a crack, a pop and a thud, with nothing voice-like in it');
+  console.log(failed ? 'LID SOUND FAIL' : 'LID SOUND PASS: cracking the lid (squeal, then thunk) has nothing voice-like in it, and a body adds no other sound');
   process.exitCode = failed ? 1 : 0;
 })().catch((e) => { console.log('LID SOUND FAIL: ' + e.message); process.exit(1); });
