@@ -18,7 +18,7 @@ const DT = 1 / 60;
  * @param opts.dom canvas (pointer lock target)
  * @param opts.dig null for the night plot's ready-dug grave, or { seconds, done } to dig the marked grave
  *                 (GraveDig owns the fill, mound, spoil heap and coffin colliders; the body waits in the coffin)
- * @param opts.canDig (eye) => bool: is the local player in place to dig (held left mouse digs instead of grabbing)
+ * @param opts.canDig (eye) => bool: is the local player in place to dig (a click is a shovel stroke there, not a grab)
  * @param opts.canPry () => bool: is the local player at the coffin (rim or pit) to crack the lid with held E
  */
 export async function setupBodies({ scene, layout, blockers, materials, dom, dig: digOpts = null, canDig = () => false, canPry = () => false }) {
@@ -108,11 +108,11 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     },
     step(eye) {
       const dragging = system.isDragging(ME);
-      const digging = !!dig && wantGrab && !dragging && !dig.done && canDig(eye);
-      dig?.setHeld(ME, digging);
+      // At the grave a click is a shovel stroke (the timing meter, web/game/digTiming.js), never a grab.
+      const atGrave = !!dig && !dragging && !dig.done && canDig(eye);
       dig?.setPry(ME, wantPry && !!dig?.canPry && canPry());
       dig?.step(DT);
-      if (digging) { /* the held mouse is digging, not grabbing */ }
+      if (atGrave) { /* the mouse is for the shovel here */ }
       else if (wantGrab && !dragging) system.tryGrab(ME, eye.origin, eye.dir);
       else if (!wantGrab && dragging) system.release(ME);
       if (system.isDragging(ME)) system.setHand(ME, eye.origin, eye.dir, eye.vel);
