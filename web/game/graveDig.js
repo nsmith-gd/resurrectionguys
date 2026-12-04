@@ -18,7 +18,7 @@ export const DIG_DEFAULTS = {
   coffin: { l: 1.86, h: 0.4, w: 0.72, wall: 0.04 },
   // The roulette dig wheel (#96): spin time, nudges and the weight (segment size) of each outcome.
   wheel: { ...WHEEL_DEFAULTS, weights: { ...WHEEL_DEFAULTS.weights } },
-  fast: 4,          // ?dig=fast (testing): spins are this many times shorter
+  fastFactor: 4,    // ?dig=fast (testing): spins are this many times shorter
 };
 
 export class GraveDig {
@@ -59,7 +59,7 @@ export class GraveDig {
   moundH(level = this.state.level) { return this.p.moundH * Math.max(0, 1 - level / 2); }
   heapH(level = this.state.level) { return this.p.heapH * (level / this.p.steps); }
 
-  get spinTime() { return this.p.wheel.spin / (this.p.fast ? this.p.fast : 1); }
+  get spinTime() { return this.p.wheel.spin / (this.p.fast ? this.p.fastFactor : 1); }
   /** A click at the grave (host): start the wheel. Returns true if it started. */
   spin(playerId) {
     if (this.done || this.wheel.state.spinning) return false;
