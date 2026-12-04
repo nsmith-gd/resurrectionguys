@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 123, change: 'The churchyard sounds like a place now. Every sound sits around you in 3D on headphones (behind you sounds behind you), gets quieter and duller the further away it is, and has a little outdoor echo, more near the fence and the church. With the sound readout open (M), 5 turns the echo off and on. The audio gym (gyms/audio.html) has Old pass / New pass to compare against the cycle 4 sounds, flat and dry.',
+    note: 'Churchyard space: 3D sound, distance muffling and a shared reverb; Old/New switch in the gym.' },
   { ticket: 107, change: 'No voice when a body comes out of the coffin: the old lid clatter, which rang like someone saying "twenty-six", is gone for good. Cracking the lid now plays only the nail squeal and then a heavy wooden thunk, and the build checks that sound for anything voice-like.',
     note: 'Remove the voice-like "26" sound when a body comes out of the coffin.' },
   { ticket: 69, change: 'Each kind of grave digs differently. An old grave (headstone) has the roulette wheel. A fresh grave (flowers) has Sweet spot: click while the marker is in the gold patch, which jumps after every hit. A pauper\'s grave (no stone) has Layers: stop the marker in the gold on topsoil, clay, then gravel. Minigame graves end with a quick wheel spin for what\'s in the coffin. Dig again moves on to the next kind of grave.',

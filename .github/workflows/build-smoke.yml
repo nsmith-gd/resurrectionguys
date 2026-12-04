@@ -182,6 +182,8 @@ jobs:
           node tests/carry.test.cjs
       - name: First night sounds (index.html) - dig and lid cues, night bed, who's winning at 1:30 and 4:45
         run: node tests/night-mix.test.cjs
+      - name: Churchyard space (HRTF, distance low-pass, synthesised reverb) in Play and the audio gym's Old/New pass
+        run: node tests/space.test.cjs
       - name: Audio line (index.html) - sound on by default, running with every file, red when something fails, debug toggle
         run: node tests/audio-line.test.cjs
       - name: Threat cues (index.html) - knocking, rising, hunting, man down and back up, lantern alarm, one M table, ?calm
