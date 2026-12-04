@@ -45,7 +45,7 @@ var pitch := 0.0
 var swing := 0.0 # 0..1 shovel swing phase, drives the shovel pose
 var digging := false
 var prying := false
-var dragging := false # holding E on a body: it trails behind you
+var dragging := false # holding E on a body: you carry it in front of you
 ## Caught by the watch (or otherwise down): you go limp as a ragdoll that mates must drag
 ## to the wagon to bring you round. Host-owned.
 var downed := false: set = _set_downed
@@ -726,7 +726,7 @@ func _sim_one(delta: float) -> void:
 	# Prying a lid (hold E at an exposed coffin) takes priority over digging.
 	prying = bool(cmd.use) and _motor.grounded and yard != null \
 		and yard.pry_near(global_position, DIG_REACH, delta)
-	# Away from a closed coffin, holding E grabs the nearest body and drags it along.
+	# Away from a closed coffin, holding E grabs the nearest body and carries it in front of you.
 	dragging = bool(cmd.use) and not prying and yard != null and yard.has_method("drag_near") \
 		and yard.drag_near(self, delta)
 	digging = bool(cmd.dig) and _motor.grounded and not prying

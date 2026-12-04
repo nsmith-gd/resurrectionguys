@@ -49,7 +49,11 @@ const BOSS_GRAVE := 0
 const WAGON_HALF := Vector2(1.7, 0.8) # the wagon's footprint (half size, x by z)
 const WAGON_MARGIN := 1.6      # a body (or whoever drags it) this close to the wagon's sides is loaded
 const DRAG_REACH := 1.8        # how close you must be to a body's torso to grab it
-const DRAG_GAP := 1.1          # the body trails this far behind whoever drags it
+## Carrying (#71): the body is held up in front of whoever hauls it, across their arms, at
+## about waist height, with its head and legs dangling free so it sways as they walk.
+const CARRY_AHEAD := 0.75      # m in front of the holder's feet
+const CARRY_HEIGHT := 1.15     # m above the holder's feet (the torso's centre): the feet clear the grass
+const CARRY_TURN := 12.0       # how hard the torso is turned to lie across the arms (1/s)
 const DRAG_SPEED_MAX := 7.0
 ## pry[i] == BANKED: the body from grave i reached the wagon (lid off, coffin empty).
 const BANKED := 2.0
@@ -193,8 +197,9 @@ func draggable_near(holder: Node3D, reach: float = DRAG_REACH) -> RigidBody3D:
 
 
 ## Host only. Called by a player's simulation while they hold E away from a closed coffin:
-## grab the nearest body or downed mate (or keep the one already held) and pull it along
-## behind them. Returns true while dragging.
+## grab the nearest body or downed mate (or keep the one already held) and carry it in front
+## of them, held across the arms. Only the torso is steered; the head and limbs hang on their
+## joints and swing about. Returns true while carrying.
 func drag_near(holder: Node3D, delta: float) -> bool:
 	var key := holder.get_instance_id()
 	var held: Variant = _drag_last.get(key)
@@ -206,14 +211,28 @@ func drag_near(holder: Node3D, delta: float) -> bool:
 	if torso == null:
 		return false
 	_drag_now[key] = torso
-	var back := holder.global_transform.basis.z # player faces -Z
-	back.y = 0.0
-	var target := holder.global_position + back.normalized() * DRAG_GAP + Vector3(0, 0.45, 0)
+	var fwd := -holder.global_transform.basis.z # player faces -Z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right := fwd.cross(Vector3.UP)
+	var target := holder.global_position + fwd * CARRY_AHEAD + Vector3(0, CARRY_HEIGHT, 0)
 	var want := (target - torso.global_position) * 9.0
 	if want.length() > DRAG_SPEED_MAX:
 		want = want.normalized() * DRAG_SPEED_MAX
+	want.y += 9.8 * delta * 3.0 # lean against gravity so it rides at the hold height, not below it
 	torso.sleeping = false
 	torso.linear_velocity = torso.linear_velocity.lerp(want, minf(1.0, delta * 20.0))
+	# Lay the torso across the arms: its long axis (local Z) along the holder's right, its back
+	# (local -Y) down. A soft turn, so it lags and rocks a little when they turn or stop.
+	var goal := Basis(Vector3.UP.cross(right), Vector3.UP, right)
+	var q := (goal * torso.global_basis.orthonormalized().inverse()).get_rotation_quaternion()
+	var ang := q.get_angle()
+	if ang > PI:
+		ang -= TAU
+	var spin := Vector3.ZERO
+	if absf(ang) > 0.001:
+		spin = q.get_axis().normalized() * ang * CARRY_TURN
+	torso.angular_velocity = torso.angular_velocity.lerp(spin.limit_length(14.0), minf(1.0, delta * 10.0))
 	if at_wagon(holder.global_position): # walked it up to the wagon: heave it in
 		_deliver(torso)
 	return true
