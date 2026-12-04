@@ -13,8 +13,8 @@ gags. Humour comes from what the player sees, not what they hear.
 
 Every ranked entry says what it is **made of** (the physical source in the world) and what it **tells you**
 (the game state the sound encodes, so a player can read the night by ear).
-Where a **What the player hears** line still describes an older, comic clip (a honk, a yawn, a
-pompous shout), that clip is being re-sourced to this rule. The **Made of** line is the target sound,
+Where a **What the player hears** line still describes an older, comic clip (a pompous shout, a
+smug owl), that clip is being re-sourced to this rule (the restless dead, ranks 1, 3 and 4, are done). The **Made of** line is the target sound,
 and the File column changes to the new clip when it lands.
 
 ## Entry format
@@ -67,7 +67,7 @@ link for each cue, what to do once you're there, and its button in the audio gym
 
 The three stages of a coffin that "isn't finished" must sound completely different
 from each other so a player knows, without looking, which stage they are in:
-**knocking under the soil → splintering groan → wheezing trot.**
+**scratching under the soil → straining creak and popping nails → limping, wet-breathed gait.**
 
 ### Rank 1: Creature hunting
 
@@ -75,7 +75,7 @@ from each other so a player knows, without looking, which stage they are in:
 |---|---|
 | **Rank** | 1 |
 | **Cue** | Creature hunting |
-| **What the player hears** | A rhythmic, slightly asthmatic wheeze-honk on every other step ("hhhee-HONK ... hhhee-HONK"), over a lopsided flappy footfall, like a man in one boot and one bare foot. It speeds up as it closes on its target. Signature: the steady two-beat rhythm and the honk; nothing else in the churchyard is rhythmic. |
+| **What the player hears** | A limping gait coming through the grass: one foot planted, the other dragged scraping through grass and gravel, long-short, long-short, under a ragged wet breath that drags in on the step and rattles out on the drag. It quickens as it closes on its target. Signature: the steady limp pulse (step-scrape ... step-scrape); nothing else in the churchyard keeps that uneven rhythm. |
 | **Made of** | An uneven dragging gait: one bare foot planted, the other dragged through wet grass and the gravel of the path, and a ragged, wet breath through a throat full of grave soil. |
 | **Tells you** | How close it is and how fast it's closing: the breath gets louder and wetter as it nears, and the limp-pulse quickens inside 10 m. Steady pulse = it's on someone; the pulse fading = it's lost interest and is trudging back to its grave. |
 | **Decision it drives** | Run. If a mate is down or slow, grab them and drag them toward the wagon. |
@@ -92,9 +92,9 @@ from each other so a player knows, without looking, which stage they are in:
 |---|---|
 | **Rank** | 3 |
 | **Cue** | Creature rising |
-| **What the player hears** | The lid splits with a long wet-wood splinter, then a big, theatrical, yawning groan, like an old man getting out of a very low armchair, ending in a joint-pop and an indignant "hmph". Signature: wood splintering plus the long rising yawn; it is one event, about 2 seconds, not a loop. |
+| **What the player hears** | One long swell, about 5 seconds: the coffin boards creak under pressure, longer and louder, the nails give one by one (pop ... pop .. pop . pop), the soil walls slump wet into the pit, and a low rattling exhale as it climbs out. Signature: the rising creak with nails popping out of it; it is one event, not a loop. |
 | **Made of** | Coffin wood under pressure: a long strained creak of the boards, the nails giving one by one, a wet collapse of the soil walls into the pit, and a low rattling exhale from the thing climbing out. |
-| **Tells you** | This coffin held something and it is out now, at this grave. Its 2 seconds are the time you have to get clear of the pit before it starts hunting. |
+| **Tells you** | This coffin held something and it is out now, at this grave. The creak and the nails are the time you have to get clear of the pit: it starts hunting 2 s after the lid comes off, as the rattling exhale begins. |
 | **Decision it drives** | Drop the shovel and scatter, away from the open grave. Do not stand in the pit. |
 | **World or UI** | World-positioned, at the cracked coffin. |
 | **Where** | At the coffin of the grave whose lid just came off and held a creature. In the build: the boss's grave, the marked grave with the orange post 13.5 m north of the gate (restless by default; `?calm` makes it a plain body grave). |
@@ -109,7 +109,7 @@ from each other so a player knows, without looking, which stage they are in:
 |---|---|
 | **Rank** | 4 |
 | **Cue** | Coffin stirring |
-| **What the player hears** | Muffled knocking from under the soil, polite and irregular, like someone knocking on a door they suspect is the wrong door ("tok ... tok-tok ... tok?"). Occasionally a muffled cough. Gets clearer the deeper the dig. Signature: dull, low, muffled knocks coming from below the player's feet; it is the only cue that comes up through the ground. |
+| **What the player hears** | From under your feet, through the soil: slow, irregular scratching on wood, a pause, one dull knock, then a long silence before it starts again. Gets clearer the deeper the dig. Signature: sparse, dull ticks coming up from below; it is the only cue that comes up through the ground. |
 | **Made of** | Fingernails and knuckles on coffin wood, under 1–2 m of soil: slow, irregular scratching and a single muffled knock, dulled by the earth between it and you. |
 | **Tells you** | This grave is restless, and how close you are to waking it: the scratching gets faster and clearer as the dig progress rises. Silence after it = you've stopped digging; it doesn't stop on its own. |
 | **Decision it drives** | Stop digging. Skip this grave, or decide as a crew to press on and crack it anyway. |
@@ -401,7 +401,7 @@ file and licence, is on the shelf as one card per cue (`.ballast/media/t94/`). C
 | 1 | Creature hunting | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel; ?wheel=chaser on this link makes it land on Chaser), hold E on the coffin. 2 s after the lid comes off the creature (green post) climbs out and trots at you carrying the loop. | `gyms/audio.html?rank=1` · button **1 · Creature hunting** |
 | 2 | Spotted alarm | `index.html?pos=-4,6&yaw=1.5708&pitch=0` | The link puts you on the watchman's path in front of the gate, facing him. Wait where you are: he walks east toward you and blows the whistle once you are in his lantern cone (9 m, drawn on the ground). With the M table open, key 2 fires it at once. | `gyms/audio.html?rank=2` · button **2 · Spotted alarm** |
 | 3 | Creature rising | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel; ?wheel=chaser on this link makes it land on Chaser), then hold E on the coffin until the lid comes off. With the M table open, key 1 does the pry for you once it's dug. | `gyms/audio.html?rank=3` · button **3 · Creature rising** |
-| 4 | Coffin stirring | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), click once to spin the dig wheel (?wheel=chaser on this link makes it land on Chaser) and let it dig past 50%. The knocking comes up from under it until the lid is off; walk 8 m away and it's gone. With the M table open, key 4 jumps the dig past halfway. | `gyms/audio.html?rank=4` · button **4 · Coffin stirring** |
+| 4 | Coffin stirring | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), click once to spin the dig wheel (?wheel=chaser on this link makes it land on Chaser) and let it dig past 50%. The scratching and knock come up from under it until the lid is off; walk 8 m away and it's gone. With the M table open, key 4 jumps the dig past halfway. | `gyms/audio.html?rank=4` · button **4 · Coffin stirring** |
 | 5 | Watchman approaching | `index.html?pos=10.5,-11.5&yaw=3.1416&pitch=0` | Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his hymn once he is within 15 m. | `gyms/audio.html?rank=5` · button **5 · Watchman approaching** |
 | 6 | Crewmate down | `index.html?audiodebug&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | The link opens the M table (?audiodebug), so key 3 works: you go down at the grave (thud, organ sting, then the groan repeats at your body for 8 s, and you get back up). Or crack the lid and let the creature catch you. | `gyms/audio.html?rank=6` · button **6 · Crewmate down** |
 | 7 | Lid crack | `index.html?calm&nowatch&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: the creature and the watchman outrank it and would win the mix). Dig the marked grave out (click once to spin the dig wheel; ?calm makes it land on Body), then hold E on the coffin: the nails squeal while you pry and the lid goes CRACK-POP as it comes off. | `gyms/audio.html?rank=7` · button **7 · Lid crack** |
