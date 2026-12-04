@@ -42,6 +42,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const P = window.rg.player; P.pos.set(x, window.rg.groundHeight(x, z), z); P.vel.set(0, 0, 0); P.mantle = null;
     P.yaw = Math.atan2(-(tx - x), -(tz - z)); P.pitch = -0.15;
   }, [x, z, tx, tz]);
+  // This test is about the shovel, not the chase: slow the chaser to a trot so test timing can't let it catch us
+  // between steps (since #99 it hunts at just under your sprint).
+  await S(() => { window.rg.threats.STAND_IN.chaserSpeed = 3; });
   const gone = [];
   await S(() => { window.__gone = 0; });
 
@@ -53,8 +56,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await S(() => { window.rg.dig.setHeld('test', false); window.rg.dig.setPry('test', true); });
   await page.waitForFunction(() => !window.rg.dig.state.lidOn, null, { timeout: 15000 });
   await S(() => window.rg.dig.setPry('test', false));
-  // back off; it climbs out and comes for us
-  await place(G.cx + 7, G.cz + 4, G.cx, G.cz);
+  // back off into the open (no headstone between us, #99); it climbs out and comes for us
+  await place(G.cx + 2, G.cz + 7, G.cx, G.cz);
   await page.waitForFunction(() => { const c = window.rg.threats.state.chaser; return c && c.age > 2; }, null, { timeout: 10000 });
   check(!(await S(() => document.getElementById('swingprompt').hidden)), 'the prompt "Right-click: swing shovel" shows while it is up');
   const face = () => S(() => { const c = window.rg.threats.state.chaser, P = window.rg.player; P.yaw = Math.atan2(-(c.x - P.pos.x), -(c.z - P.pos.z)); });

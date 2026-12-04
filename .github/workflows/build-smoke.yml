@@ -167,6 +167,8 @@ jobs:
         run: node tests/dig.test.cjs
       - name: Roulette dig wheel (index.html) - the spin digs, the landing decides the coffin, ?wheel= forces it
         run: node tests/wheel.test.cjs
+      - name: Dig minigame per kind of grave (index.html) - wheel, sweet spot, layers; Dig again moves on
+        run: node tests/dig-variants.test.cjs
       - name: Dig wheel gym (gyms/digwheel.html) - spin, nudge, live weights, tally, Spin x100, Reset grave
         run: node tests/digwheel-gym.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
@@ -186,6 +188,8 @@ jobs:
         run: node tests/threats.test.cjs
       - name: Fight back (index.html?wheel=chaser) - shovel swing knocks the chaser back 3 m, 3 s stun, three hits banish it
         run: node tests/shovel.test.cjs
+      - name: Escape (index.html?wheel=chaser) - it loses you behind headstones ('?', search, sinks), stops at the wagon's light ring
+        run: node tests/escape.test.cjs
       - name: What's new this build panel (index.html) on the start and Esc pause screens
         run: node tests/whatsnew.test.cjs
       - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
