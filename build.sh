@@ -28,6 +28,9 @@ SOUNDS="$( { grep -ohE "tier[0-9]+/[A-Za-z0-9_]+\.ogg" web/game/nightMix.js web/
   sed -n '/^const HORSE = \[/,/;/p' web/audio.js | grep -oE "'[A-Za-z0-9_]+'" | tr -d "'" | sed "s|^|$HORSE_DIR/|; s|\$|.ogg|"; } | sort -u)"
 [ -n "$HORSE_DIR" ] && [ "$(echo "$SOUNDS" | wc -l)" -ge 20 ] || fail "could not read the sound lists in web/game/nightMix.js and web/audio.js"
 for f in $SOUNDS; do [ -f "builds/assets/audio/$f" ] || fail "sound missing from builds: assets/audio/$f (listed in web/game/nightMix.js or web/audio.js)"; done
+# The churchyard's reverb (#123, web/game/space.js) and the gym's Old pass files (assets/audio/cycle4/).
+[ -f builds/assets/audio/space/churchyard_ir.ogg ] || fail "sound missing from builds: assets/audio/space/churchyard_ir.ogg (the reverb, web/game/space.js)"
+[ -f builds/assets/audio/cycle4/tier4/bell_toll.ogg ] || fail "sound missing from builds: assets/audio/cycle4/ (the audio gym's Old pass)"
 if [ "$CONFIG" = Web ]; then echo "BUILD OK: builds/index.html (browser game only)"; exit 0; fi
 tools/get_godot.sh --templates >> "$LOG" 2>&1 || fail "could not fetch Godot or its export templates"
 OUT="$ROOT/builds/$NAME"; rm -rf "$OUT"; mkdir -p "$OUT"

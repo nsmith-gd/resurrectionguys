@@ -2,7 +2,7 @@
 //   - a click at the grave spins the wheel; the dirt drops on its own in steps while it spins; the grave is dug when it stops;
 //   - the result shows big ('JACKPOT: Loot!', 'Punishment: Clinger!') and the pry gives what the wheel landed on:
 //     Body (a body to carry), Loot (a body; +1 bonus on the counter line at the wagon), Empty (no body),
-//     Chaser (a creature climbs out after you), Clinger (the #100 monster leaps onto you), Mimic (the body gets up and hunts you);
+//     Chaser (a creature climbs out after you), Clinger (the #100 monster leaps onto you), Mimic ("Body?": #101, it waits to be carried);
 //   - ?wheel=<outcome> forces the landing; segment sizes follow the weights; zero weight leaves a segment out.
 // Frames are pumped by hand at 60 fps. Run: node tests/wheel.test.cjs [--shots <dir>]
 const { chromium } = require('playwright');
@@ -72,7 +72,7 @@ const server = http.createServer((req, res) => {
   }
 
   // ---- each outcome, forced with ?wheel= ----
-  const BANNER = { body: 'Fresh: Body!', loot: 'JACKPOT: Loot!', empty: 'Bust: Empty!', chaser: 'Punishment: Chaser!', clinger: 'Punishment: Clinger!', mimic: 'Punishment: Mimic!' };
+  const BANNER = { body: 'Fresh: Body!', loot: 'JACKPOT: Loot!', empty: 'Bust: Empty!', chaser: 'Punishment: Chaser!', clinger: 'Punishment: Clinger!', mimic: 'Body?' }; // #101: the Mimic passes for a body
   for (const kind of ['body', 'loot', 'empty', 'chaser', 'clinger', 'mimic']) {
     const { page, errors } = await open(`?mute&nowatch&wheel=${kind}`);
     const r = await page.evaluate(() => {
@@ -101,10 +101,11 @@ const server = http.createServer((req, res) => {
     }
     const poll = async (fn, secs) => { for (let k = 0; k < secs * 5; k++) { await page.waitForTimeout(200); const v = await page.evaluate(fn); if (v) return v; } return null; }; // real-time timers
     if (kind === 'chaser') check(!!(await poll(() => { window.__pump(2); return rg.threats.state.chaser; }, 8)), 'chaser: a creature climbs out after you');
-    if (kind === 'mimic') {
-      check(lid.body, 'mimic: looks like a fresh body at first');
-      const m = (await poll(() => { window.__pump(2); return rg.threats.state.chaser ? { chaser: true, body: !rg.haul.body.locked } : null; }, 10)) || { chaser: false, body: true };
-      check(m.chaser && !m.body, 'mimic: a few seconds later the body gets up and hunts you');
+    if (kind === 'mimic') { // #101: it lies there like a body and waits to be carried (tests/mimic.test.cjs has the rest)
+      check(lid.body, 'mimic: looks like a fresh body');
+      await page.waitForTimeout(1500);
+      const m = await page.evaluate(() => { window.__pump(60); return { phase: rg.mimic?.state?.phase, chaser: !!rg.threats.state.chaser, body: !rg.haul.body.locked }; });
+      check(m.phase === 'asleep' && !m.chaser && m.body, `mimic: it doesn't get up on its own: it waits to be carried (${JSON.stringify(m)})`);
     }
     if (kind === 'loot') { // carry it to the wagon: +1 bonus on the counter line
       const b = await page.evaluate(() => {

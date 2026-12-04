@@ -3,13 +3,14 @@
 // a stand-in watchman on the patrol route, a stand-in chaser out of the restless grave, going down.
 //
 //   dig:progress   { grave, frac 0..1, pos:[x,y,z] coffin, creature }  digging; knocking starts past frac 0.5 on a creature grave
-//   lid:open       { grave, outcome: 'body'|'loot'|'empty'|'creature', pos }  the lid comes off
-//   chaser:spawn   { id, getPos: () => [x,y,z] }   a creature starts hunting (carries Creature hunting)
+//   lid:open       { grave, outcome: 'body'|'loot'|'empty'|'creature'|'clinger'|'mimic', pos }  the lid comes off
+//   chaser:spawn   { id, kind?, getPos: () => [x,y,z] }  a creature starts hunting (carries Creature hunting); kind 'clinger' (#100), 'mimic' (#101)
 //   chaser:gone    { id }
 //   watchman:spawn { getPos: () => [x,y,z] }       the real watchman takes over from the stand-in
 //   watchman:spotted { local, pos? }               a player stepped into his lantern cone (local = it's me)
 //   crew:down      { id, local, getPos }            a crew member goes down (thud, groan at the body, organ sting)
 //   crew:up        { id }
+//   mimic:twitch   { pos }                        a carried Mimic twitches (#101): a crewmate could spot it from outside
 const subs = new Map();
 export const gameEvents = {
   on(name, fn) { if (!subs.has(name)) subs.set(name, new Set()); subs.get(name).add(fn); return () => subs.get(name).delete(fn); },
