@@ -58,6 +58,11 @@ static func setup_body(body: CharacterBody3D) -> void:
 	body.floor_snap_length = 0.3
 	body.floor_constant_speed = true
 	body.floor_block_on_wall = true
+	# Never inherit a moving floor's speed: only the static world counts as a platform, and
+	# walking off one adds nothing (no launches off bodies, carts or anything pushed about, #70).
+	body.platform_floor_layers = 1
+	body.platform_wall_layers = 0
+	body.platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING
 
 
 ## Advance one tick. `planted` stops horizontal movement (e.g. while digging).
@@ -92,6 +97,9 @@ func step(body: CharacterBody3D, cmd: Dictionary, dt: float, planted := false) -
 
 	body.velocity = v
 	body.move_and_slide()
+	# Safety net: nothing in the game moves a crewman upward faster than his own jump (#70).
+	if body.velocity.y > JUMP_SPEED:
+		body.velocity.y = JUMP_SPEED
 	grounded = body.is_on_floor()
 	if shove:
 		_shove_props(body, wish)
