@@ -2,8 +2,8 @@
 // grey box headstones, a fence with the wagon at the gate and one marked grave (orange post) as an
 // undug mound. ?dug opens the marked grave with the body in it.
 // ?night: the look-dev night plot (one open grave, lantern, moon); ?still, ?grey and ?audio imply it,
-// and gyms/lighting.html sets window.RG_SCENE = 'night'. ?audio&restless keeps the churchyard, with the threat
-// cues placed in it and the boss's grave holding a creature (#84, see web/audio.js).
+// and gyms/lighting.html sets window.RG_SCENE = 'night'. ?audio&restless keeps the churchyard: since #93 the threat
+// cues play there by default (web/game/nightMix.js + web/game/threats.js), so it is the plain churchyard.
 // WASD walk, Shift sprint, Space jump, mouse look, V toggles first person / over-the-shoulder.
 // ?cam=ots starts in the over-the-shoulder view.
 // Photo mode: P saves a PNG of the gameplay camera (debug text hidden); 1-4 jump to the look-dev
@@ -516,9 +516,9 @@ function collide(p) {
   p.z = THREE.MathUtils.clamp(p.z, -HZ + BODY.radius, HZ - BODY.radius);
 }
 
-// ---------- night audio (?audio): positional cues from docs/audio/priorities.md, starts on the first click ----------
+// ---------- look-dev night plot audio (?audio): positional cues from docs/audio/priorities.md, first click ----------
 let audio = null;
-if (params.has('audio')) {
+if (params.has('audio') && NIGHT) {
   const { setupAudio } = await import('./audio.js');
   const el = document.createElement('span'); el.id = 'audio';
   document.getElementById('hud').append(document.createElement('br'), el);
@@ -539,14 +539,20 @@ if (params.has('audio')) {
   audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT, GRAVE: { cx: GRAVE.cx, cz: GRAVE.cz, depth: GRAVE.depth } }, hudEl: el, night: NIGHT, player, markers });
 }
 
-// ---------- the first night's own sounds (#83): dig, pry, crack and the night bed, on by default in the churchyard ----------
-// Starts on the first click; M shows who's winning the mix. ?mute turns it off. With ?audio (threat cues and stand-ins)
-// web/audio.js plays the night bed, so this layer plays only the dig and lid cues.
+// ---------- the churchyard's stand-in threats (#93): the watchman on his patrol, the chaser out of a restless grave ----------
+// ?nowatch leaves the watchman out; ?calm makes the boss's grave a plain body grave (no knocking, no chaser).
+let threats = null;
+if (!NIGHT && dig) {
+  const { setupThreats } = await import('./game/threats.js');
+  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch') });
+}
+// ---------- every sound of the churchyard night (#83, threats #93): one mix, on by default, starts on the first click ----------
+// M (or the Audio debug button) shows who's winning the mix. ?mute turns it off.
 let nightMix = null;
 if (!NIGHT && dig && !params.has('mute')) {
   const { setupNightMix } = await import('./game/nightMix.js');
   nightMix = setupNightMix({
-    camera, panel: document.getElementById('mixer'), bed: !params.has('audio'),
+    camera, panel: document.getElementById('mixer'),
     pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz] },
     game: () => ({ digging: haul.isDigging(), prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
   });
@@ -583,9 +589,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat && nightMix) { nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); }
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
-    // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
-    if (audio && n === 1 && dig && dig.state.progress >= 1 && dig.state.lidOn) dig.removeLid();
-    else if (audio && (n <= 3 || !NIGHT)) audio.trigger(n); else goStill(n);
+    // Churchyard: 1-4 are debug triggers only while the audio debug table is open (1 lid off, 2 spotted, 3 go down,
+    // 4 dig past halfway). Night plot: ?audio 1-3 fire cues, otherwise the still presets.
+    if (threats && nightMix?.shown) threats.trigger(n);
+    else if (audio && n <= 3) audio.trigger(n); else goStill(n);
   }
   if (e.code === 'Space') e.preventDefault();
 });
@@ -609,6 +616,11 @@ if (!NIGHT) document.getElementById('stillHint')?.remove(); // the still presets
 const tmp = new THREE.Vector3();
 function step(dt) {
   const p = player.pos, v = player.vel;
+  if (player.downed) { // caught (#93): flat on the ground until you get back up
+    v.x = 0; v.z = 0; v.y -= MOVE.gravity * dt; p.y += v.y * dt;
+    const gh = groundHeight(p.x, p.z); if (p.y <= gh) { p.y = gh; v.y = 0; player.grounded = true; }
+    return;
+  }
   if (player.mantle) { // short scripted climb out of the pit
     const m = player.mantle; m.t += dt / 0.3;
     const k = Math.min(1, m.t);
@@ -791,12 +803,12 @@ function updateHaulHud() {
   }
 }
 // The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
-// creature grave (?restless), Creature rising when its lid comes off.
+// creature grave (restless by default, ?calm for a body), Creature rising when its lid comes off.
 let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false;
 function digEvents() {
   if (!dig) return;
   const s = dig.state;
-  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress }); }
+  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature: graveOutcome('boss', 'body') === 'creature' }); }
   if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', outcome: graveOutcome('boss', 'body') });
   lastLid = s.lidOn;
 }
@@ -807,9 +819,10 @@ function frame(now) {
   if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
-  haul.setPry(keys.has('KeyE'));
+  haul.setPry(keys.has('KeyE') && !player.downed);
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); updateHaulHud();
   digEvents();
+  threats?.tick(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
   updateAudioLine();
@@ -827,5 +840,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { dig, digAgain, digView, canDig, canPry, audio, nightMix, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { dig, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
