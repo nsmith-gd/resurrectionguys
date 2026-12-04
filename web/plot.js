@@ -49,7 +49,7 @@ const VIEW = params.get('view'); // capture views: 'top' (orthographic plan) or 
 // ---------- renderer: low-res target + ordered-dither blit ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !params.has('lite'); // ?lite: no shadows, for automated checks on a software-GPU CI runner
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
