@@ -551,6 +551,27 @@ if (!NIGHT && dig && !params.has('mute')) {
     game: () => ({ digging: haul.isDigging(), prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
   });
 }
+// The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
+// file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the
+// who's-winning table, and ?audiodebug to open the table on load.
+const audioLine = document.getElementById('audioline');
+const audioBtn = document.getElementById('audiodebug');
+if (nightMix) {
+  audioBtn.hidden = false;
+  audioBtn.addEventListener('click', (e) => { e.stopPropagation(); nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); });
+  if (params.has('audiodebug')) { nightMix.toggle(true); audioBtn.classList.add('on'); }
+}
+let lastAudioLine = 0;
+function updateAudioLine(force) {
+  if (!audioLine) return;
+  const t = performance.now(); if (!force && t - lastAudioLine < 250) return; lastAudioLine = t;
+  const s = nightMix ? nightMix.status() : params.has('mute') ? { text: 'Audio: off (?mute in the address)', bad: false } : null;
+  audioLine.hidden = !s;
+  if (!s) return;
+  audioLine.textContent = s.text;
+  audioLine.classList.toggle('bad', s.bad);
+}
+updateAudioLine(true);
 
 // ---------- input ----------
 const keys = new Set();
@@ -559,7 +580,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
   if (e.code === 'KeyR' && !e.repeat) digAgain();
-  if (e.code === 'KeyM' && !e.repeat) nightMix?.toggle();
+  if (e.code === 'KeyM' && !e.repeat && nightMix) { nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); }
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
     // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
@@ -791,6 +812,7 @@ function frame(now) {
   digEvents();
   audio?.tick();
   nightMix?.tick(frameDt);
+  updateAudioLine();
   render();
   requestAnimationFrame(frame);
 }
