@@ -13,6 +13,7 @@ const DIRT := Color("#4b3324")    # dug earth, pit walls, spoil heaps
 const WOOD := Color("#83502c")    # coffins, lantern post, cart, wagon, shovel shaft
 const STONE := Color("#a3a8b0")   # headstones, boundary wall
 const CLOTH := Color("#e2d9c2")   # shrouds, sacks, crew shirts
+const GHOST := Color("#c4ece0")   # accent (#115): the ghost's pale veil and cold glow only
 
 const CUE_SIZE := 64
 ## Metres covered by one repeat of each cue (sets the grain size in the world).

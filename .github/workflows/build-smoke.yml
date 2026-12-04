@@ -194,6 +194,8 @@ jobs:
         run: node tests/vr.test.cjs
       - name: Night plot terrain (index.html?night) - slope to the church, wall bank, sunken path, level grave/wagon pads, 3-5 trees, walkable
         run: node tests/night-terrain.test.cjs
+      - name: Monster line-up (index.html?night&lineup) - ghoul, zombie, ghost beside the crew, static, keys 6/7/8, one accent colour
+        run: node tests/monster-lineup.test.cjs
       - name: Summary
         if: always()
         run: |

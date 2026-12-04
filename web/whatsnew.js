@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 115, change: 'Monster look-dev: open index.html?night&lineup to see the ghoul (hunched, long arms, low), the zombie (upright in ragged burial linen, crew height) and the ghost (pale, see-through, a faint cold glow) standing in a row beside a crewman by the open grave. They are still statues for now. Press 6, 7 or 8 to look at each one.',
+    note: 'Monster look-dev line-up: ghoul, zombie, ghost next to the crew.' },
   { ticket: 114, change: 'The night churchyard (index.html?night) is no longer a flat board: the ground rises gently toward the church, banks up under the wall, and the turf is lumpy. A worn dirt path runs from the wagon side to the foot of the grave, and bare, gnarled trees and a dark yew stand against the moonlit sky. You walk up and down the slope; the grave, stones and wagon stay level.',
     note: 'Gentle terrain and a few trees in the night plot.' },
   { ticket: 105, change: 'The look-dev night plot is in this same Play build: the start screen has a "Look-dev: night plot (with Enter VR)" button (and one back to Play). In the night plot, the Enter VR button at the bottom puts you in a VR headset at the crew\'s eye height: left stick walks where you look, right stick snap-turns, and fps shows on your left wrist. No headset: the button and a message say so, and the flat plot works as usual.',

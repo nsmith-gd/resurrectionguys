@@ -14,6 +14,7 @@ import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
 import { buildTerrain } from './night/terrain.js';
 import { bareTree, yewTree } from './night/trees.js';
+import { ghoul, zombie, ghost } from './night/monsters.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
 import { setupVR } from './xr.js';
 
@@ -510,6 +511,22 @@ const bodyGroup = new THREE.Group();
 }
 scene.add(bodyGroup);
 
+// ---------- monster look-dev line-up (#115): index.html?night&lineup ----------
+// Static blockout figures, no AI: a copy of the crew body for scale, then the ghoul, the zombie and the ghost, in a row
+// on the turf just north of the open grave, inside the lantern's pool. Keys 6/7/8 put the camera on each monster.
+const LINEUP = NIGHT && params.has('lineup');
+const lineup = [];
+if (LINEUP) {
+  const crew = bodyGroup.clone(); crew.name = 'crewStandIn'; crew.visible = true;
+  const row = [['crew', crew, Math.PI], ['ghoul', ghoul(), 0], ['zombie', zombie(), 0], ['ghost', ghost(), 0]];
+  row.forEach(([name, obj, ry], i) => {
+    const x = -3.4 + i * 1.15, z = pz0 - 1.55;
+    obj.position.set(x, terrain.heightAt(x, z), z); obj.rotation.y = ry; scene.add(obj);
+    if (name !== 'ghost') block(x - 0.3, x + 0.3, z - 0.3, z + 0.3, obj.position.y + 1.8); // you walk through the ghost
+    lineup.push({ name, x, z, obj });
+  });
+}
+
 const player = {
   pos: new THREE.Vector3(SPAWN[0], 0, SPAWN[1]), vel: new THREE.Vector3(), yaw: SPAWN[2], pitch: NIGHT ? -0.2 : -0.08,
   grounded: true, mantle: null,
@@ -674,6 +691,8 @@ addEventListener('keydown', (e) => {
     if (threats && nightMix?.shown) threats.trigger(n);
     else if (audio && n <= 3) audio.trigger(n); else goStill(n);
   }
+  const L = { Digit6: 1, Digit7: 2, Digit8: 3 }[e.code];
+  if (L && !e.repeat && LINEUP) goLineup(L);
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -819,6 +838,22 @@ function goStill(n) {
   setCam(s.cam); stillN = n;
   updateCamera();
 }
+// Line-up cameras (#115): 0 the whole row from the south-east, past the spoil heap; 6/7/8 (1-3) over the shoulder on
+// one monster from 1.5 m off to the south-east, on the turf clear of the grave and its heap. The crew stands a little
+// more than the camera's shoulder offset left of the line to the monster, so the camera sees it just right of the crew.
+function goLineup(i) {
+  const f = lineup[i]; if (!LINEUP || (i && !f)) return;
+  let x, z, yaw, pitch, cam;
+  if (i === 0) { x = -1.2; z = MOUND.cz + MOUND.rz - 0.2; yaw = Math.atan2(x - (lineup[0].x + lineup[3].x) / 2, z - lineup[0].z); pitch = -0.18; cam = 'fp'; }
+  else {
+    yaw = Math.PI / 4; pitch = -0.14; cam = 'ots';
+    const D = 1.5, side = OTS.right + 0.35, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    x = f.x - fx * D - rx * side; z = f.z - fz * D - rz * side;
+  }
+  player.pos.set(x, groundHeight(x, z), z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
+  player.mantle = null; player.grounded = true; player.jumped = false;
+  setCam(cam); updateCamera();
+}
 // P: hide the debug text, render a clean frame from the gameplay camera, save it as a PNG.
 function photo() {
   const hidden = ['hud', 'cross'].map((id) => document.getElementById(id)).filter(Boolean);
@@ -838,6 +873,7 @@ if (STILLS[STILL_PARAM]) {
   for (const id of ['hud', 'cross']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 }
 if (params.get('grey') === '1') applyLight({ valueCheck: true });
+if (LINEUP && !STILLS[STILL_PARAM]) goLineup(0);
 
 const readout = document.getElementById('readout');
 function updateReadout() {
@@ -972,5 +1008,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { terrain, trees, vr, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { terrain, trees, lineup, goLineup, camera, vr, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
