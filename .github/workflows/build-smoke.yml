@@ -186,6 +186,8 @@ jobs:
         run: node tests/whatsnew.test.cjs
       - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
         run: node tests/cue-links.test.cjs
+      - name: The Clinger (index.html?wheel=clinger) - leaps on, slows and drains you, Space / shovel / headstone / crewmate get it off
+        run: node tests/clinger.test.cjs
       - name: Summary
         if: always()
         run: |
