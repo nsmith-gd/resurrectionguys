@@ -3,8 +3,8 @@
 //
 // While it clings:   you walk at half speed, your steering drifts, you can't carry a body (you drop it), and it drains
 //                    you: 20 s on your back and you go down, as when the chaser catches you.
-// Solo escapes:      mash Space (a meter fills; it can't jump on your back so Space doesn't jump), swing the shovel
-//                    (left click, or a 'shovel:swing' event once #98 lands), or back hard into a headstone or wall.
+// Solo escapes:      mash Space (a meter fills; you can't jump with it on your back, so Space doesn't jump), swing the
+//                    shovel (#98: right-click or F, the 'shovel:swing' event), or back hard into a headstone or wall.
 // Knocked off:       it scuttles away and comes back for another go after 8 s, unless you're in the wagon light.
 // Co-op hook:        pullOff(byPos): another crew body pressing E within 1.5 m of you pulls it off at once. Host-side,
 //                    not wired to a second player yet (no networking this cycle).
@@ -55,7 +55,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
     st.phase = 'on'; st.meter = 0; st.drained = 0;
     player.clingSlow = CLINGER.slow; player.noJump = true; if (haul) haul.noGrab = true;
     if (haul?.isDragging()) haul.drop?.();
-    flash('It\'s on your back! Mash Space, swing the shovel, or back into a stone.', 3);
+    flash('It\'s on your back! Mash Space, swing the shovel (right-click / F), or back into a stone.', 3);
   }
   function knockOff(how) {
     if (st.phase !== 'on') return false;
@@ -71,10 +71,8 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
 
   // ---- solo escapes: input ----
   const onKey = (e) => { if (e.code === 'Space' && !e.repeat && st.phase === 'on') st.meter += CLINGER.mashAdd; };
-  const onSwing = () => { if (st.phase === 'on') knockOff('shovel'); };
-  const onMouse = (e) => { if (e.button === 0 && document.pointerLockElement === dom) onSwing(); };
+  const onSwing = ({ local = true } = {}) => { if (st.phase === 'on' && local) knockOff('shovel'); }; // your own swing: it's on your back
   addEventListener('keydown', onKey);
-  dom?.addEventListener('mousedown', onMouse);
 
   // ---- the HUD: the shake-off meter and how long until it drains you ----
   const hud = document.createElement('div');
@@ -141,7 +139,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
     hud.hidden = !on; vignette.hidden = !on;
     if (on) {
       meterEl.style.width = `${Math.min(100, st.meter / CLINGER.mashNeed * 100).toFixed(0)}%`;
-      drainEl.textContent = `or swing the shovel (click), or back hard into a stone · it drains you: down in ${Math.ceil(CLINGER.drainFor - st.drained)} s`;
+      drainEl.textContent = `or swing the shovel (right-click / F), or back hard into a stone · it drains you: down in ${Math.ceil(CLINGER.drainFor - st.drained)} s`;
     }
   }
 
@@ -150,7 +148,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
       if (outcome !== 'clinger') return;
       clearTimeout(pending); pending = setTimeout(spawn, CLINGER.leapDelay * 1000);
     }),
-    events.on('shovel:swing', onSwing), // the shovel swing (#98), when it lands
+    events.on('shovel:swing', onSwing), // the shovel swing (#98)
   ];
 
   return {
@@ -167,6 +165,6 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
         meter: st.meter, drained: st.drained, retryIn: st.phase === 'flee' || st.phase === 'wait' ? Math.max(0, CLINGER.retryAfter - (clock() - st.offAt)) : 0, escapes: [...st.escapes] } : null;
     },
     spawn,
-    dispose() { offs.forEach((o) => o()); clearTimeout(pending); removeEventListener('keydown', onKey); dom?.removeEventListener('mousedown', onMouse); hud.remove(); vignette.remove(); scene.remove(g); },
+    dispose() { offs.forEach((o) => o()); clearTimeout(pending); removeEventListener('keydown', onKey); hud.remove(); vignette.remove(); scene.remove(g); },
   };
 }

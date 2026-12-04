@@ -7,13 +7,18 @@
 //   Chaser    a green post that rises out of the coffin 2.4 s after a restless grave's lid comes off (creature), climbs
 //             out for 1.5 s, then trots at you at 3 m/s. Within 0.9 m it catches you: you go down (crew:down) and
 //             it sinks back into the soil. It gives up after 45 s.
+//   Shovel    (#98) right-click or F swings the shovel in a short arc in front of you (1 s cooldown). A hit on the chaser
+//             knocks it back 3 m and stuns it for 3 s (it slumps, then gets back up); the third hit sends it back into the
+//             soil for good (chaser:gone). Every swing fires shovel:swing { origin, dir, reach, half } for other monsters
+//             (a Clinger to knock loose, a Mimic to wake early) to listen to. Host-side: a client sends 'swing'.
 //   Down      you can't move for 8 s (a countdown in the middle of the screen), then you get back up (crew:up).
 // trigger(n): debug keys, only while the audio debug table is open: 1 lid off, 2 spotted, 3 go down, 4 dig past halfway.
 import * as THREE from 'three';
 import { gameEvents } from './events.js';
 
 export const STAND_IN = { chaserSpeed: 3.0, chaserDelay: 2.4, climb: 1.5, giveUp: 45, catchAt: 0.9, coneLen: 9, coneHalf: Math.PI / 6,
-  spotCooldown: 10, downFor: 8, watchSpeed: 1.4 };
+  spotCooldown: 10, downFor: 8, watchSpeed: 1.4,
+  swingCooldown: 1.0, swingReach: 2.3, swingHalf: Math.PI * 0.33, knockback: 3.0, knockTime: 0.25, stun: 3.0, hitsToBanish: 3, sinkTime: 1.2 };
 // His beat: a loop clockwise from the south-west corner seen from above: east along the path in front of the gate,
 // north up the east side, west behind the back row, south down the west side.
 export const PATROL = [[-12, 6], [12, 6], [12, -13], [-12, -13]];
@@ -66,8 +71,9 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   let chaserMesh = null;
   function spawnChaser() {
     chaserGone();
-    chaserMesh ||= post(0x6f9a52, 1.4);
-    const c = { x: coffin[0], z: coffin[2], y: coffin[1], born: clock() };
+    if (!chaserMesh) { chaserMesh = post(0x6f9a52, 1.4); chaserMesh.rotation.order = 'YXZ'; } // yaw, then tip over backwards
+    chaserMesh.rotation.x = 0;
+    const c = { x: coffin[0], z: coffin[2], y: coffin[1], born: clock(), hits: 0, knock: null, stunUntil: 0, sink: null };
     st.chaser = c; chaserMesh.visible = true;
     events.emit('chaser:spawn', { id: 'stand-in', getPos: () => [c.x, c.y + 0.8, c.z], standIn: true });
   }
@@ -80,6 +86,29 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     const c = st.chaser; if (!c) return;
     const p = player.pos, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
     const age = now - c.born;
+    if (c.sink) { // banished: keels over and sinks into the soil
+      const k = Math.min(1, (now - c.sink.t0) / STAND_IN.sinkTime);
+      chaserMesh.rotation.x = 1.35;
+      chaserMesh.position.set(c.x, c.sink.y - 1.6 * k, c.z);
+      if (k >= 1) chaserGone();
+      return;
+    }
+    if (c.knock) { // flying back from a hit
+      const k = Math.min(1, (now - c.knock.t0) / STAND_IN.knockTime), e = 1 - (1 - k) * (1 - k);
+      c.x = c.knock.x0 + (c.knock.x1 - c.knock.x0) * e; c.z = c.knock.z0 + (c.knock.z1 - c.knock.z0) * e;
+      c.y = groundHeight(c.x, c.z) + Math.sin(Math.PI * k) * 0.5;
+      chaserMesh.rotation.x = 1.35 * e;
+      if (k >= 1) c.knock = null;
+      chaserMesh.position.set(c.x, c.y, c.z);
+      return;
+    }
+    if (now < c.stunUntil) { // slumped on its back; climbs up again in the last 0.6 s
+      const left = c.stunUntil - now;
+      chaserMesh.rotation.x = 1.35 * Math.min(1, left / 0.6);
+      c.y = groundHeight(c.x, c.z); chaserMesh.position.set(c.x, c.y, c.z);
+      return;
+    }
+    chaserMesh.rotation.x = 0;
     if (age < STAND_IN.climb) c.y = coffin[1] + (groundHeight(c.x, c.z) - coffin[1]) * (age / STAND_IN.climb); // rising out of the coffin
     else if (age > STAND_IN.giveUp) { chaserGone(); return; }
     else if (d < STAND_IN.catchAt && !st.down) { chaserGone(); goDown(); return; }
@@ -88,6 +117,35 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
       c.y = groundHeight(c.x, c.z);
     }
     chaserMesh.position.set(c.x, c.y, c.z); chaserMesh.rotation.y = Math.atan2(-dx, -dz);
+  }
+
+  // ---- the shovel (#98): host-side; a client sends 'swing' and the host calls this for that player ----
+  let lastSwing = -99;
+  /** Swing from `who` (default: the local player). Returns null on cooldown, else { hit, hits, banished }. */
+  function swing(who = player) {
+    const now = clock();
+    if (st.down || now - lastSwing < STAND_IN.swingCooldown) return null;
+    lastSwing = now;
+    const origin = [who.pos.x, who.pos.y + 1.2, who.pos.z], dir = [-Math.sin(who.yaw), 0, -Math.cos(who.yaw)];
+    events.emit('shovel:swing', { origin, dir, reach: STAND_IN.swingReach, half: STAND_IN.swingHalf, local: who === player });
+    const c = st.chaser, res = { hit: false, hits: c ? c.hits : 0, banished: false };
+    if (!c || c.sink || c.knock || now - c.born < STAND_IN.climb) return res;
+    const dx = c.x - who.pos.x, dz = c.z - who.pos.z, d = Math.hypot(dx, dz);
+    const ang = Math.acos(Math.max(-1, Math.min(1, (dx * dir[0] + dz * dir[2]) / (d || 1))));
+    if (d > STAND_IN.swingReach || (d > 0.4 && ang > STAND_IN.swingHalf)) return res;
+    c.hits++; res.hit = true; res.hits = c.hits;
+    events.emit('chaser:hit', { id: 'stand-in', hits: c.hits, pos: [c.x, c.y + 0.8, c.z] });
+    if (c.hits >= STAND_IN.hitsToBanish) {
+      c.sink = { t0: now, y: c.y }; res.banished = true;
+      flash('Back into the soil with you!', 2.5);
+    } else {
+      const ux = d > 1e-3 ? dx / d : dir[0], uz = d > 1e-3 ? dz / d : dir[2];
+      c.knock = { t0: now, x0: c.x, z0: c.z, x1: c.x + ux * STAND_IN.knockback, z1: c.z + uz * STAND_IN.knockback };
+      c.stunUntil = now + STAND_IN.knockTime + STAND_IN.stun;
+      c.born += STAND_IN.knockTime + STAND_IN.stun; // a stun doesn't eat into its hunting time
+      flash(`Whack! (${c.hits}/${STAND_IN.hitsToBanish})`, 1.5);
+    }
+    return res;
   }
 
   // ---- you go down, and get back up after 8 s ----
@@ -146,10 +204,14 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   };
 
   return {
-    tick, flash, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
+    tick, swing, flash, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
+    /** A monster is up and about (the swing prompt shows). */
+    get monsterUp() { const c = st.chaser; return !!c && !c.sink && clock() - c.born >= STAND_IN.climb * 0.5; },
+    get swingReady() { return clock() - lastSwing >= STAND_IN.swingCooldown; },
     dispose: () => { offs.forEach((o) => o()); clearTimeout(pendingChaser); },
     get state() {
-      return { watch: st.watch ? { x: st.watch.x, z: st.watch.z, yaw: st.watch.yaw } : null, chaser: st.chaser ? { x: st.chaser.x, z: st.chaser.z, age: clock() - st.chaser.born } : null,
+      return { watch: st.watch ? { x: st.watch.x, z: st.watch.z, yaw: st.watch.yaw } : null, chaser: st.chaser ? { x: st.chaser.x, z: st.chaser.z, age: clock() - st.chaser.born, hits: st.chaser.hits,
+        stunned: !!st.chaser.knock || clock() < st.chaser.stunUntil, sinking: !!st.chaser.sink } : null,
         down: st.down ? { left: st.down.until - clock() } : null };
     },
     _debug: { st, spawnChaser, goDown, getUp },

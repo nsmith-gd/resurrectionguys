@@ -21,6 +21,8 @@ export const gameEvents = {
 export const RESTLESS = !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('calm'));
 // ?wheel=<outcome> forces what the boss's grave holds (#100: ?wheel=clinger), for checks of one monster at a time,
 // until the roulette dig wheel (#96) rolls it for real. A forced outcome wins over ?calm and the restless default.
-export const WHEEL = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('wheel')) || null;
+const WHEEL_NAMES = { chaser: 'creature' }; // ?wheel=chaser is the creature that climbs out and hunts you
+const wheelParam = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('wheel')) || null;
+export const WHEEL = wheelParam ? WHEEL_NAMES[wheelParam] || wheelParam : null;
 /** What a grave holds. Gameplay passes its own roll; a restless boss's grave holds a creature. */
 export function graveOutcome(grave, rolled = 'body') { return grave === 'boss' && WHEEL ? WHEEL : RESTLESS && grave === 'boss' ? 'creature' : rolled; }

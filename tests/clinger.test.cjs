@@ -1,6 +1,6 @@
 // The Clinger (#100): index.html?wheel=clinger, dig the marked grave out and pry the lid: it leaps on your back.
 // Checks: it clings (half speed, no jump, you drop the body), Space-mashing shakes it off, it comes back after 8 s,
-// backing into a headstone scrapes it off, a shovel click knocks it off, a crewmate's pull (host hook) takes it off,
+// backing into a headstone scrapes it off, a shovel swing (F) knocks it off, a crewmate's pull (host hook) takes it off,
 // and left on for its drain time it puts you down (crew:down). Also: chaser:spawn carries kind 'clinger'.
 // Run: node tests/clinger.test.cjs [--shots .ballast/media/t100]
 const { chromium } = require('playwright');
@@ -90,10 +90,8 @@ const server = http.createServer((req, res) => {
     // 3. Shovel swing (left click).
     check(await until(page, () => rg.clinger.state.phase === 'on', 10), 'it re-clings again');
     await page.evaluate(() => { rg.player.yaw = 0; rg.player.pitch = 0; });
-    const locked = await page.evaluate(() => document.pointerLockElement === document.querySelector('canvas'));
-    if (locked) { await page.mouse.down(); await page.mouse.up(); }
-    else await page.evaluate(() => import('./web/game/events.js').then(({ gameEvents }) => gameEvents.emit('shovel:swing', {})));
-    check(await until(page, () => rg.clinger.state.phase === 'flee', 1) && (await page.evaluate(() => rg.clinger.state.escapes.at(-1))) === 'shovel', `a shovel swing knocks it off (${locked ? 'left click' : 'shovel:swing event: no pointer lock here'})`);
+    await page.keyboard.press('KeyF'); // the shovel swing (#98): right-click or F
+    check(await until(page, () => rg.clinger.state.phase === 'flee', 1) && (await page.evaluate(() => rg.clinger.state.escapes.at(-1))) === 'shovel', 'a shovel swing (F) knocks it off');
 
     // 4. Co-op hook: a crewmate pressing E next to you.
     check(await until(page, () => rg.clinger.state.phase === 'on', 10), 'and re-clings');
