@@ -82,9 +82,11 @@ const serve = () => new Promise((res) => {
   }
   // Space with no direction is still a plain jump (no climb out).
   await page.evaluate((P) => { rg.player.mantle = null; rg.player.pos.set(P.cx, -P.depth, P.cz); rg.player.vel.set(0, 0, 0); rg.player.grounded = true; }, P);
-  // Hold it a moment, as a player does: a bare press can go down and up between two frames on a slow runner.
-  await page.waitForTimeout(100); await page.keyboard.down('Space'); await page.waitForTimeout(150); await page.keyboard.up('Space');
+  // Hold Space until the jump starts (up to 2 s), as a player does: a short tap can fall between two frames on a slow
+  // software-rendered CI run, where one frame can take longer than 150 ms.
+  await page.waitForTimeout(100); await page.keyboard.down('Space');
   const rose = await page.waitForFunction((P) => rg.player.pos.y > -P.depth + 0.1, P, { timeout: 2000, polling: 16 }).then(() => true, () => false);
+  await page.keyboard.up('Space');
   const landed = await page.waitForFunction((P) => rg.player.grounded && rg.player.pos.y < -P.depth + 0.05, P, { timeout: 3000, polling: 50 }).then(() => true, () => false);
   check(rose && landed, `Space alone in the grave is a plain jump (left the floor ${rose}, landed back on it ${landed})`);
 
