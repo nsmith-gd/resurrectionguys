@@ -592,7 +592,7 @@ function swingShovel() {
 }
 function updateShovel(dt) {
   if (swingPromptEl) {
-    const up = !!threats && threats.monsterUp && !player.downed;
+    const up = !!threats && (threats.monsterUp || clinger?.state?.phase === 'on') && !player.downed; // a Clinger on your back too (#100)
     swingPromptEl.hidden = !up;
     if (up) swingPromptEl.classList.toggle('cool', !threats.swingReady);
   }
@@ -607,6 +607,14 @@ function updateShovel(dt) {
   if (swingT > SWING_TIME + 0.12) swingT = -1;
 }
 
+// The Clinger (#100): out of the boss's grave when it holds one (?wheel=clinger); onto your back, shake it off.
+let clinger = null;
+if (threats) {
+  const { setupClinger, CLINGER } = await import('./game/clinger.js');
+  CLINGER.wagonLight = threats.STAND_IN.lightRadius; // one wagon light (#99's ring on the ground) for every monster
+  clinger = setupClinger({ scene, player, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, wagon: [WAGON.cx, 0, WAGON.cz], dom: renderer.domElement, haul,
+    goDown: threats._debug.goDown, isDown: () => !!threats.state.down, firstPerson: () => camMode === 'fp', flash: threats.flash });
+}
 // The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
 // file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the
 // who's-winning table, and ?audiodebug to open the table on load.
@@ -692,12 +700,12 @@ function step(dt) {
   const fwd = tmp.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const wish = new THREE.Vector3(fwd.x * f + -fwd.z * r, 0, fwd.z * f + fwd.x * r);
   if (wish.lengthSq() > 1) wish.normalize();
-  wish.multiplyScalar((sprint ? MOVE.sprint : MOVE.walk) * (haul.isDragging() ? 1 - haul.dragPenalty : 1));
+  wish.multiplyScalar((sprint ? MOVE.sprint : MOVE.walk) * (haul.isDragging() ? 1 - haul.dragPenalty : 1) * (player.clingSlow ?? 1)); // half speed with the Clinger on (#100)
   const a = (player.grounded ? MOVE.accelGround : MOVE.accelAir) * dt;
   const dvx = wish.x - v.x, dvz = wish.z - v.z, dl = Math.hypot(dvx, dvz);
   if (dl > 0) { const s = Math.min(1, a / dl); v.x += dvx * s; v.z += dvz * s; }
 
-  if (player.grounded && keys.has('Space')) { v.y = MOVE.jump; player.grounded = false; player.jumped = true; }
+  if (player.grounded && keys.has('Space') && !player.noJump) { v.y = MOVE.jump; player.grounded = false; player.jumped = true; }
   v.y -= MOVE.gravity * dt;
 
   // Climb out: in the pit, off the floor after a jump, pushing into a wall.
@@ -714,7 +722,11 @@ function step(dt) {
   }
 
   p.x += v.x * dt; p.z += v.z * dt; p.y += v.y * dt;
+  const bx = p.x, bz = p.z;
   collide(p);
+  // Backing hard into a headstone or wall (#100: scrapes the Clinger off): a wall shoved you forward while you moved backwards.
+  const px = p.x - bx, pz = p.z - bz, back = -(v.x * fwd.x + v.z * fwd.z);
+  if (px * px + pz * pz > 1e-8 && px * fwd.x + pz * fwd.z > 0.7 * Math.hypot(px, pz) && back > 0) player.scrape = { at: performance.now() / 1000, speed: back };
   const gh = groundHeight(p.x, p.z);
   if (p.y <= gh) { // land, or step up small rises (spoil heap)
     p.y = gh; if (v.y < 0) v.y = 0; player.grounded = true; player.jumped = false;
@@ -829,7 +841,7 @@ function eyeRay() {
   const dir = new THREE.Vector3(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
   const head = new THREE.Vector3(p.x, p.y + BODY.eye, p.z);
   const origin = camera.position.clone().addScaledVector(dir, Math.max(0, head.sub(camera.position).dot(dir)));
-  return { origin, dir, vel: player.vel };
+  return { origin, dir, vel: player.vel, feet: player.pos, yaw: player.yaw };
 }
 const deliveredEl = document.getElementById('delivered'), crossEl = document.getElementById('cross');
 // R or the "Dig again" button (shown once the body is in the wagon): put the grave, lid and body
@@ -884,7 +896,7 @@ let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : f
 function digEvents() {
   if (!dig) return;
   const s = dig.state;
-  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature: graveOutcome('boss', 'body') === 'creature' }); }
+  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature: ['creature', 'clinger'].includes(graveOutcome('boss', 'body')) }); }
   if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', outcome: graveOutcome('boss', 'body') });
   lastLid = s.lidOn;
 }
@@ -898,7 +910,7 @@ function frame(now) {
   haul.setPry(keys.has('KeyE') && !player.downed);
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digTiming?.update(frameDt); updateHaulHud();
   digEvents();
-  if (playing) threats?.tick(frameDt);
+  if (playing) { threats?.tick(frameDt); clinger?.tick(frameDt); }
   updateShovel(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
@@ -917,5 +929,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   blockers, MOVE, layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

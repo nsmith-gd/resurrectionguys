@@ -300,7 +300,7 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   };
 
   return {
-    tick, swing, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
+    tick, swing, flash, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
     /** A monster is up and about (the swing prompt shows). */
     get monsterUp() { const c = st.chaser; return !!c && !c.sink && clock() - c.born >= STAND_IN.climb * 0.5; },
     get swingReady() { return clock() - lastSwing >= STAND_IN.swingCooldown; },
