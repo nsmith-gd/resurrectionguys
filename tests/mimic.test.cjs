@@ -155,7 +155,9 @@ const server = http.createServer((req, res) => {
     check(B.spawn, 'B: chaser:spawn fires with kind: mimic');
     await sleep(400); await shot(page, '5-bust-climbs-out.png');
     check(await until(page, () => rg.mimic.state.phase === 'grab', 10), 'B: it comes for you and grabs you');
+    await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 5; }); // hold the bite while the picture is taken
     await shot(page, '6-grabbed.png');
+    await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 3; });
     for (let i = 0; i < 16 && (await page.evaluate(() => rg.mimic.state.phase)) === 'grab'; i++) { await page.keyboard.press('Space'); await sleep(40); }
     check(await until(page, () => rg.mimic.state.phase === 'stunned', 1), 'B: mashing Space throws it down');
     check(await page.evaluate(() => !rg.threats.state.down), 'B: and you are still on your feet');
@@ -168,8 +170,9 @@ const server = http.createServer((req, res) => {
 
     // ---------- C: it wakes in your arms after its carry time ----------
     page = await open('C');
-    await page.evaluate(() => { rg.mimic._debug.st.wakeAt = 4.5; });
+    await page.evaluate(() => { rg.mimic._debug.st.wakeAt = 60; });
     check(await page.evaluate(() => T.haulOut()), 'C: you haul it out');
+    await page.evaluate(() => { const st = rg.mimic._debug.st; st.wakeAt = st.carried + 2; }); // wakes 2 s from now (10-15 s in the game)
     const woke = await until(page, () => rg.mimic.state.phase === 'grab', 5);
     check(woke && (await page.evaluate(() => !rg.haul.isDragging())), 'C: after its carry time it wakes up in your arms and grabs you');
     const wake = await page.evaluate(() => [rg.mimic.MIMIC.wakeMin, rg.mimic.MIMIC.wakeMax]);
