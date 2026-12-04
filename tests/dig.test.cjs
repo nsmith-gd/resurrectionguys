@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => {
       // Click helpers: good = wait for the marker to reach the middle of the gold zone; mash = click the moment you can.
       T.rig = () => rg.haul.rig;
-      T.good = () => { for (let i = 0; i < 600; i++) { const r = T.rig(); if (r && r.active && r.swing === 0 && r.t >= r.zone + rg.dig.p.zoneW / 2) break; T.run(1 / 60); } rg.haul.shovel(); T.run(1 / 60); return rg.haul.lastShovel; };
+      T.good = () => { for (let i = 0; i < 600; i++) { const r = T.rig(); if (r && r.active && r.swing === 0 && rg.dig.inZone(r) && r.t >= r.zone + rg.dig.p.zoneW / 2) break; T.run(1 / 60); } rg.haul.shovel(); T.run(1 / 60); return rg.haul.lastShovel; };
       T.mash = () => { for (let i = 0; i < 600; i++) { const r = T.rig(); if (r && r.active && r.swing === 0) break; T.run(1 / 60); } rg.haul.shovel(); T.run(1 / 60); return rg.haul.lastShovel; };
       T.timeTo = (how) => { let n = 0; const t0 = performance.now(); let secs = 0;
         while (!rg.dig.done && n < 200) { const before = rg.dig.state.progress; const steps0 = T._steps; T[how](); n++; } return n; };
@@ -132,7 +132,7 @@ const server = http.createServer((req, res) => {
         T.atRim(); let frames = 0, clicks = 0;
         while (!rg.dig.done && frames < 60 * 120) {
           const r = r0();
-          if (r && r.active && r.swing === 0 && (how === 'mash' || r.t >= r.zone + zw / 2)) { rg.haul.shovel(); clicks++; }
+          if (r && r.active && r.swing === 0 && (how === 'mash' || (rg.dig.inZone(r) && r.t >= r.zone + zw / 2))) { rg.haul.shovel(); clicks++; }
           T.run(1 / 60); frames++;
         }
         return { secs: frames / 60, clicks };
@@ -152,7 +152,7 @@ const server = http.createServer((req, res) => {
     // A real-time player: watches the marker each frame and clicks in the gold (one mistimed click first, to show it).
     await page.evaluate(() => new Promise((done) => { let first = true;
       const tick = () => { const r = rg.haul.rig, zw = rg.dig.p.zoneW;
-        if (r && r.active && r.swing === 0 && (first ? r.t > 0.1 && r.t < r.zone - 0.05 : r.t >= r.zone + zw / 2)) { rg.haul.shovel(); first = false; }
+        if (r && r.active && r.swing === 0 && (first ? r.t > 0.1 && r.t < r.zone - 0.05 : rg.dig.inZone(r) && r.t >= r.zone + zw / 2)) { rg.haul.shovel(); first = false; }
         if (rg.dig.done) setTimeout(done, 1200); else requestAnimationFrame(tick); };
       requestAnimationFrame(tick); }));
     const real = (Date.now() - t0) / 1000 - 1.2;
