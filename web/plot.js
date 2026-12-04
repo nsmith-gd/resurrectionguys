@@ -402,20 +402,22 @@ function digClick() {
 const digView = dig ? makeDigView(dig) : null;
 
 // ---------- dig: who can dig, and the view of the sim's state ----------
-// In reach: standing within 1.3 m of the grave's edge (or in it) and the crosshair on the grave or its rim.
+// In reach (#73): by where you stand, not where the crosshair points.
+//  - standing on/over the grave (or down in it): digs whichever way you face;
+//  - within DIG_REACH m of its edge (rim, either end, the spoil-heap side): digs when roughly facing the grave;
+//  - never while looking up at the sky.
+const DIG_REACH = 1.7, DIG_FACING = Math.cos(THREE.MathUtils.degToRad(80));
 function canDig(eye) {
   if (!dig || dig.done) return false;
   const p = player.pos, ddx = Math.max(Math.abs(p.x - PIT.cx) - PIT.hx, 0), ddz = Math.max(Math.abs(p.z - PIT.cz) - PIT.hz, 0);
-  if (Math.hypot(ddx, ddz) > 1.3) return false;
-  if (eye.dir.y > -0.05) return false;
-  // Aim: the view ray crosses the grave's footprint at the turf line or at the current dirt level.
-  const over = (y) => {
-    const t = (y - eye.origin.y) / eye.dir.y;
-    if (t < 0 || t > 4.5) return false;
-    const hx = eye.origin.x + eye.dir.x * t, hz = eye.origin.z + eye.dir.z * t;
-    return Math.abs(hx - PIT.cx) < PIT.hx + 0.6 && Math.abs(hz - PIT.cz) < PIT.hz + 0.6;
-  };
-  return over(dig.moundH() * 0.5) || over(dig.fillTop() ?? 0);
+  const dist = Math.hypot(ddx, ddz);
+  if (dist > DIG_REACH || eye.dir.y > 0.45) return false;
+  if (dist < 0.05) return true; // over the grave
+  // Facing: the flat look direction within 80° of the nearest point of the grave's edge.
+  const nx = THREE.MathUtils.clamp(p.x, PIT.cx - PIT.hx, PIT.cx + PIT.hx) - p.x, nz = THREE.MathUtils.clamp(p.z, PIT.cz - PIT.hz, PIT.cz + PIT.hz) - p.z;
+  const lx = eye.dir.x, lz = eye.dir.z, ll = Math.hypot(lx, lz);
+  if (ll < 1e-3) return true; // looking straight down
+  return (lx * nx + lz * nz) / (ll * dist) >= DIG_FACING;
 }
 // Crack the lid (#63): hold E standing at the rim (within 1 m of the hole) or down in the pit.
 function canPry() {

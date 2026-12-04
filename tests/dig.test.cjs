@@ -176,6 +176,30 @@ const server = http.createServer((req, res) => {
     await page.close();
   }
 
+  // ---- #73: dig from wherever you'd stand at the grave, looking ahead, not only aiming down ----
+  {
+    const { page, errors } = await open('');
+    const r = await page.evaluate(() => {
+      const P = rg.player, L = rg.layout.PIT, H = rg.dig.heap;
+      const at = (x, z, yaw, pitch = -0.1) => { P.pos.set(x, rg.groundHeight(x, z), z); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = pitch; P.mantle = null; rg.updateCamera(); return rg.canDig(rg.eyeRay()); };
+      // yaw 0 faces -z, PI faces +z, PI/2 faces -x.
+      return {
+        overAhead: at(L.cx, L.cz, 0, 0), overSide: at(L.cx + L.hx * 0.6, L.cz, Math.PI / 2, -0.2), overAway: at(L.cx, L.cz, Math.PI, 0),
+        nearRim: at(L.cx, L.cz + L.hz + 0.5, 0), farRim: at(L.cx, L.cz - L.hz - 0.5, Math.PI), endRim: at(L.cx + L.hx + 0.6, L.cz, Math.PI / 2),
+        onHeap: at(H.cx, H.cz, Math.PI), rimFacingAway: at(L.cx, L.cz + L.hz + 0.5, Math.PI), tooFar: at(L.cx, L.cz + L.hz + 3, 0),
+        skyward: at(L.cx, L.cz, 0, 1.0),
+        dug: (() => { at(L.cx, L.cz, 0, 0); for (let i = 0; i < 120; i++) { T.run(1 / 60); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); } return rg.dig.state.progress; })(),
+      };
+    });
+    check(r.overAhead && r.overSide && r.overAway, `standing over the grave digs whichever way you face (${r.overAhead}/${r.overSide}/${r.overAway})`);
+    check(r.nearRim && r.farRim && r.endRim, `digs from either long side and the end, facing the grave, looking ahead (${r.nearRim}/${r.farRim}/${r.endRim})`);
+    check(r.onHeap, 'digs standing on the spoil-heap side');
+    check(!r.rimFacingAway && !r.tooFar && !r.skyward, `no dig facing away, 3 m off, or looking at the sky (${r.rimFacingAway}/${r.tooFar}/${r.skyward})`);
+    check(r.dug > 0.05, `clicking in time over the grave, looking ahead, digs (${Math.round(r.dug * 100)}% in 2 s)`);
+    check(errors.length === 0, `no page errors (${errors.join('; ')})`);
+    await page.close();
+  }
+
   // ---- ?dig=fast: a few clicks in real time ----
   {
     const { page, errors } = await open('?dig=fast', shots ? { recordVideo: { dir: shots, size: { width: 960, height: 540 } } } : {});
