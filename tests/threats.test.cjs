@@ -94,6 +94,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await S(() => window.rg.dig.setHeld('test', false));
   await sleep(1200);
   let R = await rows(); show('past halfway', R);
+  // The stirring clip (#119) is sparse scratches and one knock: listen for up to 4 s rather than one sample, which can
+  // fall in a quiet gap.
+  for (let i = 0; i < 20 && !heard(R, 'stirring'); i++) { await sleep(200); R = await rows(); }
   check((await st()).knocking && heard(R, 'stirring'), 'past halfway the coffin knocks (Coffin stirring)');
   check((await st()).winner === 4, `Coffin stirring (rank 4) wins over the dig noise (${(await st()).winner})`);
   await shot('1_dig_past_halfway_knocking.png');

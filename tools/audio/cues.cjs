@@ -28,7 +28,7 @@ module.exports = [
     licence: 'CC0 1.0 (Wigglesworth, naturenotesuk, RutgerMuller on Freesound). No credit required.' },
   { rank: 5, cue: 'Watchman approaching', tier: 2, carry: '35 m (flame hiss within 15 m)',
     files: ['tier2/watchman_footsteps_loop.ogg', 'tier2/watchman_lantern_hiss.ogg'],
-    hear: 'Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his lantern's flame hiss once he is within 15 m.',
+    hear: 'Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his lantern\'s flame hiss once he is within 15 m.',
     link: 'pos=10.5,-11.5&yaw=3.1416&pitch=0', gym: 'rank=5',
     licence: 'CC0 1.0 (kyles, RealSquink, megashroom, Ihaksi on Freesound). No credit required.' },
   { rank: 6, cue: 'Crewmate down', tier: 3, carry: '50 m (+ organ sting for everyone)',
