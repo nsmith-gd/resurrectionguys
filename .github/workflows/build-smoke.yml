@@ -158,6 +158,10 @@ jobs:
         run: node tests/dig.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
         run: node tests/lid.test.cjs
+      - name: Churchyard haul (index.html) - drop and re-grab, deliver, Dig again, deliver again
+        run: |
+          node tests/wagon-delivery.test.cjs
+          node tests/haul-passes.test.cjs
       - name: Summary
         if: always()
         run: |

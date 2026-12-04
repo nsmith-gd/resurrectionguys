@@ -429,6 +429,8 @@ function makeDigView(dig) {
   return {
     lid, coffin: g,
     get flip() { return flip; },
+    /** Dig again: lid back on the coffin, fill and mounds redrawn from the sim. */
+    reset() { flip = -1; shown = -1; lid.position.copy(lidRest); lid.rotation.set(0, 0, 0); },
     update(dt = 0) {
       const s = dig.state;
       if (s.lidOn) { // creaking up: the lid lifts a little and rocks while it's pried
@@ -541,6 +543,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
+  if (e.code === 'KeyR' && !e.repeat) digAgain();
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
     // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
@@ -722,9 +725,20 @@ function eyeRay() {
   return { origin, dir, vel: player.vel };
 }
 const deliveredEl = document.getElementById('delivered'), crossEl = document.getElementById('cross');
+// R or the "Dig again" button (shown once the body is in the wagon): put the grave, lid and body
+// back for another pass. The delivered count is kept. Grave and lid systems listen for
+// 'rg:reset-grave' on window and restore their own state.
+const digAgainEl = document.getElementById('digagain');
+digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); renderer.domElement.requestPointerLock?.(); });
+function digAgain() {
+  haul.resetPass();
+  digView?.reset();
+  dispatchEvent(new CustomEvent('rg:reset-grave'));
+}
 const digBarEl = document.getElementById('dig'), digFillEl = document.getElementById('digfill'), digLabelEl = document.getElementById('diglabel');
 function updateHaulHud() {
   if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
+  if (digAgainEl) digAgainEl.hidden = !haul.body.delivered;
   const eye = eyeRay(), digNow = !!dig && !dig.done && (haul.isDigging() || canDig(eye));
   if (crossEl) crossEl.className = haul.isDragging() || haul.isDigging() ? 'hold' : haul.canGrab(eye) || digNow ? 'can' : '';
   const pryNow = !!dig && dig.canPry && canPry();
@@ -774,5 +788,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { dig, digView, canDig, canPry, audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { dig, digAgain, digView, canDig, canPry, audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

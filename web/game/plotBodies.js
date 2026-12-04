@@ -52,7 +52,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   // Wagon: solid under the deck, deck, side boards, head and tail boards.
   const { bedW: bw, bedL: bl, bedH: h } = WAGON;
   const W = (x, y, z, hx, hy, hz) => addStaticBox(world, { x: WAGON.cx + x, y, z: WAGON.cz + z }, { x: hx, y: hy, z: hz });
-  W(0, (h - 0.04) / 2, 0, bw / 2 - 0.1, (h - 0.04) / 2, bl / 2 - 0.25);
+  W(0, (h - 0.04) / 2, 0, bw / 2, (h - 0.04) / 2, bl / 2 - 0.25); // flush with the deck: no lip for a lifted body to snag under
   W(0, h, 0, bw / 2, 0.04, bl / 2);
   for (const sx of [-1, 1]) W(sx * (bw / 2 - 0.025), h + 0.24, 0, 0.025, 0.2, bl / 2);
   W(0, h + 0.31, bl / 2 - 0.025, bw / 2, 0.275, 0.025);
@@ -128,6 +128,17 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
       return !!(hit && hit.collider.userData?.ragdoll && !hit.collider.userData.ragdoll.locked);
     },
     resetBody() { system.release(ME); body.reset(spawn.pos, spawn.rot); },
+    /** Another pass: the body back on the coffin lid in the grave, delivered count kept. */
+    resetPass() {
+      system.release(ME); wantGrab = false; wantPry = false;
+      delivery.undeliver(body);
+      body.reset(spawn.pos, spawn.rot);
+      if (dig) { // the yard's grave: fill it in, lid on, the body back in the closed coffin
+        dig.reset();
+        buried = true; body.lock();
+        for (const m of view.meshes) m.visible = false;
+      } else body.wake();
+    },
   };
   return api;
 }
