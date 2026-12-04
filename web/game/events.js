@@ -19,5 +19,10 @@ export const gameEvents = {
 // The boss's grave is restless by default (#93): it holds a creature, so digging it knocks past halfway and the lid
 // lets it out. ?calm keeps a plain body grave (for checks of the dig and haul on their own).
 export const RESTLESS = !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('calm'));
+// ?wheel=<outcome> forces what the boss's grave holds (#100: ?wheel=clinger), for checks of one monster at a time,
+// until the roulette dig wheel (#96) rolls it for real. A forced outcome wins over ?calm and the restless default.
+const WHEEL_NAMES = { chaser: 'creature' }; // ?wheel=chaser is the creature that climbs out and hunts you
+const wheelParam = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('wheel')) || null;
+export const WHEEL = wheelParam ? WHEEL_NAMES[wheelParam] || wheelParam : null;
 /** What a grave holds. Gameplay passes its own roll; a restless boss's grave holds a creature. */
-export function graveOutcome(grave, rolled = 'body') { return RESTLESS && grave === 'boss' ? 'creature' : rolled; }
+export function graveOutcome(grave, rolled = 'body') { return grave === 'boss' && WHEEL ? WHEEL : RESTLESS && grave === 'boss' ? 'creature' : rolled; }
