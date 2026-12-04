@@ -125,6 +125,10 @@ try {
   foreach ($f in $sounds) {
     if (-not (Test-Path (Join-Path $Builds "assets\audio\$f"))) { Fail "sound missing from builds: assets/audio/$f (listed in web\game\nightMix.js or web\audio.js)" }
   }
+  # The churchyard's reverb (#123, web\game\space.js) and the gym's Old pass files (assets\audio\cycle4\).
+  foreach ($f in @('space\churchyard_ir.ogg', 'cycle4\tier4\bell_toll.ogg')) {
+    if (-not (Test-Path (Join-Path $Builds "assets\audio\$f"))) { Fail "sound missing from builds: assets/audio/$f (#123: the reverb / the audio gym's Old pass)" }
+  }
 } catch { Fail "Could not copy the browser game into builds: $($_.Exception.Message)" }
 if ($Config -eq 'Web') { Write-Host 'BUILD OK: builds/index.html (browser game only)' -ForegroundColor Green; exit 0 }
 
