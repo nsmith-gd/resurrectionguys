@@ -26,6 +26,8 @@ window.RG_WHATSNEW = [
     note: 'Roulette dig wheel: the spin digs the grave and its landing decides the coffin.' },
   { ticket: 100, change: 'New monster, the Clinger: a grave can hold a small hunched thing that leaps onto your back. While it clings you walk at half speed, your steering drifts, you drop any body and it drains you (20 s and you\'re down). Mash Space, swing the shovel (right-click or F), or back hard into a headstone or wall to get it off; it comes back after 8 s unless you\'re in the wagon light. See it with ?wheel=clinger.',
     note: 'A social monster: alone you shake it off, with a mate they just pull it off you.' },
+  { ticket: 99, change: 'Escape: the creature runs a little slower than your sprint. Break its line of sight (a headstone, the wall or the wagon between you) for 4 s and it loses you: a ? shows over it while it searches, then it sinks back. Or run to the ring of lantern light round the wagon: it won\'t step in, and gives up after 6 s.',
+    note: 'A way to escape the monsters.' },
   { ticket: 98, change: 'Fight back: right-click (or F) swings your shovel. Hit the creature and it flies back about 3 m and lies stunned for 3 s; the third hit sends it back into the soil for good. A prompt shows while a monster is up.',
     note: 'A way to combat the monsters.' },
   { ticket: 93, change: 'The night has threats you can hear: the marked grave knocks once you dig past halfway, cracking the lid lets a creature out that hunts you, a watchman walks his rounds with a lantern (step into its light and he raises the alarm), and getting caught knocks you down for 8 s. Add ?calm for a plain body grave.',
