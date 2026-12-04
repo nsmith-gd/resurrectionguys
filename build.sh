@@ -21,7 +21,7 @@ rm -rf builds/web builds/assets builds/gyms && cp index.html swatches.html build
 # The sounds: only the .ogg files under assets/audio (not Godot's .import sidecars), same folders.
 mkdir -p builds/assets/audio && (cd assets/audio && find . -name '*.ogg' | tar -cf - -T -) | (cd builds/assets/audio && tar -xf -)
 printf "window.RG_BUILD = { version: '%s', sha: '%s', built: '%s' };\n" "$VERSION" "$SHA" "$(date -u +%FT%TZ)" > builds/build-info.js
-for f in index.html build-info.js web/plot.js web/vendor/three.module.min.js web/vendor/rapier.es.js gyms/audio.html; do [ -f "builds/$f" ] || fail "browser game file missing from builds: $f"; done
+for f in index.html build-info.js web/plot.js web/vendor/three.module.min.js web/vendor/rapier.es.js gyms/audio.html gyms/lookdev.html; do [ -f "builds/$f" ] || fail "browser game file missing from builds: $f"; done
 # Every sound the game loads (web/game/nightMix.js FILES, web/audio.js FILES and HORSE) must be in the build, by name.
 HORSE_DIR="$(grep -oE 'assets/audio/tier[0-9]+/\$\{n\}' web/audio.js | head -n1 | cut -d/ -f3)"
 SOUNDS="$( { grep -ohE "tier[0-9]+/[A-Za-z0-9_]+\.ogg" web/game/nightMix.js web/audio.js

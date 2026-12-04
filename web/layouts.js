@@ -131,6 +131,7 @@ export function buildLayout(L, ctx) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
     const turf = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    turf.userData.lookdev = 'terrain'; // the look-dev gym's terrain toggle (#117)
     add(turf, { collide: false, cast: false });
   }
   // Trodden dirt round the open grave (the night plot's dirt plot, cut down to the dig's footprint).
@@ -260,7 +261,8 @@ export function buildLayout(L, ctx) {
     if (kind === 5) block(x - 0.1, x + 1.6, z - 0.55, z + 0.55, y + top); else block(x - r, x + r, z - r, z + r, y + top);
   }
 
-  // ---- trees: dark conifers, round yews, bare old trees ----
+  // ---- trees: dark conifers, round yews, bare old trees (tagged for the look-dev gym's trees toggle, #117) ----
+  const before = new Set(scene.children);
   for (const [x, z, kind, s] of L.trees) {
     const y = h(x, z);
     if (kind === 'conifer') {
@@ -283,6 +285,7 @@ export function buildLayout(L, ctx) {
     block(x - r, x + r, z - r, z + r, y + 4 * s);
   }
 
+  for (const o of scene.children) if (!before.has(o)) o.userData.lookdev = 'trees';
   // A steep pitched roof: ridge along 'x' or 'z', length along the ridge, span across it, rise above the eaves.
   function roof(x, y, z, length, span, rise, along, m) {
     const sh = new THREE.Shape(); sh.moveTo(-span / 2, 0); sh.lineTo(span / 2, 0); sh.lineTo(0, rise); sh.closePath();

@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 117, change: 'Look-dev gym with the VR budget, in the browser build: open gyms/lookdev.html next to the game. It shows fps, frame time against the 90 fps line (scene drawn twice, once per eye), draw calls and triangles, with Desktop / VR-light, terrain / trees / monster switches, the layout picker and lantern and moon sliders.',
+    note: 'I couldn\'t find the VR budget view.' },
   { ticket: 116, change: 'Three full 20-grave churchyard layouts at night, walkable: A tight rows round the church, B an old yard on a slope with yews and bare trees, C a walled square with a lychgate and the wagon out on the lane. Open the night plot (?night) and click the layout buttons at the bottom left (Esc frees the mouse), or open ?night&layout=a, b or c. Keys 1-4 jump to the stills.',
     note: 'More of the yard itself: three layout options to choose from.' },
   { ticket: 107, change: 'No voice when a body comes out of the coffin: the old lid clatter, which rang like someone saying "twenty-six", is gone for good. Cracking the lid now plays only the nail squeal and then a heavy wooden thunk, and the build checks that sound for anything voice-like.',
