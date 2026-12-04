@@ -80,17 +80,13 @@
   #diglabel { background: rgba(0,0,0,.5); padding: 1px 6px; }
   #dig[hidden] { display: none; }
   /* Shovel timing meter (#67): click while the marker is in the gold. */
-  #digmeter { position: relative; height: 16px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.5); margin: 2px 0 5px; }
-  #digmeter[hidden] { display: none; }
-  #digmeter i { position: absolute; top: 0; bottom: 0; display: block; }
-  #digmeter .zone { background: rgba(242,161,68,.45); }
-  #digmeter .perf { background: #f2a144; }
-  #digmark { width: 4px; margin-left: -2px; top: -4px !important; bottom: -4px !important; background: #e2d9c2; box-shadow: 0 0 0 1px #000; }
-  #digmeter.hot #digmark { background: #fff; box-shadow: 0 0 6px #f2a144; }
-  #digmeter.stumble { opacity: .45; } #digmeter.stumble #digmark { background: #c0504a; }
-  #digjudge { position: absolute; left: 50%; top: -48px; font: bold 16px monospace; white-space: nowrap; text-shadow: 1px 1px 0 #000; pointer-events: none; }
-  #digjudge[hidden] { display: none; }
-  #digjudge.perfect { color: #ffd27a; } #digjudge.good { color: #f2a144; } #digjudge.miss { color: #c0504a; }
+  #digwheel { position: fixed; right: 7%; top: 50%; transform: translateY(-50%); width: 240px; height: 250px; pointer-events: none; z-index: 5; }
+  #digwheel[hidden] { display: none; }
+  #wheelbanner { position: fixed; left: 50%; top: 26%; transform: translate(-50%,-50%); z-index: 10; font: 800 46px system-ui, sans-serif; letter-spacing: 1px; text-shadow: 0 3px 8px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
+  #wheelbanner[hidden] { display: none; }
+  #wheelbanner.win { color: #ffd27a; } #wheelbanner.bust { color: #c9c3ba; } #wheelbanner.creature { color: #ff5a4a; }
+  #wheelbanner.mimic { color: #ffd27a; animation: mimicwobble .4s ease-in-out infinite alternate; } /* #101: "Body?" */
+  @keyframes mimicwobble { from { transform: translate(-50%,-50%) rotate(-7deg) scale(1); } to { transform: translate(-50%,-50%) rotate(7deg) scale(1.08); } }
 </style>
 <script>
 // Boot screen + error panel. Plain (non-module) script, so it still runs when the game's
@@ -142,7 +138,7 @@
   }
   function start() {
     if (state !== 'ready') return;
-    var c = document.querySelector('canvas');
+    var c = document.querySelector('canvas:not(#digwheel)'); // the game's canvas, not the dig wheel's
     boot.hidden = true; started = true;
     // The game's own canvas click handler locks the mouse (and starts audio).
     if (c) c.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -200,8 +196,8 @@
 <div id="swingprompt" hidden><b>Right-click</b>: swing shovel <span style="opacity:.6">(or F)</span></div>
 <button id="digagain" hidden>Dig again (R)</button>
 <div id="mixer" hidden></div>
-<div id="dig" hidden><div class="bar"><div id="digfill"></div></div><div id="digmeter" hidden><i class="zone"></i><i class="perf"></i><i id="digmark"></i></div><span id="diglabel"></span><div id="digjudge" hidden></div></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> in time at the marked grave to dig, hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
+<div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div><div id="wheelbanner" hidden></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> at the marked grave to spin the dig wheel (click again to nudge it), hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
 <button id="audiodebug" hidden>Audio debug (M)</button>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div><div id="whatsnew"></div></div>
 <div id="version"></div>

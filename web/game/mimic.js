@@ -1,6 +1,6 @@
 // The Mimic (#101): a monster that looks like a normal body (the same ragdoll) until it wakes up.
-// Comes out of the boss's grave when what it holds is 'mimic' (?wheel=mimic until the dig wheel #96 rolls it); the
-// result reads "Body?" with a wobble.
+// The dig wheel (#96) lands on it like any outcome (?wheel=mimic forces it); its segment and result read "Body?", and
+// the result banner wobbles (index.html #wheelbanner.mimic).
 //
 // Carried:     now and then it twitches: the body jolts and your view jerks. After 10-15 s of carrying it wakes.
 // Woken:       it grabs you. Mash Space to throw it down; otherwise after 3 s it bites and you go down (crew:down).
@@ -37,15 +37,6 @@ export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, i
   const centre = () => body.byName.pelvis.rb.translation();
   const pos = () => st.phase === 'chase' || st.phase === 'grab' ? [st.x, 1, st.z] : (({ x, y, z }) => [x, y, z])(centre());
 
-  // ---- "Body?" with a wobble: the stand-in for the wheel's result until #96 ----
-  const label = document.createElement('div');
-  label.id = 'mimiclabel'; label.textContent = 'Body?';
-  label.style.cssText = 'position:fixed;left:50%;top:22%;z-index:9;font:700 34px Georgia,serif;color:#f3e6c8;text-shadow:0 2px 8px #000;pointer-events:none;animation:mimicwobble .45s ease-in-out infinite alternate';
-  const css = document.createElement('style');
-  css.textContent = '@keyframes mimicwobble { from { transform: translateX(-50%) rotate(-7deg) scale(1) } to { transform: translateX(-50%) rotate(7deg) scale(1.08) } }';
-  document.head.append(css); label.hidden = true; document.body.append(label);
-  let labelUntil = 0;
-
   // ---- grip HUD ----
   const hud = document.createElement('div');
   hud.id = 'mimichud';
@@ -57,7 +48,6 @@ export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, i
   const rand = (a, b) => a + Math.random() * (b - a);
   function begin() {
     st.phase = 'asleep'; st.carried = 0; st.whacks = 0; st.twitches = 0; st.wakeAt = rand(MIMIC.wakeMin, MIMIC.wakeMax); st.nextTwitch = rand(MIMIC.twitchMin, MIMIC.twitchMax);
-    labelUntil = now + 3.5; label.hidden = false;
   }
   function twitch() {
     st.twitches++;
@@ -123,7 +113,6 @@ export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, i
 
   function tick(dt) {
     now += dt;
-    label.hidden = now > labelUntil;
     const p = player.pos;
     if (st.phase === 'asleep') {
       if (haul.isDragging()) {
@@ -161,7 +150,7 @@ export function setupMimic({ scene, player, haul, groundHeight, wagon, goDown, i
   return {
     tick, MIMIC, whack,
     get state() { return st.phase ? { phase: st.phase, carried: st.carried, wakeAt: st.wakeAt, twitches: st.twitches, whacks: st.whacks, meter: st.meter, busts: st.busts, pos: pos() } : null; },
-    _debug: { st, grab, twitch, label },
-    dispose() { offs.forEach((o) => o()); removeEventListener('keydown', onKey); label.remove(); hud.remove(); css.remove(); scene.remove(g); },
+    _debug: { st, grab, twitch },
+    dispose() { offs.forEach((o) => o()); removeEventListener('keydown', onKey); hud.remove(); scene.remove(g); },
   };
 }

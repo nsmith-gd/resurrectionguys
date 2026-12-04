@@ -83,8 +83,12 @@ const server = http.createServer((req, res) => {
     await page.evaluate(HELPERS);
     await page.click('#boot .card'); await sleep(500);
     // Dig it out and pry the lid, as a player does.
-    await page.evaluate(() => { window.__clk = setInterval(() => { rg.digTiming.update(0.016); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); });
+    // Dig as a player does since #96: click to spin the dig wheel (?wheel=mimic makes it land there), aiming along the link first.
+    await page.evaluate(() => { rg.player.yaw = 1.5708; rg.player.pitch = -0.35; window.__clk = setInterval(() => { if (!rg.dig.spinning && !rg.dig.done) rg.digClick(); }, 16); });
     const dug = await until(page, () => rg.dig.done, 40); await page.evaluate(() => clearInterval(window.__clk));
+    // The wheel's result banner, while it shows.
+    page.__banner = await page.evaluate(() => { const b = document.getElementById('wheelbanner'); return { shown: !b.hidden, text: b.textContent, cls: b.className, anim: getComputedStyle(b).animationName }; });
+    if (label === 'A') await shot(page, '0-wheel-says-body.png');
     await page.keyboard.down('KeyE'); const pried = await until(page, () => !rg.dig.state.lidOn, 15); await page.keyboard.up('KeyE');
     check(dug && pried, `${label}: the marked grave digs out and the lid comes off`);
     return page;
@@ -102,10 +106,10 @@ const server = http.createServer((req, res) => {
   try {
     // ---------- A: twitches, two whacks, then it's a plain body worth +1 ----------
     let page = await open('A', true);
-    const A = await page.evaluate(() => ({ phase: rg.mimic.state?.phase, label: !document.getElementById('mimiclabel').hidden && document.getElementById('mimiclabel').textContent,
-      anim: getComputedStyle(document.getElementById('mimiclabel')).animationName, ev: window.__ev.find((e) => e.n === 'lid:open')?.outcome, buried: rg.haul.buried }));
+    const A = await page.evaluate(() => ({ phase: rg.mimic.state?.phase, ev: window.__ev.find((e) => e.n === 'lid:open')?.outcome, buried: rg.haul.buried }));
     check(A.phase === 'asleep' && !A.buried, `A: a body lies in the coffin (the Mimic, asleep: ${A.phase})`);
-    check(A.label === 'Body?' && A.anim === 'mimicwobble', `A: the result reads "Body?" with a wobble (${A.label}, ${A.anim})`);
+    const bn = page.__banner;
+    check(bn.shown && bn.text === 'Body?' && bn.anim === 'mimicwobble', `A: the wheel's result reads "Body?" with a wobble (${JSON.stringify(bn)})`);
     check(A.ev === 'mimic', 'A: lid:open says mimic');
     await shot(page, '1-body-question.png');
     check(await page.evaluate(() => T.haulOut()), 'A: you pick it up and haul it out of the grave');
@@ -114,12 +118,12 @@ const server = http.createServer((req, res) => {
     const tw = await page.evaluate(async () => {
       const yaws = []; let jerks = 0, last = rg.player.yaw; const t0 = performance.now(), before = rg.mimic.state.twitches;
       const L = rg.layout, x = L.GRAVE.cx + 4, z = L.GRAVE.cz + 3;
-      const walking = T.walkTo(x, z, -0.3, 7000);
-      while (performance.now() - t0 < 7000) { await new Promise((r) => setTimeout(r, 16)); }
+      const walking = T.walkTo(x, z, -0.3, 6000);
+      while (performance.now() - t0 < 15000 && rg.mimic.state.twitches - before < 2) { await new Promise((r) => setTimeout(r, 16)); } // game time runs slow on a slow page
       await walking;
-      return { twitches: rg.mimic.state.twitches - before, carrying: rg.haul.isDragging(), ev: window.__ev.filter((e) => e.n === 'mimic:twitch').length };
+      return { twitches: rg.mimic.state.twitches - before, secs: (performance.now() - t0) / 1000, carrying: rg.haul.isDragging(), ev: window.__ev.filter((e) => e.n === 'mimic:twitch').length };
     });
-    check(tw.twitches >= 2 && tw.ev >= 2, `A: carried for 7 s it twitches now and then (${tw.twitches} twitches, mimic:twitch fired ${tw.ev} times)`);
+    check(tw.twitches >= 2 && tw.ev >= 2, `A: carried about, it twitches now and then (${tw.twitches} twitches in ${tw.secs.toFixed(1)} s, mimic:twitch fired ${tw.ev} times)`);
     check(tw.carrying, 'A: you can keep carrying it through the twitches');
     // The view jerks: a twitch nudges your yaw and pitch.
     const jerk = await page.evaluate(() => { const y = rg.player.yaw, p = rg.player.pitch; rg.mimic._debug.twitch(); return [rg.player.yaw - y, rg.player.pitch - p]; });
@@ -157,11 +161,12 @@ const server = http.createServer((req, res) => {
     check(await until(page, () => rg.mimic.state.phase === 'grab', 10), 'B: it comes for you and grabs you');
     await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 5; }); // hold the bite while the picture is taken
     await shot(page, '6-grabbed.png');
-    await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 3; });
+    await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 8; }); // time to mash on a slow test page (3 s in the game)
     for (let i = 0; i < 16 && (await page.evaluate(() => rg.mimic.state.phase)) === 'grab'; i++) { await page.keyboard.press('Space'); await sleep(40); }
     check(await until(page, () => rg.mimic.state.phase === 'stunned', 1), 'B: mashing Space throws it down');
     check(await page.evaluate(() => !rg.threats.state.down), 'B: and you are still on your feet');
     await shot(page, '7-thrown-down.png');
+    await page.evaluate(() => { rg.mimic.MIMIC.biteAfter = 3; });
     check(await until(page, () => rg.mimic.state.phase === 'grab', 12), 'B: it gets up and grabs you again');
     check(await until(page, () => !!rg.threats.state.down, 4.5), 'B: left alone it bites: you go down');
     check(await page.evaluate(() => window.__ev.some((e) => e.n === 'crew:down')), 'B: crew:down fires');

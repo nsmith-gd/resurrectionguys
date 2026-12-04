@@ -10,6 +10,8 @@
 window.RG_WHATSNEW = [
   { ticket: 101, change: 'New monster, the Mimic: a grave can hold what looks like a body ("Body?"). Carry it and now and then it twitches (the body jolts, your view jerks); after 10-15 s in your arms it wakes and grabs you: mash Space to throw it down or it bites and you\'re down. Dropping it in the wagon before it\'s dead is a bust: it climbs out and chases. Two shovel swings put it down for good, and then it counts +1. See it with ?wheel=mimic.',
     note: 'A body that wakes when you carry it; watch your mate\'s load for twitches.' },
+  { ticket: 96, change: 'Digging is a roulette wheel: click at the marked grave to spin it, and the dirt comes out while it spins (about 7 s). Where it stops is what\'s in the coffin: Body, Loot (+1 bonus), Empty, or a punishment (Chaser, Clinger, or a "Body?" that is really a Mimic). Click again while it spins to nudge it to a stop sooner.',
+    note: 'Roulette dig wheel: the spin digs the grave and its landing decides the coffin.' },
   { ticket: 100, change: 'New monster, the Clinger: a grave can hold a small hunched thing that leaps onto your back. While it clings you walk at half speed, your steering drifts, you drop any body and it drains you (20 s and you\'re down). Mash Space, swing the shovel (right-click or F), or back hard into a headstone or wall to get it off; it comes back after 8 s unless you\'re in the wagon light. See it with ?wheel=clinger.',
     note: 'A social monster: alone you shake it off, with a mate they just pull it off you.' },
   { ticket: 98, change: 'Fight back: right-click (or F) swings your shovel. Hit the creature and it flies back about 3 m and lies stunned for 3 s; the third hit sends it back into the soil for good. A prompt shows while a monster is up.',
@@ -19,7 +21,7 @@ window.RG_WHATSNEW = [
   { ticket: 92, change: 'Sound is on by default. A line under the controls says whether it is running and how many sound files loaded (red if something is wrong), and an Audio debug (M) button shows what is playing.',
     note: 'I can\'t hear anything / is the sound on?' },
   { ticket: 88, change: 'The Windows game\'s props have real shapes: rounded and cross headstones, a coursed stone wall, a plank wagon with spoked wheels, a framed lantern, a lumpy spoil heap.', note: 'Low-poly shape pass on the props.' },
-  { ticket: 67, change: 'Digging is a timing minigame: click in time with the marker to shovel. Good timing digs faster; a miss pulls out less.', note: 'Hold a button and wait for ages; add a little timing minigame, casino-style.' },
+  { ticket: 67, change: 'Digging was a timing minigame (click in time with the marker); the roulette wheel (#96) replaces it.', note: 'Hold a button and wait for ages; add a little timing minigame, casino-style.' },
   { ticket: 70, change: 'Running over or standing on a body no longer launches you into the air (Windows game; the browser version never had this bug).', note: 'Cart/body physics launching the player.' },
   { ticket: 73, change: 'Dig from wherever you stand at the grave: on top of it, either side, either end or the spoil heap, looking ahead. No more aiming the crosshair down at the dirt.',
     note: 'Digging only worked from the dirt pile; standing over the grave did nothing.' },

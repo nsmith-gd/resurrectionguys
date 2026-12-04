@@ -169,6 +169,8 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     events.on('lid:open', ({ outcome }) => {
       if (outcome !== 'creature') return;
       clearTimeout(pendingChaser);
+      // A Chaser off the dig wheel (#96), or a restless grave dug without the wheel, climbs out. (The Clinger is
+      // web/game/clinger.js, #100, and the Mimic web/game/mimic.js, #101: lid:open outcomes 'clinger' and 'mimic'.)
       pendingChaser = setTimeout(spawnChaser, STAND_IN.chaserDelay * 1000);
     }),
   ];

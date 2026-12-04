@@ -16,10 +16,19 @@ const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); 
 // What "doing what the doc says" means for each rank, and how we know the cue is playing.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (page, fn, secs, arg) => { for (let t = 0; t < secs * 10; t++) { if (await page.evaluate(fn, arg)) return true; await sleep(100); } return false; };
-// Dig as a player does since #67: click when the timing marker is in the gold zone. The helper also moves the marker
-// on in real time (as at a smooth frame rate): on a slow CI runner a frame can take seconds, and the marker jumps.
-const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clicks ||= { tries: 0, got: 0 }; window.__clk = setInterval(() => { rg.digTiming.update(0.016); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') { __clicks.tries++; if (rg.digClick()) __clicks.got++; } }, 16); }, on);
-const digTo = async (page, frac) => { await clicker(page, true); const ok = await until(page, (f) => f >= 1 ? rg.dig.done : rg.dig.state.progress > f, 90, frac); await clicker(page, false); return ok; };
+// Dig as a player does since #96: click to spin the dig wheel (again whenever it has stopped and the grave isn't dug).
+// The link's yaw/pitch face the grave; aim that way again first, as a player at the grave would (the view can be nudged
+// by the mouse when it locks on a slow runner). __why keeps the reason a click didn't dig, for the failure line.
+const clicker = (page, on) => page.evaluate((v) => {
+  clearInterval(window.__clk); if (!v) return;
+  const q = new URLSearchParams(location.search); if (q.has('yaw')) rg.player.yaw = +q.get('yaw'); if (q.has('pitch')) rg.player.pitch = +q.get('pitch');
+  window.__clk = setInterval(() => {
+    if (rg.dig.spinning || rg.dig.done) return;
+    const r = rg.digClick(), P = rg.player;
+    if (!r) window.__why = { canDig: rg.canDig(rg.eyeRay()), dragging: rg.haul.isDragging(), downed: !!P.downed, yaw: +P.yaw.toFixed(2), pitch: +P.pitch.toFixed(2), x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2) };
+  }, 16);
+}, on);
+const digTo = async (page, frac) => { await clicker(page, true); const ok = await until(page, (f) => f >= 1 ? rg.dig.done : rg.dig.state.progress > f, 30, frac); await clicker(page, false); return ok; };
 const digOut = (page) => digTo(page, 1);
 const pry = async (page) => { await page.keyboard.down('KeyE'); const ok = await until(page, () => !rg.dig.state.lidOn, 15); await page.keyboard.up('KeyE'); return ok; }; // hold E, as the player does
 const PLAYS = {
@@ -31,7 +40,7 @@ const PLAYS = {
   5: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'watch' && r.inRange), 30),
   6: async (p) => { for (let i = 0; i < 8; i++) { await p.keyboard.press('Digit3'); if (await until(p, () => rg.nightMix.state.downed > 0, 1)) return true; } return false; },
   7: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.state.winner === 7, 3),
-  8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 60); await clicker(p, false); return ok; }, // the first in-time stroke can take a while on a slow CI runner
+  8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 20); await clicker(p, false); return ok; }, // the first stroke can take a while on a slow CI runner
   10: async (p) => until(p, () => rg.nightMix.state.started && rg.nightMix.state.winner === 10, 6),
 };
 
@@ -46,28 +55,21 @@ const server = http.createServer((req, res) => {
   for (const c of CUES) {
     for (const f of c.files) check(fs.existsSync(path.join(ROOT, 'assets/audio', f)), `${c.cue}: file assets/audio/${f} exists`);
     if (!c.link) { check(c.rank === 9 || c.rank === null, `${c.cue}: no build link (gym only)`); continue; }
-    // One retry on a fresh page: on the shared CI runner a page now and then never lands a dig stroke (also seen on main).
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-      const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(`${base}/index.html?${c.link}&lite`); // &lite: no shadows, so a software-GPU CI runner keeps a usable frame rate
-      await page.waitForFunction(() => window.RGBoot && window.RGBoot.state === 'ready' && window.rg, null, { timeout: 40000, polling: 100 });
-      const at = await page.evaluate(() => [rg.player.pos.x, rg.player.pos.z]);
-      const q = new URLSearchParams(c.link);
-      if (q.has('pos') && attempt === 1) { const [x, z] = q.get('pos').split(',').map(Number); check(Math.hypot(at[0] - x, at[1] - z) < 0.6, `rank ${c.rank} ${c.cue}: link puts you at (${x}, ${z}) (at ${at.map((v) => v.toFixed(1))})`); }
-      await page.click('#boot .card'); // first click starts play and the sound
-      await page.waitForTimeout(800);
-      let ok = false;
-      try { ok = await PLAYS[c.rank](page); } catch (e) { errors.push(e.message); }
-      const why = await page.evaluate(() => JSON.stringify({ prog: rg.dig?.state.progress, lidOn: rg.dig?.state.lidOn, keyE: rg.keys.has('KeyE'), win: rg.audio?.state.winning, mix: rg.nightMix?.state.winner, d: rg.audio?.state.dist,
-        canDig: rg.canDig?.(rg.eyeRay()), yaw: +rg.player.yaw.toFixed(2), pitch: +rg.player.pitch.toFixed(2), pos: [rg.player.pos.x, rg.player.pos.y, rg.player.pos.z].map((v) => +v.toFixed(2)),
-        drag: rg.haul?.isDragging(), down: !!rg.player.downed, timing: rg.digTiming && { x: +rg.digTiming.x.toFixed(2), locked: rg.digTiming.locked, last: rg.digTiming.last?.q }, clicks: window.__clicks }));
-      await page.close();
-      if (!ok && attempt === 1) { console.log(`  note  rank ${c.rank}: no luck on the first page, trying a fresh one (${why})`); continue; }
-      check(!!ok, `rank ${c.rank} ${c.cue}: plays from index.html?${c.link} (${why})`);
-      check(errors.length === 0, `rank ${c.rank}: no page errors (${errors.join('; ')})`);
-      break;
-    }
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}/index.html?${c.link}`);
+    await page.waitForFunction(() => window.RGBoot && window.RGBoot.state === 'ready' && window.rg, null, { timeout: 40000, polling: 100 });
+    const at = await page.evaluate(() => [rg.player.pos.x, rg.player.pos.z]);
+    const q = new URLSearchParams(c.link);
+    if (q.has('pos')) { const [x, z] = q.get('pos').split(',').map(Number); check(Math.hypot(at[0] - x, at[1] - z) < 0.6, `rank ${c.rank} ${c.cue}: link puts you at (${x}, ${z}) (at ${at.map((v) => v.toFixed(1))})`); }
+    await page.click('#boot .card'); // first click starts play and the sound
+    await page.waitForTimeout(800);
+    let ok = false;
+    try { ok = await PLAYS[c.rank](page); } catch (e) { errors.push(e.message); }
+    const why = await page.evaluate(() => JSON.stringify({ prog: rg.dig?.state.progress, lidOn: rg.dig?.state.lidOn, keyE: rg.keys.has('KeyE'), win: rg.audio?.state.winning, mix: rg.nightMix?.state.winner, d: rg.audio?.state.dist, click: window.__why }));
+    check(!!ok, `rank ${c.rank} ${c.cue}: plays from index.html?${c.link} (${why})`);
+    check(errors.length === 0, `rank ${c.rank}: no page errors (${errors.join('; ')})`);
+    await page.close();
   }
   // Gym links pick the cue's button and play it on the first click.
   const g = await browser.newPage({ viewport: { width: 1280, height: 900 } });
