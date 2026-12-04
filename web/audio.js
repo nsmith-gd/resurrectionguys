@@ -38,8 +38,8 @@ const FILES = {
   wind: ['assets/audio/tier4/wind_loop.ogg'],
   bell: ['assets/audio/tier4/bell_toll.ogg'],
 };
-// The wagon horse is a set of one-shots (snorts, harness jingles, a sigh, a hoof shift) played at random.
-const HORSE = ['horse_snort_1', 'horse_snort_2', 'horse_snort_3', 'horse_harness_1', 'horse_harness_2', 'horse_sigh', 'horse_hoof_shift']
+// The wagon horse is a set of quiet one-shots (a hoof shift, harness clinks) played at random (#122: no snorts, no sigh).
+const HORSE = ['horse_harness_1', 'horse_harness_2', 'horse_hoof_shift']
   .map((n) => `assets/audio/tier4/${n}.ogg`);
 const CARRY = { stirring: 8, rising: 40, hunting: 30, huntFast: 10, footsteps: 35, hiss: 15, alarm: 60, down: 50, bell: 80, horse: 25 };
 const RANK = { hunting: 1, alarm: 2, rising: 3, stirring: 4, watch: 5, down: 6, bed: 10 };
@@ -339,7 +339,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     let nearDown = 99;
     for (const d of st.downed.values()) { const dp = d.getPos(); setPos(d.pan, dp); nearDown = Math.min(nearDown, Math.hypot(p.x - dp[0], p.z - dp[2])); }
     st.dist.down = nearDown;
-    // Horse: a random snort / jingle / sigh / hoof shift every 4-9 s.
+    // Horse: a random hoof shift / harness clink every 4-9 s.
     if (now > st.nextHorse) { const set = nodes.horseSet; play(set[Math.floor(Math.random() * set.length)], nodes.horsePan, { gain: 0.8 }); st.nextHorse = now + 4 + Math.random() * 5; }
     // Bell.
     if (now > st.nextBell) { play(nodes.bell, nodes.bellPan, { gain: 1 }); st.nextBell += 60; }

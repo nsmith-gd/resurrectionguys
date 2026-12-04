@@ -9,7 +9,13 @@
 //   Lid crack          rank 7  the pry squeal while E is held at the coffin, then the heavy thunk and dust as the lid comes off; 30 m
 //   Dig noise          rank 8  a shovel sound on every timed stroke (#67) plus breathing while you dig the marked grave; 20 m.
 //                              The breathing runs on for a few seconds after you stop: you're still out of breath
-//   Night bed          rank 10 wind and owls everywhere, the bell from the church tower (80 m), the horse at the wagon (25 m)
+//   Night bed          rank 10 wind and owls everywhere, the bell from the church tower (80 m), the horse at the wagon (25 m),
+//                              the lychgate creaking at the gate in the late phase (40 m). Under it, the rising night (#122):
+//                              the phase loop, everywhere, ducked with the bed (it must never cover a dig). The phase moves on
+//                              one step every N graves opened (lid:open; N = MIX.phaseEvery, ?phaseEvery=N), shown in the readout
+//   Per phase (#122):  early: sparse crickets, a distant owl now and then; mid: one cricket thinning out, the wind up in the
+//                      yews; late: no crickets, wind, a far-off dog, the lychgate creak; dawn: first birds far off and a far,
+//                      in-tune cockerel, loud enough to read as the threat it is. The horse only shifts a hoof and clinks.
 // The threat cues hang off game events (web/game/events.js), fired by the gameplay or its stand-in actors
 // (web/game/threats.js): dig:progress, lid:open, chaser:spawn/gone, watchman:spawn/spotted, crew:down/up.
 // The churchyard space (#123, web/churchyardSpace.js): every placed cue pans in 3D (HRTF), falls off with the inverse
@@ -35,10 +41,21 @@ export const CUES = [
   { id: 'down', r: 6, name: 'Crewmate down', carry: 50, where: 'at the downed body' },
   { id: 'lid', r: 7, name: 'Lid crack', carry: 30, where: 'the coffin in the marked grave' },
   { id: 'dig', r: 8, name: 'Dig noise', carry: 20, where: 'the marked grave' },
-  { id: 'bed', r: 10, name: 'Night bed: wind + owls', carry: Infinity, where: 'everywhere' },
+  { id: 'bed', r: 10, name: 'Night bed: wind + owls + the rising night', carry: Infinity, where: 'everywhere' },
   { id: 'bell', r: 10, name: 'Night bed: church bell', carry: 80, where: 'the church tower, north beyond the fence' },
   { id: 'horse', r: 10, name: 'Night bed: wagon horse', carry: 25, where: 'the wagon in the gate' },
+  { id: 'gate', r: 10, name: 'Night bed: lychgate creak', carry: 40, where: 'the gate' },
 ];
+/** The rising night (#122), in order. The phase moves on one step every MIX.phaseEvery graves opened. */
+export const PHASES = ['early', 'mid', 'late', 'dawn'];
+/** Per phase: the wind's level, whether the owls call, the lychgate's creak gap (s) or null. */
+export const PHASE_MIX = {
+  early: { wind: 0.35, owls: true, creak: null },
+  mid: { wind: 1.0, owls: false, creak: null },
+  late: { wind: 1.6, owls: false, creak: [18, 35] },
+  dawn: { wind: 0.7, owls: false, creak: null },
+};
+export const phaseOf = (opened, every) => PHASES[Math.min(PHASES.length - 1, Math.floor(opened / Math.max(1, every)))];
 const TIER = { 1: 1, 2: 2, 3: 1, 4: 1, 5: 2, 6: 3, 7: 3, 8: 3, 9: 3, 10: 4 };
 const FILES = {
   strokes: ['tier3/dig_stroke_1.ogg', 'tier3/dig_stroke_2.ogg', 'tier3/dig_stroke_3.ogg'],
@@ -48,8 +65,9 @@ const FILES = {
   wind: ['tier4/wind_loop.ogg'],
   owls: ['tier4/owl_hoot_1.ogg', 'tier4/owl_hoot_2.ogg', 'tier4/owl_hoot_3.ogg', 'tier4/owl_hoot_4.ogg'],
   bell: ['tier4/bell_toll.ogg'],
-  horse: ['tier4/horse_snort_1.ogg', 'tier4/horse_snort_2.ogg', 'tier4/horse_snort_3.ogg', 'tier4/horse_harness_1.ogg',
-    'tier4/horse_harness_2.ogg', 'tier4/horse_sigh.ogg', 'tier4/horse_hoof_shift.ogg'],
+  horse: ['tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_harness_2.ogg'],
+  creak: ['tier4/lychgate_creak.ogg'],
+  early: ['tier3/night_early_loop.ogg'], mid: ['tier3/night_mid_loop.ogg'], late: ['tier3/night_late_loop.ogg'], dawn: ['tier3/night_dawn_loop.ogg'],
 };
 const THREAT_FILES = {
   stirring: ['tier1/coffin_stirring.ogg'],
@@ -64,12 +82,14 @@ const THREAT_FILES = {
   groan: ['tier3/crewmate_down_groan_loop.ogg'],
 };
 // Which file groups each cue plays (to mark a cue "stand-in" when one of its groups fell back).
-const GROUPS = { dig: ['strokes', 'breath'], lid: ['squeal', 'thunk'], bed: ['wind', 'owls'], bell: ['bell'], horse: ['horse'],
+const GROUPS = { dig: ['strokes', 'breath'], lid: ['squeal', 'thunk'], bed: ['wind', 'owls', ...PHASES], bell: ['bell'], horse: ['horse'], gate: ['creak'],
   hunting: ['hunting'], alarm: ['alarm', 'rattle'], rising: ['rising'], stirring: ['stirring'], watch: ['footsteps', 'hiss'], down: ['thud', 'groan', 'sting'] };
 const count = (f) => Object.values(f).reduce((n, a) => n + a.length, 0);
 /** Files the default Play page loads (with the threats) and without them. */
 export const FILE_COUNT = count(FILES) + count(THREAT_FILES);
-export const MIX = { stroke: 1.3, breathTail: 5, breathFull: 20, owlGap: [20, 60], bellEvery: 60, horseGap: [4, 9],
+const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+export const MIX = { stroke: 1.3, breathTail: 5, breathFull: 20, owlGap: [25, 60], bellEvery: 60, horseGap: [8, 16],
+  phaseEvery: Math.max(1, parseInt(qs.get('phaseEvery'), 10) || 1), phaseFade: 6,
   stirGap: 1.8, hissCarry: 15, huntFast: 10, groanFloor: 0.6 };
 
 /** Distance roll-off as in the gym: full at 1 m, silent at the carry distance. */
@@ -106,7 +126,7 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
   const yard = layout || spaceLayout({ walls: { hx: 15, hz: 15 }, church: pos.tower ? [pos.tower[0], pos.tower[2]] : null });
   const buf = {};
   const ch = {};
-  const st = { digT: 0, digStop: -99, wasDigging: false, wasPrying: false, lidOn: true, nextStroke: 0, nextOwl: 0, nextBell: 0, nextHorse: 0, popUntil: 0, shown: false, winner: null, runner: null,
+  const st = { opened: 0, phase: 'early', nextCreak: Infinity, digT: 0, digStop: -99, wasDigging: false, wasPrying: false, lidOn: true, nextStroke: 0, nextOwl: 0, nextBell: 0, nextHorse: 0, popUntil: 0, shown: false, winner: null, runner: null,
     knocking: false, watch: null, chaser: null, downed: new Map() };
   const want = { ...FILES, ...(threats ? THREAT_FILES : {}) };
   const total = count(want);
@@ -159,7 +179,7 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
     space = createSpace(ctx, { dest: master, layout: yard });
     const C = Object.fromEntries(CUES.map((c) => [c.id, c]));
     channel(C.lid, pos.coffin); channel(C.dig, pos.grave);
-    if (bed) { channel(C.bed, null); channel(C.bell, pos.tower); channel(C.horse, pos.wagon); }
+    if (bed) { channel(C.bed, null); channel(C.bell, pos.tower); channel(C.horse, pos.wagon); channel(C.gate, pos.gate || pos.wagon); }
     if (threats) {
       channel(C.hunting, () => st.chaser?.getPos() ?? null);
       channel(C.alarm, () => st.watch?.getPos() ?? null);
@@ -186,8 +206,10 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
     st.ready = true;
     const now = ctx.currentTime;
     if (bed) {
-      ch.bed.wind = play('bed', buf.wind[0], { loop: true, gain: 0.35 });
+      ch.bed.wind = play('bed', buf.wind[0], { loop: true, gain: PHASE_MIX[st.phase].wind });
+      ch.bed.layers = Object.fromEntries(PHASES.map((k) => [k, play('bed', buf[k][0], { loop: true, gain: k === st.phase ? 1 : 0 })]));
       st.nextOwl = now + 3 + Math.random() * 5; st.nextBell = now + 4; st.nextHorse = now + 1.5;
+      setPhase(st.phase, true);
     }
     if (threats) {
       if (st.watch && !st.watch.steps) st.watch.steps = play('watch', buf.footsteps[0], { loop: true, gain: 1 });
@@ -239,6 +261,21 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
     'crew:up': ({ id = 'me' }) => { const d = st.downed.get(id); if (!d) return; d.loop?.stop(0.2); d.loop = 'gone'; st.downed.delete(id); },
   };
   const offs = Object.entries(handlers).map(([n, fn]) => events.on(n, fn));
+  // ---- the rising night (#122): one phase step every MIX.phaseEvery graves opened ----
+  function setPhase(k, now = false) {
+    st.phase = k;
+    if (!live() || !bed) return;
+    const t = ctx.currentTime, f = now ? 0.05 : MIX.phaseFade / 3; // setTargetAtTime: ~3 time constants to arrive
+    for (const [n, l] of Object.entries(ch.bed.layers || {})) l?.g.gain.setTargetAtTime(n === k ? 1 : 0, t, f);
+    ch.bed.wind?.g.gain.setTargetAtTime(PHASE_MIX[k].wind, t, f);
+    const cg = PHASE_MIX[k].creak; st.nextCreak = cg ? t + (now ? 4 : rnd(cg) / 3) : Infinity;
+  }
+  function graveOpened() {
+    st.opened++;
+    const k = phaseOf(st.opened, MIX.phaseEvery);
+    if (k !== st.phase) setPhase(k);
+  }
+  if (bed) offs.push(events.on('lid:open', graveOpened));
 
   function startBreath() {
     if (ch.dig.breath || !buf.breath[0]) return;
@@ -291,12 +328,14 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
     st.lidOn = g.lidOn; st.wasPrying = g.prying;
     // ---- Night bed (10): owls at random around you, the bell every minute, the horse every few seconds ----
     if (bed) {
-      if (now >= st.nextOwl && buf.owls.length) {
+      if (now >= st.nextOwl && !PHASE_MIX[st.phase].owls) st.nextOwl = now + 5; // the owls are the early night's
+      else if (now >= st.nextOwl && buf.owls.length) {
         const a = Math.random() * Math.PI * 2; setPos(ch.bed.owlPan ||= (() => { const q = space.panner({ rolloff: 0 }); q.connect(ch.bed.dist); return q; })(), [p.x + Math.cos(a) * 20, 8, p.z + Math.sin(a) * 20]);
         const b = pick(buf.owls), s = ctx.createBufferSource(), og = ctx.createGain(); og.gain.value = 0.5; s.buffer = b; s.connect(og).connect(ch.bed.owlPan); s.start();
         st.nextOwl = now + b.duration + rnd(MIX.owlGap);
       }
       if (now >= st.nextBell) { play('bell', buf.bell[0], { gain: 1 }); st.nextBell += MIX.bellEvery; }
+      if (now >= st.nextCreak) { play('gate', buf.creak[0], { gain: 1 }); const cg = PHASE_MIX[st.phase].creak; st.nextCreak = cg ? now + rnd(cg) : Infinity; }
       if (now >= st.nextHorse) { const b = pick(buf.horse); play('horse', b, { gain: 0.8 }); st.nextHorse = now + (b ? b.duration : 0) + rnd(MIX.horseGap); }
     }
     // ---- moving cues follow their actor; the hunting loop speeds up within 10 m; the lantern hiss within 15 m ----
@@ -359,8 +398,9 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
     if (!ctx) { panel.innerHTML = '<div class="mh">Who\'s winning <span>M hide</span></div><div class="mn">Sound starts on your first click.</div>'; return; }
     const R = rows();
     const win = R.find((r) => r.winner);
-    let h = `<div class="mh">Who's winning: <b>${win ? `${win.name.replace(/:.*/, '')} (rank ${win.rank})` : 'nothing'}</b> <span>M hide</span></div>` +
-      `<div class="mn">Space: 3D (HRTF), farther = quieter and duller · reverb ${space.reverb ? 'on' : 'off'} (5 toggles it)</div><table>`;
+    const ph = bed ? `<div class="mn">Night: <b>${st.phase}</b> (${PHASES.indexOf(st.phase) + 1}/${PHASES.length}) · graves opened ${st.opened} · one phase every ${MIX.phaseEvery} grave${MIX.phaseEvery > 1 ? 's' : ''} (?phaseEvery=N)</div>` : '';
+    let h = ph + `<div class="mh">Who's winning: <b>${win ? `${win.name.replace(/:.*/, '')} (rank ${win.rank})` : 'nothing'}</b> <span>M hide</span></div>` +
+      `<div class="mn">Space: 3D (HRTF), farther = quieter and duller · reverb ${space.reverb ? 'on' : 'off'} (6 toggles it)</div><table>`;
     h += '<tr><th>Rank</th><th>Cue playing</th><th>Where</th><th>Level</th><th>Muffle</th><th>Reverb</th><th></th></tr>';
     for (const r of R) {
       const meter = Math.max(0, Math.min(100, (60 + 20 * Math.log10(r.rms + 1e-9)) / 60 * 100));
@@ -369,7 +409,7 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
         `<td>${d}</td><td class="n">${db(r.level)}</td><td class="n">${r.cutoff ? (r.cutoff >= 10000 ? 'open' : (r.cutoff / 1000).toFixed(1) + ' kHz') : '-'}</td><td class="n">${r.send ? Math.round(r.send * 100) + '%' : 'off'}</td><td><div class="m"><i style="width:${meter.toFixed(0)}%"></i></div></td></tr>`;
     }
     panel.innerHTML = h + '</table><div class="mn">Lowest rank in earshot wins; runner-up −3 dB, the rest −6 dB; the night bed ¼ under tiers 1–2, ½ under tier 3.' +
-      (threats ? ' Debug keys while this is open: 1 lid off, 2 spotted, 3 go down, 4 dig past halfway, 5 reverb on/off.' : '') + '</div>';
+      (threats ? ' Debug keys while this is open: 1 lid off, 2 spotted, 3 go down, 4 dig past halfway' + (bed ? ', 5 count a grave opened (next night phase)' : '') + ', 6 reverb on/off.' : bed ? ' Debug key while this is open: 5 count a grave opened (next night phase).' : '') + '</div>';
   }
   function toggle(v = !st.shown) { st.shown = v; if (panel) panel.hidden = !v; draw(true); }
 
@@ -387,14 +427,14 @@ export function setupNightMix({ camera, pos, game, panel, layout = null, bed = t
   }
 
   return {
-    start, tick, toggle, rows, status, CUES, total,
+    start, tick, toggle, rows, status, CUES, total, setPhase: (k) => PHASES.includes(k) && setPhase(k), graveOpened,
     get space() { return space; },
-    /** The shared reverb on/off (5 while the readout is open). */
+    /** The shared reverb on/off (6 while the readout is open). */
     setReverb(on) { space?.setReverb(on); draw(true); },
     dispose: () => offs.forEach((o) => o()),
     get shown() { return st.shown; },
     get state() {
-      return { started, ctx: !!ctx, winner: st.winner, runner: st.runner, knocking: !!st.knocking, chaser: !!st.chaser, watch: !!st.watch, downed: st.downed.size,
+      return { started, ctx: !!ctx, phase: st.phase, opened: st.opened, phaseEvery: MIX.phaseEvery, winner: st.winner, runner: st.runner, knocking: !!st.knocking, chaser: !!st.chaser, watch: !!st.watch, downed: st.downed.size,
         loaded: Object.fromEntries(Object.entries(buf).filter(([k]) => want[k]).map(([k, v]) => [k, standIns.has(k) ? want[k].length - files.failed.filter((f) => want[k].includes(f)).length : v.length])),
         ctxState: ctx?.state ?? null, filesOk: files.ok.length, filesFailed: [...files.failed], standIns: [...standIns] };
     },

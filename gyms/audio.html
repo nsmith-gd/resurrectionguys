@@ -116,7 +116,8 @@ const CH = [
   { id: 'r9', r: 9, label: 'Rising night', carry: INF, layers: [{ f: ['tier3/night_{phase}_loop.ogg'], loop: true }] },
   { id: 'bed', r: 10, label: 'Night bed: wind + owl', carry: INF, layers: [{ f: ['tier4/{wind}.ogg'], loop: true }, { f: ['tier4/owl_hoot_1.ogg', 'tier4/owl_hoot_2.ogg', 'tier4/owl_hoot_3.ogg', 'tier4/owl_hoot_4.ogg'], gap: [20, 60], first: 3, owl: true }] },
   { id: 'bell', r: 10, label: 'Night bed: church bell (tower)', carry: 80, layers: [{ f: ['tier4/bell_toll.ogg'], gap: [40, 50], first: 1 }] },
-  { id: 'horse', r: 10, label: 'Night bed: wagon horse', carry: 25, layers: [{ f: ['tier4/horse_snort_1.ogg', 'tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_snort_2.ogg', 'tier4/horse_sigh.ogg', 'tier4/horse_harness_2.ogg', 'tier4/horse_snort_3.ogg'], gap: [2, 6], first: 0.5 }] },
+  { id: 'horse', r: 10, label: 'Night bed: wagon horse', carry: 25, layers: [{ f: ['tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_harness_2.ogg'],
+    old: ['cycle4/tier4/horse_snort_1.ogg', 'tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'cycle4/tier4/horse_snort_2.ogg', 'cycle4/tier4/horse_sigh.ogg', 'tier4/horse_harness_2.ogg', 'cycle4/tier4/horse_snort_3.ogg'], gap: [6, 14], first: 0.5 }] },
   { id: 'voice', r: 0, label: 'Crew talking (voice)', carry: INF, layers: [{ f: ['gym/crew_talking_loop.ogg'], loop: true }] },
 ];
 const BYID = Object.fromEntries(CH.map((c) => [c.id, c]));
@@ -125,7 +126,8 @@ const BYID = Object.fromEntries(CH.map((c) => [c.id, c]));
 const CYCLE4 = new Set(['tier1/coffin_stirring.ogg', 'tier1/creature_hunting_loop.ogg', 'tier1/creature_rising.ogg', 'tier2/spotted_alarm.ogg',
   'tier2/watchman_footsteps_loop.ogg', 'tier3/crewmate_down_groan_loop.ogg', 'tier3/crewmate_down_sting_ui.ogg',
   'tier3/crewmate_down_thud.ogg', 'tier3/dig_breathing_loop.ogg', 'tier3/dig_stroke_1.ogg', 'tier3/dig_stroke_2.ogg', 'tier3/dig_stroke_3.ogg',
-  'tier3/lid_crack_full.ogg']);
+  'tier3/lid_crack_full.ogg', 'tier3/night_early_loop.ogg', 'tier3/night_mid_loop.ogg', 'tier3/night_late_loop.ogg', 'tier3/night_dawn_loop.ogg',
+  'tier4/bell_toll.ogg']);
 // New pass: where each cue stands round you (you're in the middle of the yard facing north, to the church).
 // bearing: radians clockwise from straight ahead; y: height. The distance is the cue's slider.
 const PLACE = { r1: { b: Math.PI }, r2: { b: -Math.PI / 2, y: 1.6 }, r3: { b: 0.25, y: -0.8 }, r4: { b: 0.12, y: -1.2 }, r5: { b: Math.PI / 2, y: 1.2 },
@@ -239,8 +241,8 @@ async function load(path, rank) {
 }
 
 function resolve(f) {
-  const late = state.phase === 'late' || state.phase === 'dawn';
-  const p = f.replace('{phase}', state.phase).replace('{wind}', late ? 'wind_thin_loop' : 'wind_loop');
+  // #122: the wind picks up through the night (full loop from mid on); only the earliest night has the thin one
+  const p = f.replace('{phase}', state.phase).replace('{wind}', state.phase === 'early' ? 'wind_thin_loop' : 'wind_loop');
   return state.pass === 'old' && CYCLE4.has(p) ? 'cycle4/' + p : p;
 }
 
@@ -273,7 +275,7 @@ async function startChannel(c, copies = 1) {
         let i = Math.floor(Math.random() * B.length);
         const fire = () => {
           if (!n.playing) return;
-          if (L.owl && (state.phase === 'late' || state.phase === 'dawn')) return; // owl gone late (rule 4)
+          if (L.owl && state.phase !== 'early') return; // #122: the owl is the early night's only
           const b = B[i++ % B.length]; playBuf(c, b, ctx.currentTime + 0.01, false);
           const g = L.owl && state.phase === 'mid' ? [L.gap[0] * 2, L.gap[1] * 2] : L.gap; // less owl in mid
           n.timers.push(setTimeout(fire, (b.duration + rnd(g[0], g[1])) * 1000));

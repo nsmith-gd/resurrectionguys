@@ -168,17 +168,17 @@ const check = (ok, m) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${m}`); if (!o
     };
     const near = await at(2), far = await at(15);
     m.toggle(true);
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit5' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit6' }));
     await new Promise((r) => setTimeout(r, 200));
     const off = { reverb: m.space.reverb, text: document.getElementById('mixer').innerText };
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit5' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit6' }));
     await new Promise((r) => setTimeout(r, 200));
     return { pans, near, far, off, on: m.space.reverb, status: m.status() };
   });
   console.log('Play:', JSON.stringify({ ...play, off: { reverb: play.off.reverb } }));
   check(play.pans.length >= 5 && play.pans.every((p) => p === 'HRTF/inverse'), `every placed cue pans HRTF with the inverse law (${play.pans.length} cues)`);
   check(play.far.level < play.near.level * 0.6 && play.far.cutoff < play.near.cutoff * 0.7, `walking away from the grave: the dig cue drops ${(20 * Math.log10(play.far.level / play.near.level)).toFixed(1)} dB and closes ${(play.near.cutoff / 1000).toFixed(1)} -> ${(play.far.cutoff / 1000).toFixed(1)} kHz`);
-  check(play.off.reverb === false && /reverb off/.test(play.off.text) && play.on === true, 'M open, 5 turns the reverb off (the readout says so) and 5 again back on');
+  check(play.off.reverb === false && /reverb off/.test(play.off.text) && play.on === true, 'M open, 6 turns the reverb off (the readout says so) and 6 again back on');
   check(!play.status.bad, `audio line: "${play.status.text}"`);
   if (out) { await page.evaluate(() => window.rg.nightMix.toggle(true)); await page.waitForTimeout(300); await page.screenshot({ path: path.join(out, 'play-m-readout.png') }); }
 

@@ -3,6 +3,7 @@
 //   1:30              you dig the marked grave alone                              winner: Dig noise (8), bed ducked to 1/2
 //   4:45              you pry the lid while the dig noise is still going (breath)  winner: Lid crack (7), runner-up Dig noise (8)
 //   lid off           the lid thunk plays at the coffin
+//   rising night      early on the way in; the lid coming off moves it to mid (#122), shown in the readout
 //   far end           the horse is out of range at the north fence (25 m carry), the bell still carries (80 m)
 // Also: every cue loads its real file, the readout toggles with M and names the winner, and the HUD names the key.
 // Saves screenshots and a recording of the 1:30 -> 4:45 sequence for the shelf with --out <dir>.
@@ -44,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForFunction(() => window.rg.nightMix.state.loaded.wind, null, { timeout: 20000 });
   const loaded = await S(() => window.rg.nightMix.state.loaded);
   console.log('files loaded:', JSON.stringify(loaded));
-  for (const [k, n] of Object.entries({ strokes: 3, breath: 1, squeal: 1, thunk: 1, wind: 1, owls: 4, bell: 1, horse: 7 })) if (loaded[k] !== n) fail(`${k}: ${loaded[k]} of ${n} files loaded`);
+  for (const [k, n] of Object.entries({ strokes: 3, breath: 1, squeal: 1, thunk: 1, wind: 1, owls: 4, bell: 1, horse: 3, creak: 1, early: 1, mid: 1, late: 1, dawn: 1 })) if (loaded[k] !== n) fail(`${k}: ${loaded[k]} of ${n} files loaded`);
 
   await page.keyboard.press('KeyM');
   if (!(await S(() => window.rg.nightMix.shown && !document.getElementById('mixer').hidden))) fail('M should show the readout');
@@ -68,6 +69,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let R = await rows(), st = await state(); show('walking in', R);
   for (const id of ['bed', 'horse']) if (!R.some((r) => r.id === id)) fail(`walking in: ${id} should be playing`);
   if (st.winner !== 10) fail(`walking in: winner should be the night bed (10), got ${st.winner}`);
+  if (st.phase !== 'early' || st.opened !== 0) fail(`walking in: the night should be early with no graves opened, got ${st.phase} / ${st.opened}`);
+  if (!/Night: early .* graves opened 0 · one phase every 1 grave/.test(await panelText())) fail('walking in: the readout should show the night phase, graves opened and N');
   await shot('01-walking-in-night-bed.png');
 
   // Record the 1:30 -> 4:45 sequence from here.
@@ -107,6 +110,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(250);
   R = await rows(); show('lid off', R);
   if (!R.some((r) => r.id === 'lid')) fail('lid off: the lid thunk should be playing at the coffin');
+  st = await state();
+  if (st.phase !== 'mid' || st.opened !== 1) fail(`lid off: one grave opened should move the night to mid, got ${st.phase} / ${st.opened}`);
+  if (!/Night: mid \(2\/4\) · graves opened 1/.test(await panelText())) fail('lid off: the readout should show Night: mid, graves opened 1');
   await shot('04-lid-off-crack-pop.png');
   await sleep(2500);
   if (out) {
