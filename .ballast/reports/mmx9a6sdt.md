@@ -5,7 +5,7 @@ See it: Play → "Look-dev: night plot (with Enter VR)" → put on the headset a
 No headset: the button reads "VR: no headset", a message says so, and the flat night plot works as usual (night-plot-no-headset-message.png).
 No headset was available here, so the captures are the stereo mirror view without a headset: one view per eye side by side, wrist readout raised. Its ms are a software renderer's, not a headset's. A new automated check confirms the links, the no-headset message, the stick walk and the 30° snap turn.
 In VR the plot keeps the flat view's colours but not its chunky pixel/dither filter, which only works on a flat screen. Assumption: the browser night plot is the one that was already in Play (cycle 2's layout and lighting); the newer Godot look-dev dressing hasn't been brought across yet (see Questions).
-PR: https://github.com/nsmith-gd/resurrectionguys/pull/PRNUM
+PR: https://github.com/nsmith-gd/resurrectionguys/pull/91
 
 ## Questions
 ### Should the browser night plot be brought up to the newer look-dev scene?
