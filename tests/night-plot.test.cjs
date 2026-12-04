@@ -77,8 +77,9 @@ const serve = () => new Promise((res) => {
     await page.waitForTimeout(700);
     await page.keyboard.up('Space'); await page.keyboard.up(key);
     await page.waitForTimeout(200);
-    const s = await page.evaluate((P) => { const p = rg.player.pos; return { y: p.y, inPit: Math.abs(p.x - P.cx) < P.hx && Math.abs(p.z - P.cz) < P.hz }; }, P);
-    check(s.y > -0.05 && !s.inPit, `${cam === 'fp' ? 'first person' : 'over the shoulder'}: climbs out over the ${wall} wall (${mode}) -> y ${s.y.toFixed(2)}`);
+    // on the ground where it lands, out of the pit (the night ground slopes since #114, so not always at 0)
+    const s = await page.evaluate((P) => { const p = rg.player.pos; return { y: p.y, ground: rg.groundHeight(p.x, p.z), inPit: Math.abs(p.x - P.cx) < P.hx && Math.abs(p.z - P.cz) < P.hz }; }, P);
+    check(s.y > s.ground - 0.05 && s.y > -0.25 && !s.inPit, `${cam === 'fp' ? 'first person' : 'over the shoulder'}: climbs out over the ${wall} wall (${mode}) -> y ${s.y.toFixed(2)}`);
   }
   // Space with no direction is still a plain jump (no climb out).
   await page.evaluate((P) => { rg.player.mantle = null; rg.player.pos.set(P.cx, -P.depth, P.cz); rg.player.vel.set(0, 0, 0); rg.player.grounded = true; }, P);

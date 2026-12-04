@@ -176,7 +176,7 @@ if (NIGHT) {
     { r: [-6.5, -5.5, -4.0, -3.0] },    // obelisk
     { r: [-0.9, 1.6, 2.25, 3.15] },     // settled grave and its leaning slab
   ];
-  terrain = buildTerrain({ pads, hole: [px0, px1, pz0, pz1], wallZ, tex: TEX.turf && { map: TEX.turf, tile: TILE.turf },
+  terrain = buildTerrain({ pads, hole: [px0, px1, pz0, pz1], wallZ, tex: TEX.turf && { map: TEX.turf, tile: TILE.turf }, dirtTex: TEX.dirt && { map: TEX.dirt },
     colors: { turf: shade('TURF', 1), dirt: shade('DIRT', 1.12) } });
   add(terrain.mesh, { collide: true, cast: false });
   // The grave's own pad round the hole: level trodden-dirt slabs (#113's apron), the terrain's dirt apron runs on round it.

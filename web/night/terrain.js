@@ -7,8 +7,8 @@
 //     are at height 0 (the grave keeps its body-sized depth); the others sit level at the slope's height where they are
 // heightAt(x, z) is the one ground the walker, the camera presets and the physics (a trimesh) all use.
 // The grave's own rectangle (snapped to the grid) is left out of the mesh; flat slabs fill it round the hole.
-// With a texture (#113's pixel-art turf), the vertex colours tint it: white on the turf, toward dirt on the path and round
-// the grave. Toward the mesh's edge the height eases back to 0, to meet the flat far field beyond it.
+// With textures (#113's pixel-art turf and dirt), the turf texture covers the mesh (the vertex colours only scuff it) and a
+// second layer over the same triangles lays the dirt texture on the path and round the grave, faded in by vertex alpha. Toward the mesh's edge the height eases back to 0, to meet the flat far field beyond it.
 import * as THREE from 'three';
 
 const STEP = 0.25;           // grid spacing, metres
@@ -37,7 +37,7 @@ const lumpNoise = (x, z) => (Math.sin(x * 1.7 + z * 0.6) * Math.sin(z * 2.1 - x 
  * @param hole   [x0, x1, z0, z1] the grave's cut; the mesh leaves out the grid cells over it (plus a margin)
  * @param wallZ  the wall's line (north edge of the plot)
  */
-export function buildTerrain({ pads, hole, wallZ, colors, tex }) {
+export function buildTerrain({ pads, hole, wallZ, colors, tex, dirtTex }) {
   const cfg = TERRAIN;
   const rectDist = ([x0, x1, z0, z1], x, z) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
   const pathDist = (x, z) => { let d = Infinity; const P = cfg.path.pts; for (let i = 0; i + 1 < P.length; i++) d = Math.min(d, segDist(x, z, P[i], P[i + 1])); return d; };
@@ -70,6 +70,7 @@ export function buildTerrain({ pads, hole, wallZ, colors, tex }) {
   // dirt / turf per channel, so the turf's pixel pattern comes out in dirt colours).
   const T0 = new THREE.Color(colors.turf), D0 = new THREE.Color(colors.dirt);
   const turf = tex ? new THREE.Color(1, 1, 1) : T0, dirt = tex ? new THREE.Color(D0.r / T0.r, D0.g / T0.g, D0.b / T0.b) : D0;
+  const layer = !!(tex && dirtTex), alpha = new Float32Array(n * n * 4); // the dirt layer: white, alpha = how much dirt
   const worn = turf.clone().lerp(dirt, 0.45);
   const c = new THREE.Color();
   const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -81,7 +82,9 @@ export function buildTerrain({ pads, hole, wallZ, colors, tex }) {
     const pm = pathMask(x, z), fringe = 1 - smooth((pathDist(x, z) - cfg.path.width * 0.5) / 0.5);
     const trod = 1 - smooth(rectDist(hole, x, z) / 1.1);                    // scuffed turf round the open grave
     const apron = 1 - smooth((rectDist(hole, x, z) - 0.45) / 0.5);          // and trodden dirt right round it (#113's apron)
-    c.copy(turf).lerp(worn, Math.min(1, Math.max(0, fringe - pm) * 0.8 + trod * 0.9)).lerp(dirt, Math.max(pm, apron)).multiplyScalar(0.9 + 0.2 * hash(i, j));
+    const jit = 0.9 + 0.2 * hash(i, j), bare = Math.max(pm, apron);
+    c.copy(turf).lerp(worn, Math.min(1, Math.max(0, fringe - pm) * 0.8 + trod * 0.9) * (layer ? 0.5 : 1)).lerp(dirt, layer ? 0 : bare).multiplyScalar(jit);
+    if (layer) { const a = (j * n + i) * 4; alpha[a] = alpha[a + 1] = alpha[a + 2] = jit; alpha[a + 3] = Math.min(1, bare * 1.15); }
     col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
   }
   const idx = [];
@@ -99,5 +102,16 @@ export function buildTerrain({ pads, hole, wallZ, colors, tex }) {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...(tex ? { map: tex.map } : {}) }));
   mesh.name = 'terrain';
+  if (layer) { // only the triangles with some dirt on them
+    const di = [];
+    for (let t = 0; t < idx.length; t += 3) if (idx.slice(t, t + 3).some((v) => alpha[v * 4 + 3] > 0.01)) di.push(idx[t], idx[t + 1], idx[t + 2]);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', geo.attributes.position); dg.setAttribute('uv', geo.attributes.uv);
+    dg.setAttribute('color', new THREE.BufferAttribute(alpha, 4)); dg.setIndex(di); dg.computeVertexNormals();
+    const dm = new THREE.Mesh(dg, new THREE.MeshLambertMaterial({ map: dirtTex.map, vertexColors: true, transparent: true, depthWrite: false,
+      flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    dm.name = 'terrainDirt'; dm.receiveShadow = true; dm.userData.noCollide = true;
+    mesh.add(dm);
+  }
   return { mesh, heightAt, levelAt, cut, span: SPAN, trimesh: { vertices: pos, indices: new Uint32Array(idx) } };
 }
