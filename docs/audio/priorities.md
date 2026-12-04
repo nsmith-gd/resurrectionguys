@@ -13,8 +13,9 @@ gags. Humour comes from what the player sees, not what they hear.
 
 Every ranked entry says what it is **made of** (the physical source in the world) and what it **tells you**
 (the game state the sound encodes, so a player can read the night by ear).
-Where a **What the player hears** line still describes an older, comic clip (a pompous shout, a
-smug owl), that clip is being re-sourced to this rule (the restless dead, ranks 1, 3 and 4, are done). The **Made of** line is the target sound,
+Where a **What the player hears** line still describes an older, comic clip (a smug owl, an
+out-of-tune cockerel), that clip is being re-sourced to this rule (the restless dead, ranks 1, 3 and 4, and the
+night watch, ranks 2 and 5, are done). The **Made of** line is the target sound,
 and the File column changes to the new clip when it lands.
 
 ## Entry format
@@ -124,7 +125,7 @@ from each other so a player knows, without looking, which stage they are in:
 
 ## Tier 2: the night watch
 
-The watchman is a man with a lantern, a whistle and a strong sense of grievance. He is
+The watchman is a man with a lantern, a wooden rattle and a strong sense of grievance. He is
 heard long before he is seen, and when he sees you, everyone knows.
 The two watch cues must not be mistaken for the dead: **the watch is metal and gravel
 and a human voice; the dead are wood, soil and wheezing.**
@@ -135,16 +136,16 @@ and a human voice; the dead are wood, soil and wheezing.**
 |---|---|
 | **Rank** | 2 |
 | **Cue** | Spotted alarm |
-| **What the player hears** | A shrill, slightly out-of-breath police-rattle whistle (two long blasts), then the watchman bellowing a pompous "OI! RESURRECTIONISTS!" with his voice cracking on the last word. Signature: the whistle; it is the only high-pitched, piercing sound in the churchyard. |
-| **Made of** | The watchman's brass rattle-whistle, blown hard, and his own voice shouting across the stones. |
-| **Tells you** | You've been seen, and where from: it comes from the watchman's position, so everyone knows which way to run. The flat sting under it tells the spotted player it's them. |
+| **What the player hears** | The hard wooden clatter of the watchman's rattle sprung all at once, a man's low, flat "Who's there?" across the stones, then the rattle again. No whistle, no comic bark: it sounds like the night has turned on you. Signature: the rattle; it is the only fast, dry, wooden clatter in the churchyard. |
+| **Made of** | The watchman's wooden rattle (a ratchet clapper whirled on its handle, the 1820s watch's alarm), and his own voice, low and flat, off the church wall. |
+| **Tells you** | You've been seen, and where from: it comes from the watchman's position, so everyone knows which way to run. The rattle in your own ears tells the spotted player it's them. |
 | **Decision it drives** | Run, you're about to go down. Get out of the light now; drop what you're dragging if you have to. |
-| **World or UI** | World-positioned, on the watchman, so everyone can tell which way to run from. A short flat UI sting under it for the player who was spotted, so they know it's them. |
-| **Where** | On the watchman, wherever he is on his patrol route when a player steps into his lantern cone (9 m ahead of him); the flat sting is only in the spotted player's ears. The route's south leg runs 6 m in front of the wagon gate, so most catches happen between the graves and the wagon. |
+| **World or UI** | World-positioned, on the watchman, so everyone can tell which way to run from. A short burst of the rattle, unpositioned, for the player who was spotted, so they know it's them. |
+| **Where** | On the watchman, wherever he is on his patrol route when a player steps into his lantern cone (9 m ahead of him); the rattle sting is only in the spotted player's ears. The route's south leg runs 6 m in front of the wagon gate, so most catches happen between the graves and the wagon. |
 | **Night phase** | Mid, late, dawn (the watch wakes after the first graves; at dawn he is at his most alert). |
 | **Carry distance** | 60 m (the whole churchyard: every player hears it wherever they are). |
-| **Ducks / ducked by** | Ducks everything except Creature hunting, by about half, for its 3 seconds: digging, shovel, cart, ambient, Creature rising, Coffin stirring, Watchman approaching. Ducked by Creature hunting only. |
-| **File** | [`spotted_alarm.ogg`](../../assets/audio/tier2/spotted_alarm.ogg) (whistle + bark); parts: [`spotted_whistle.ogg`](../../assets/audio/tier2/spotted_whistle.ogg) · [`spotted_shout.ogg`](../../assets/audio/tier2/spotted_shout.ogg) |
+| **Ducks / ducked by** | Ducks everything except Creature hunting, by about half, for its 4 seconds: digging, shovel, cart, ambient, Creature rising, Coffin stirring, Watchman approaching. Ducked by Creature hunting only. |
+| **File** | [`spotted_alarm.ogg`](../../assets/audio/tier2/spotted_alarm.ogg) (rattle + shout + rattle); parts for variation: [`spotted_rattle.ogg`](../../assets/audio/tier2/spotted_rattle.ogg) (also the spotted player's sting) · [`spotted_shout.ogg`](../../assets/audio/tier2/spotted_shout.ogg) · [`spotted_shout_2.ogg`](../../assets/audio/tier2/spotted_shout_2.ogg) · [`spotted_shout_3.ogg`](../../assets/audio/tier2/spotted_shout_3.ogg) |
 
 ### Rank 5: Watchman approaching
 
@@ -152,16 +153,16 @@ and a human voice; the dead are wood, soil and wheezing.**
 |---|---|
 | **Rank** | 5 |
 | **Cue** | Watchman approaching |
-| **What the player hears** | A slow, regular crunch of boots on gravel, plus the lantern's squeaky iron handle creaking on every swing, and now and then the watchman humming a tuneless hymn to himself or muttering ("...bloody students..."). Signature: the creak-crunch pair on a walking rhythm, steady and unhurried, plainly human, never wheezy. |
-| **Made of** | His boots on the gravel path, and the lantern's iron bail creaking in its hinge on every swing. Close in, his breath and a low murmured hymn. |
-| **Tells you** | His distance and his facing: the footsteps grow as he nears, and the lantern creak is louder on the side he's facing, so you hear which way the light points. Hearing the hymn = he's within 15 m; stop talking. |
+| **What the player hears** | Slow, heavy boots crunching on gravel, the lantern's iron bail creaking on every swing, and close in, the faint hiss and flutter of its flame. Signature: the crunch-creak pair on a slow walking rhythm, steady and unhurried, plainly a man, never wheezy. |
+| **Made of** | His boots on the gravel path, and the lantern's iron bail creaking in its hinge on every swing. Close in, the lantern's open flame hissing and fluttering in its glass. |
+| **Tells you** | His distance and his facing: the footsteps grow as he nears, and the lantern creak is louder on the side he's facing, so you hear which way the light points. Hearing the flame hiss = he's within 15 m; stop talking. |
 | **Decision it drives** | Kill your light, hide the cart, lie down and play dead among the bodies until he's passed. |
 | **World or UI** | World-positioned, on the watchman as he walks. |
-| **Where** | On the watchman as he walks his patrol route: a loop round the churchyard, east along the path 6 m in front of the wagon gate, north up the east fence, west behind the back row of graves, south down the west fence (about a minute a round). The hymn layer only within 15 m of him. |
+| **Where** | On the watchman as he walks his patrol route: a loop round the churchyard, east along the path 6 m in front of the wagon gate, north up the east fence, west behind the back row of graves, south down the west fence (about a minute a round). The flame hiss only within 15 m of him. |
 | **Night phase** | Mid, late, dawn. |
-| **Carry distance** | 35 m: footsteps and creak carry about three times further than his lantern cone (about 12 m), so players always hear him before he can see them. The humming carries only 15 m, so hearing the hymn means he's close. |
+| **Carry distance** | 35 m: footsteps and creak carry about three times further than his lantern cone (about 12 m), so players always hear him before he can see them. The flame hiss carries only 15 m, so hearing it means he's close. |
 | **Ducks / ducked by** | Ducks ambient wind slightly so the footsteps read. Ducked by Creature hunting, Spotted alarm and Creature rising. Does not duck Coffin stirring and is not ducked by it. |
-| **File** | [`watchman_footsteps_loop.ogg`](../../assets/audio/tier2/watchman_footsteps_loop.ogg) (loop) · close layer [`watchman_humming.ogg`](../../assets/audio/tier2/watchman_humming.ogg) |
+| **File** | [`watchman_footsteps_loop.ogg`](../../assets/audio/tier2/watchman_footsteps_loop.ogg) (loop) · close layer (loop) [`watchman_lantern_hiss.ogg`](../../assets/audio/tier2/watchman_lantern_hiss.ogg) |
 
 ---
 
@@ -311,7 +312,7 @@ Voice is not a ranked cue. It is the crew themselves, and it plays two roles at 
   exact moment the loudest cues are playing, and in a co-op game the crew shouting is the
   best threat warning there is.
 - Voice does not duck the alarm or the hunt either. Both stay at full level alongside it:
-  the alarm's whistle is high and piercing and the hunt is rhythmic, so both read through
+  the alarm's rattle is a dry, fast clatter and the hunt is rhythmic, so both read through
   talking without help.
 - Voice ducks only the Churchyard night bed (rank 10), by the same amount as tier 3 cues
   (to about half), so talk always sits clearly above the wind.
@@ -324,7 +325,7 @@ Voice is not a ranked cue. It is the crew themselves, and it plays two roles at 
 |---|---|---|---|
 | 1 | Creature hunting | The crew yells warnings while it chases someone. | Both at full level. Shouting during the hunt is safe as far as the dead go (it is already coming), but a shout still carries 25 m to the watch. |
 | 4 | Coffin stirring | The knocks are quiet (8 m) and the digger has to tell the crew; talking at the graveside can cover them. | Voice is not ducked, so the knocks can be talked over: that is the price of chatting at the pit. It's also the trap: normal talk within 4 m of a restless coffin can set it stirring, so a crew that wants to listen keeps its voice down. |
-| 5 | Watchman approaching | The crew hears his boots and must hush, because his hearing radius for talk (10 m, 25 m shouting) is close to his lantern cone (12 m). | Hearing the hymn (15 m) means stop talking now. Voice is not ducked under his footsteps, so a crew that keeps chatting can miss them. |
+| 5 | Watchman approaching | The crew hears his boots and must hush, because his hearing radius for talk (10 m, 25 m shouting) is close to his lantern cone (12 m). | Hearing his lantern hiss (15 m) means stop talking now. Voice is not ducked under his footsteps, so a crew that keeps chatting can miss them. |
 | 8 | Dig noise | Diggers talk while they dig; both are crew noise that the watch and the dead hear. | Same hearing rules for both, larger radius wins. Neither ducks the other. |
 
 Rank 2, Spotted alarm, doesn't get a row because it doesn't share a listener problem
@@ -399,10 +400,10 @@ file and licence, is on the shelf as one card per cue (`.ballast/media/t94/`). C
 | Rank | Cue | Build link | Hear it in the build | Audio gym |
 |---|---|---|---|---|
 | 1 | Creature hunting | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel; ?wheel=chaser on this link makes it land on Chaser), hold E on the coffin. 2 s after the lid comes off the creature (green post) climbs out and trots at you carrying the loop. | `gyms/audio.html?rank=1` · button **1 · Creature hunting** |
-| 2 | Spotted alarm | `index.html?pos=-4,6&yaw=1.5708&pitch=0` | The link puts you on the watchman's path in front of the gate, facing him. Wait where you are: he walks east toward you and blows the whistle once you are in his lantern cone (9 m, drawn on the ground). With the M table open, key 2 fires it at once. | `gyms/audio.html?rank=2` · button **2 · Spotted alarm** |
+| 2 | Spotted alarm | `index.html?pos=-4,6&yaw=1.5708&pitch=0` | The link puts you on the watchman's path in front of the gate, facing him. Wait where you are: he walks east toward you and springs his rattle once you are in his lantern cone (9 m, drawn on the ground). With the M table open, key 2 fires it at once. | `gyms/audio.html?rank=2` · button **2 · Spotted alarm** |
 | 3 | Creature rising | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel; ?wheel=chaser on this link makes it land on Chaser), then hold E on the coffin until the lid comes off. With the M table open, key 1 does the pry for you once it's dug. | `gyms/audio.html?rank=3` · button **3 · Creature rising** |
 | 4 | Coffin stirring | `index.html?dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave (the wheel lands on Chaser on this link), click once to spin the dig wheel (?wheel=chaser on this link makes it land on Chaser) and let it dig past 50%. The scratching and knock come up from under it until the lid is off; walk 8 m away and it's gone. With the M table open, key 4 jumps the dig past halfway. | `gyms/audio.html?rank=4` · button **4 · Coffin stirring** |
-| 5 | Watchman approaching | `index.html?pos=10.5,-11.5&yaw=3.1416&pitch=0` | Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his hymn once he is within 15 m. | `gyms/audio.html?rank=5` · button **5 · Watchman approaching** |
+| 5 | Watchman approaching | `index.html?pos=10.5,-11.5&yaw=3.1416&pitch=0` | Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his lantern's flame hiss once he is within 15 m. | `gyms/audio.html?rank=5` · button **5 · Watchman approaching** |
 | 6 | Crewmate down | `index.html?audiodebug&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | The link opens the M table (?audiodebug), so key 3 works: you go down at the grave (thud, organ sting, then the groan repeats at your body for 8 s, and you get back up). Or crack the lid and let the creature catch you. | `gyms/audio.html?rank=6` · button **6 · Crewmate down** |
 | 7 | Lid crack | `index.html?calm&nowatch&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: the creature and the watchman outrank it and would win the mix). Dig the marked grave out (click once to spin the dig wheel; ?calm makes it land on Body), then hold E on the coffin: the nails squeal while you pry and the lid goes CRACK-POP as it comes off. | `gyms/audio.html?rank=7` · button **7 · Lid crack** |
 | 8 | Dig noise | `index.html?calm&nowatch&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | A calm grave with no watchman (?calm&nowatch: his footsteps and the knocking outrank it). The link stands you at the marked grave: click to spin the dig wheel. A shovel sound every stroke while it spins, and breathing that builds the longer you dig and pants on for 5 s after. | `gyms/audio.html?rank=8` · button **8 · Dig noise** |

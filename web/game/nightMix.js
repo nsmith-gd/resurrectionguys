@@ -1,10 +1,10 @@
 // Every sound of the churchyard night in index.html (#83, threats merged in #93), on by default; it starts on the first
 // click. One mix: each ranked cue from docs/audio/priorities.md, placed where it happens, one bed, one ducking rule set.
 //   Creature hunting   rank 1  on the chaser, loops, faster within 10 m; carry 30 m
-//   Spotted alarm      rank 2  on the watchman when you step into his lantern cone, + a flat whistle-sting for you; 60 m
+//   Spotted alarm      rank 2  on the watchman when you step into his lantern cone, + a flat rattle-sting for you; 60 m
 //   Creature rising    rank 3  at the boss's grave's coffin when its lid comes off on a restless grave; 40 m
 //   Coffin stirring    rank 4  knocking under the boss's grave once the dig is past halfway on a restless grave; 8 m
-//   Watchman           rank 5  footsteps + lantern creak on him round his patrol, a hymn now and then within 15 m; 35 m
+//   Watchman           rank 5  heavy boots + lantern creak on him round his patrol (35 m), the flame's hiss within 15 m
 //   Crewmate down      rank 6  thud + repeating groan at the downed body, an organ sting flat for everyone; 50 m
 //   Lid crack          rank 7  the pry squeal while E is held at the coffin, then the crack-pop as the lid comes off; 30 m
 //   Dig noise          rank 8  a shovel sound on every timed stroke (#67) plus breathing while you dig the marked grave; 20 m.
@@ -28,7 +28,7 @@ export const CUES = [
   { id: 'alarm', r: 2, name: 'Spotted alarm', carry: 60, where: 'on the watchman' },
   { id: 'rising', r: 3, name: 'Creature rising', carry: 40, where: "the boss's grave's coffin" },
   { id: 'stirring', r: 4, name: 'Coffin stirring', carry: 8, where: "under the boss's grave" },
-  { id: 'watch', r: 5, name: 'Watchman: footsteps + hymn', carry: 35, where: 'on the watchman, round his patrol' },
+  { id: 'watch', r: 5, name: 'Watchman: footsteps + lantern', carry: 35, where: 'on the watchman, round his patrol' },
   { id: 'down', r: 6, name: 'Crewmate down', carry: 50, where: 'at the downed body' },
   { id: 'lid', r: 7, name: 'Lid crack', carry: 30, where: 'the coffin in the marked grave' },
   { id: 'dig', r: 8, name: 'Dig noise', carry: 20, where: 'the marked grave' },
@@ -53,21 +53,21 @@ const THREAT_FILES = {
   rising: ['tier1/creature_rising.ogg'],
   hunting: ['tier1/creature_hunting_loop.ogg'],
   footsteps: ['tier2/watchman_footsteps_loop.ogg'],
-  humming: ['tier2/watchman_humming.ogg'],
+  hiss: ['tier2/watchman_lantern_hiss.ogg'],
   alarm: ['tier2/spotted_alarm.ogg'],
-  whistle: ['tier2/spotted_whistle.ogg'],
+  rattle: ['tier2/spotted_rattle.ogg'],
   sting: ['tier3/crewmate_down_sting_ui.ogg'],
   thud: ['tier3/crewmate_down_thud.ogg'],
   groan: ['tier3/crewmate_down_groan_loop.ogg'],
 };
 // Which file groups each cue plays (to mark a cue "stand-in" when one of its groups fell back).
 const GROUPS = { dig: ['strokes', 'breath'], lid: ['squeal', 'pop'], bed: ['wind', 'owls'], bell: ['bell'], horse: ['horse'],
-  hunting: ['hunting'], alarm: ['alarm', 'whistle'], rising: ['rising'], stirring: ['stirring'], watch: ['footsteps', 'humming'], down: ['thud', 'groan', 'sting'] };
+  hunting: ['hunting'], alarm: ['alarm', 'rattle'], rising: ['rising'], stirring: ['stirring'], watch: ['footsteps', 'hiss'], down: ['thud', 'groan', 'sting'] };
 const count = (f) => Object.values(f).reduce((n, a) => n + a.length, 0);
 /** Files the default Play page loads (with the threats) and without them. */
 export const FILE_COUNT = count(FILES) + count(THREAT_FILES);
 export const MIX = { stroke: 1.3, breathTail: 5, breathFull: 20, owlGap: [20, 60], bellEvery: 60, horseGap: [4, 9],
-  stirGap: 1.8, humGap: [11, 17], humCarry: 15, huntFast: 10, groanFloor: 0.6 };
+  stirGap: 1.8, hissCarry: 15, huntFast: 10, groanFloor: 0.6 };
 
 /** Distance roll-off as in the gym: full at 1 m, silent at the carry distance. */
 export const distGain = (d, carry) => {
@@ -98,7 +98,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
   let ctx = null, started = false, master = null;
   const buf = {};
   const ch = {};
-  const st = { digT: 0, digStop: -99, wasDigging: false, wasPrying: false, lidOn: true, nextStroke: 0, nextOwl: 0, nextBell: 0, nextHorse: 0, nextHum: 0, popUntil: 0, shown: false, winner: null, runner: null,
+  const st = { digT: 0, digStop: -99, wasDigging: false, wasPrying: false, lidOn: true, nextStroke: 0, nextOwl: 0, nextBell: 0, nextHorse: 0, popUntil: 0, shown: false, winner: null, runner: null,
     knocking: false, watch: null, chaser: null, downed: new Map() };
   const want = { ...FILES, ...(threats ? THREAT_FILES : {}) };
   const total = count(want);
@@ -179,8 +179,8 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       st.nextOwl = now + 3 + Math.random() * 5; st.nextBell = now + 4; st.nextHorse = now + 1.5;
     }
     if (threats) {
-      st.nextHum = now + 6;
       if (st.watch && !st.watch.steps) st.watch.steps = play('watch', buf.footsteps[0], { loop: true, gain: 1 });
+      if (st.watch && !st.watch.hiss) st.watch.hiss = play('watch', buf.hiss[0], { loop: true, gain: 0 });
       if (st.chaser && !st.chaser.loop) st.chaser.loop = play('hunting', buf.hunting[0], { loop: true, gain: 1 });
       for (const d of st.downed.values()) if (!d.loop) d.loop = play('down', buf.groan[0], { loop: true, gain: 0.8 });
       if (st.pendingSpot && performance.now() - st.pendingSpot.at < 4000) handlers['watchman:spotted']({ local: st.pendingSpot.local });
@@ -206,13 +206,14 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
     },
     'chaser:gone': () => { st.chaser?.loop?.stop(0.1); st.chaser = null; },
     'watchman:spawn': ({ getPos }) => {
-      st.watch?.steps?.stop(0.1);
-      st.watch = { getPos, steps: live() ? play('watch', buf.footsteps[0], { loop: true, gain: 1 }) : null };
+      st.watch?.steps?.stop(0.1); st.watch?.hiss?.stop(0.1);
+      st.watch = { getPos, steps: live() ? play('watch', buf.footsteps[0], { loop: true, gain: 1 }) : null,
+        hiss: live() ? play('watch', buf.hiss[0], { loop: true, gain: 0 }) : null };
     },
     'watchman:spotted': ({ local = true }) => {
       if (!live()) { if (ctx) st.pendingSpot = { local, at: performance.now() }; return; } // still loading: play it once ready
       play('alarm', buf.alarm[0], { gain: 1 });
-      if (local) play('alarm', buf.whistle[0], { gain: 0.45, flat: true });
+      if (local) play('alarm', buf.rattle[0], { gain: 0.45, flat: true });
     },
     'crew:down': ({ id = 'me', getPos }) => {
       handlers['crew:up']({ id });
@@ -287,7 +288,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       if (now >= st.nextBell) { play('bell', buf.bell[0], { gain: 1 }); st.nextBell += MIX.bellEvery; }
       if (now >= st.nextHorse) { const b = pick(buf.horse); play('horse', b, { gain: 0.8 }); st.nextHorse = now + (b ? b.duration : 0) + rnd(MIX.horseGap); }
     }
-    // ---- moving cues follow their actor; the hunting loop speeds up within 10 m; the hymn within 15 m now and then ----
+    // ---- moving cues follow their actor; the hunting loop speeds up within 10 m; the lantern hiss within 15 m ----
     for (const c of Object.values(ch)) if (c.follow) { c.at = c.follow(); if (c.at) setPos(c.pan, c.at); }
     if (threats) {
       const hc = ch.hunting;
@@ -296,10 +297,10 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
         st.chaser.loop.s.playbackRate.setTargetAtTime(d < MIX.huntFast ? 1 + 0.5 * (1 - d / MIX.huntFast) : 1, now, 0.2);
       }
       const wc = ch.watch;
-      if (st.watch && wc.at && now >= st.nextHum) {
+      if (st.watch?.hiss && wc.at) { // the lantern's flame hiss: a loop on him, rolled off to nothing by 15 m
         const d = Math.hypot(p.x - wc.at[0], p.z - wc.at[2]);
-        if (d < MIX.humCarry) play('watch', buf.humming[0], { gain: 0.9 * Math.min(1, distGain(d, MIX.humCarry) / Math.max(1e-3, distGain(d, wc.carry))) });
-        st.nextHum = now + rnd(MIX.humGap);
+        const g = d < MIX.hissCarry ? 0.9 * Math.min(1, distGain(d, MIX.hissCarry) / Math.max(1e-3, distGain(d, wc.carry))) : 0;
+        st.watch.hiss.g.gain.setTargetAtTime(g, now, 0.2);
       }
     }
     // ---- mix: distance roll-off, then the gym's ducking from what's in earshot ----
