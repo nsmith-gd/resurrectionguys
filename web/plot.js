@@ -537,6 +537,19 @@ if (params.has('audio')) {
   audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT, GRAVE: { cx: GRAVE.cx, cz: GRAVE.cz, depth: GRAVE.depth } }, hudEl: el, night: NIGHT, player, markers });
 }
 
+// ---------- the first night's own sounds (#83): dig, pry, crack and the night bed, on by default in the churchyard ----------
+// Starts on the first click; M shows who's winning the mix. ?mute turns it off. With ?audio (threat cues and stand-ins)
+// web/audio.js plays the night bed, so this layer plays only the dig and lid cues.
+let nightMix = null;
+if (!NIGHT && dig && !params.has('mute')) {
+  const { setupNightMix } = await import('./game/nightMix.js');
+  nightMix = setupNightMix({
+    camera, panel: document.getElementById('mixer'), bed: !params.has('audio'),
+    pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz] },
+    game: () => ({ digging: haul.isDigging(), prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
+  });
+}
+
 // ---------- input ----------
 const keys = new Set();
 addEventListener('keydown', (e) => {
@@ -544,6 +557,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
   if (e.code === 'KeyR' && !e.repeat) digAgain();
+  if (e.code === 'KeyM' && !e.repeat) nightMix?.toggle();
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
     // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
@@ -554,7 +568,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-renderer.domElement.addEventListener('click', () => { renderer.domElement.requestPointerLock?.(); audio?.start(); });
+renderer.domElement.addEventListener('click', () => { renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   player.yaw -= e.movementX * 0.0022;
@@ -774,6 +788,7 @@ function frame(now) {
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); updateHaulHud();
   digEvents();
   audio?.tick();
+  nightMix?.tick(frameDt);
   render();
   requestAnimationFrame(frame);
 }
@@ -788,5 +803,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { dig, digAgain, digView, canDig, canPry, audio, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { dig, digAgain, digView, canDig, canPry, audio, nightMix, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

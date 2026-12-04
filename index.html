@@ -14,6 +14,22 @@
   #digagain { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 5; padding: 10px 22px;
               font: bold 18px system-ui, sans-serif; color: #0b1026; background: #f2a144; border: 0; border-radius: 4px; cursor: pointer; }
   #digagain[hidden] { display: none; }
+  /* Who's winning (key M): every sound playing, its rank and live level (#83). */
+  #mixer { position: fixed; right: 12px; top: 96px; z-index: 4; width: min(520px, calc(100vw - 24px)); background: rgba(11,16,38,.86);
+           color: #e2d9c2; font: 12px/1.4 system-ui, sans-serif; border: 1px solid #9fb4e844; border-radius: 6px; padding: 8px 10px; pointer-events: none; }
+  #mixer[hidden] { display: none; }
+  #mixer .mh { font-size: 13px; margin-bottom: 4px; } #mixer .mh b { color: #f2a144; } #mixer .mh span { float: right; color: #9a937f; }
+  #mixer table { width: 100%; border-collapse: collapse; }
+  #mixer th { text-align: left; color: #9a937f; font-weight: 500; font-size: 11px; padding: 2px 4px; }
+  #mixer td { padding: 3px 4px; border-top: 1px solid #9fb4e822; white-space: nowrap; }
+  #mixer td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  #mixer tr.win { background: #f2a14433; } #mixer tr.win td:first-child { box-shadow: inset 3px 0 #f2a144; }
+  #mixer tr.idle { opacity: .45; }
+  #mixer i { font-style: normal; font-size: 10px; color: #f2a144; border: 1px solid #f2a144; border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+  #mixer i.ru { color: #9fb4e8; border-color: #9fb4e8; }
+  #mixer .m { width: 70px; height: 7px; background: #ffffff14; border-radius: 3px; overflow: hidden; }
+  #mixer .m i { display: block; height: 100%; background: #f2a144; border: 0; margin: 0; padding: 0; border-radius: 0; }
+  #mixer .mn { color: #9a937f; font-size: 11px; margin-top: 4px; white-space: normal; }
   #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -4px; border: 1px solid rgba(220,210,186,.6); border-radius: 50%; pointer-events: none; }
   #cross.can { border-color: #f2a144; background: rgba(242,161,68,.4); }
   #cross.hold { border-color: #f2a144; background: #f2a144; }
@@ -58,6 +74,7 @@
         '<tr><td>Hold left mouse</td><td>dig at the marked grave, or grab and drag a body</td></tr>' +
         '<tr><td>Hold E</td><td>crack the coffin lid</td></tr>' +
         '<tr><td>R</td><td>dig again (after a delivery)</td></tr>' +
+        '<tr><td>M</td><td>sound readout: who\'s winning the mix</td></tr>' +
         '<tr><td>V</td><td>first person / over the shoulder</td></tr>' +
         '<tr><td>Esc</td><td>free the mouse (pause)</td></tr></table>');
     },
@@ -128,8 +145,9 @@
 <body>
 <div id="cross"></div>
 <button id="digagain" hidden>Dig again (R)</button>
+<div id="mixer" hidden></div>
 <div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> at the marked grave to dig, on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> at the marked grave to dig, on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span></div>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div></div>
 <div id="version"></div>
 <script type="module">

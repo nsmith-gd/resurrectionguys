@@ -357,7 +357,11 @@ Voice isn't in the table: it sits outside the ranking (see **Proximity voice**).
 | 4 | Coffin stirring | Under the boss's grave | Dig it past halfway (hold left mouse), or key 4; lost 8 m away |
 | 5 | Watchman approaching | On the watchman, round his patrol route; hymn within 15 m | Always on; walk toward him |
 | 6 | Crewmate down | Thud and groan at your body; organ sting for everyone | Let the creature reach you, or key 3 |
+| 7 | Lid crack | The marked grave's coffin: squeal while you pry, crack-pop as the lid comes off | Dig the grave out, hold E on the coffin |
+| 8 | Dig noise | The marked grave: a shovel stroke every 1.3 s and breathing that builds the longer you dig, still panting for 5 s after | Hold left mouse at the marked grave |
 | 10 | Night bed | Everywhere; bell from the church tower north; horse at the wagon in the gate | Always on |
 
 Until the real chaser, watchman, dig, lid and downed state are in `index.html`, sound-only stand-ins fire the same game events: a grey post with an orange lantern walks the patrol route, a green post is the creature, and keys 4 / 1 / 2 / 3 stand in for dig past halfway / pry the lid / spotted / go down. When the gameplay lands it fires those events itself and the stand-ins step aside. `index.html?audio` on its own is still the look-dev night plot from #50.
+
+**Plain `index.html` (#83):** the first night's own sounds play with no flags: Dig noise (8), Lid crack (7) and the night bed (10: wind and owls everywhere, the bell from the church tower, the horse at the wagon). They start on the first click. Each fades to silence at its carry distance and ducks by the audio gym's rules (gyms/audio.html). Key **M** opens a readout of every cue playing, with its rank, distance and live level, and highlights the winner: digging alone, Dig noise wins (the 1:30 row); prying while still out of breath from digging, Lid crack wins over Dig noise (the 4:45 row). `?mute` turns them off.
 
