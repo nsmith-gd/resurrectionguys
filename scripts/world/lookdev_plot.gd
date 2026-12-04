@@ -131,11 +131,19 @@ func _boot_check() -> void:
 ## Lighting (#57): one cool moon, a blue-black sky and ambient, and the one warm lantern pool
 ## (added in _build). Nothing else lights the plot: the crew's hand lantern is off here.
 const MOON_ENERGY := 0.75
+const MOON_DIR := Vector3(0.55, 0.62, -0.75) # toward the moon: north-east, ~35 degrees up
 const AMBIENT := Color("#1d2852")   # blue-black fill: shadows stay readable on a dark screen
-const AMBIENT_ENERGY := 0.9
+const AMBIENT_ENERGY := 1.15         # (#86: a touch more fill now the moon backlights the stills)
 const LANTERN_ENERGY := 4.0
 const LANTERN_RANGE := 3.0          # from 1.6 m up: a pool about 4.8 m across on the ground
 const LANTERN_ATTENUATION := 0.45   # flat-ish pool with a clear edge, not a long fade
+const FLAME_EMISSION := 6.0
+const FLICKER := 0.06               # the flame's energy wobbles this much (light, flame, haze); nothing moves
+
+var _lantern_light: OmniLight3D
+var _flame_mat: StandardMaterial3D
+var _haze: MeshInstance3D
+var _flicker_t := 0.0
 
 func _env() -> void:
 	var we := WorldEnvironment.new()
@@ -152,11 +160,16 @@ func _env() -> void:
 	add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
-	moon.rotation_degrees = Vector3(-50, 35, 0)
+	# (#86) The moon hangs behind the wall to the north-east, so its disc is in frame over the
+	# wall and its shadows fall toward the viewer.
+	moon.basis = Basis.looking_at(-MOON_DIR.normalized(), Vector3.UP)
 	moon.light_color = NightPalette.MOON
 	moon.light_energy = MOON_ENERGY
 	moon.shadow_enabled = true
 	add_child(moon)
+	# Render pass (#86): sky with moon and stars, Filmic + glow, cold ground mist, soft shadows.
+	NightRender.dress_environment(e, moon)
+	NightRender.soften_moon(moon)
 
 
 func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO, show := true) -> Node3D:
@@ -330,7 +343,13 @@ func _build() -> void:
 	for cx in [-1, 1]:
 		for cz in [-1, 1]:
 			_mesh(lant, LowPoly.block(Vector3(0.018, 0.24, 0.018), 0.004), Vector3(0.32 + cx * 0.075, 1.6, cz * 0.075), iron)
-	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.13, 0.22, 0.13), NightPalette.flat("glass", NightPalette.LANTERN, 2.0), false)
+	# Glass (#86): see-through, glowing, with a bright flame inside; both bloom.
+	var glass := NightPalette.flat("glass", NightPalette.LANTERN, 1.6)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color.a = 0.55
+	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.13, 0.22, 0.13), glass, false)
+	_flame_mat = NightPalette.flat("flame", Color("#ffd27a"), FLAME_EMISSION)
+	_box(lant, Vector3(0.32, 1.57, 0), Vector3(0.04, 0.08, 0.04), _flame_mat, false)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.32, 1.6, 0)
 	light.light_color = NightPalette.LANTERN
@@ -340,6 +359,13 @@ func _build() -> void:
 	light.omni_attenuation = LANTERN_ATTENUATION
 	light.shadow_enabled = true
 	lant.add_child(light)
+	_lantern_light = light
+	# (#86) The lantern head's iron (plates, frame, cap) mustn't shadow its own light: the bottom
+	# plate sits right under the flame and would black out the pool on the grave.
+	for mi in lant.find_children("*", "MeshInstance3D", true, false):
+		if (mi as Node3D).position.y > 1.4 and absf((mi as Node3D).position.x - 0.32) < 0.15:
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_haze = NightRender.lantern_haze(light, 1.9)
 
 	# An 11 m stretch of churchyard wall behind the graves (north), with a gate gap near its east
 	# end (#89): the path runs from the gap to the wagon. Each run is courses of offset dressed
@@ -423,6 +449,35 @@ func _build() -> void:
 	_mesh(wagon, LowPoly.block(Vector3(0.95, 0.06, 0.06), 0.01), Vector3(0, 0.27, wsz.z * 0.5 + 1.82), wood)     # swingletree bar
 
 	_swatch_board()
+	_contact_shadows()
+
+
+## Contact shadows (#86; stand-in for SSAO, which the Compatibility renderer lacks): soft dark
+## strips where boxes meet the ground, up the wall's foot, and round the grave floor's edges.
+func _contact_shadows() -> void:
+	var cs := _group("ContactShadows")
+	var pit := Rect2(-GRAVE_WIDTH * 0.5, -GRAVE_LEN * 0.5, GRAVE_WIDTH, GRAVE_LEN) # open: nothing hangs over it
+	NightRender.pit_contact(cs, Vector3(0, -GRAVE_DEPTH, 0), GRAVE_WIDTH, GRAVE_LEN, 0.8)
+	for gname in ["Headstones", "DirtPile", "Lantern", "Wall", "SwatchBoard", "Wagon"]:
+		for n in get_node(gname).get_children():
+			if not n is StaticBody3D:
+				continue
+			for col in n.get_children(): # the collision box (drawn mesh may be a shaped #88 prop)
+				if not (col is CollisionShape3D and col.shape is BoxShape3D):
+					continue
+				var size: Vector3 = col.shape.size
+				var bottom: float = n.global_position.y - size.y * 0.5
+				if absf(bottom) > 0.08 and gname != "Wagon":
+					continue
+				var at: Vector3 = n.global_position
+				at.y = 0.0
+				if gname == "Wagon": # the body under the bed: a broad soft shadow under the whole cart
+					NightRender.ground_contact(cs, at, size.x + 0.4, size.z + 0.6, n.global_rotation.y, 0.45)
+					continue
+				NightRender.ground_contact(cs, at, size.x, size.z, n.global_rotation.y, NightRender.CONTACT, pit)
+				if gname == "Wall":
+					for nz in [-1.0, 1.0]:
+						NightRender.wall_foot(cs, at + Vector3(0, 0, nz * size.z * 0.5), size.x, Vector3(0, 0, nz))
 
 
 ## Material swatch board at the plot's west edge, along the wall: the four material cubes
@@ -672,8 +727,22 @@ func is_ots() -> bool:
 
 func _process(delta: float) -> void:
 	_animate_body(delta)
+	_flicker(delta)
 	if is_ots():
 		_place_ots()
+
+
+## Lantern flicker (#86): energy only, never position. Layered slow and quick wobbles.
+func _flicker(delta: float) -> void:
+	if _lantern_light == null:
+		return
+	_flicker_t += delta
+	var t := _flicker_t
+	var w := 0.5 * sin(t * 7.1) + 0.3 * sin(t * 12.7 + 1.3) + 0.2 * sin(t * 23.3 + 0.4)
+	var k := 1.0 + FLICKER * w
+	_lantern_light.light_energy = LANTERN_ENERGY * k
+	_flame_mat.emission_energy_multiplier = FLAME_EMISSION * (1.0 + FLICKER * 2.0 * w)
+	(_haze.mesh.material as StandardMaterial3D).albedo_color.a = 0.3 * k
 
 
 func _place_ots() -> void:

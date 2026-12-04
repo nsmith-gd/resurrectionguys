@@ -3,7 +3,7 @@ class_name LookdevBackdrop
 ## the walk to the wagon, scattered grass tufts (denser along the wall and round stone bases),
 ## a worn dirt-and-gravel path from the gate gap in the wall to the wagon, a short run of iron
 ## railing at the wall's east end, and beyond the wall a blockout church (nave and tower) and
-## three tree silhouettes (two yews, one dead tree) against a low moonlit horizon band.
+## three tree silhouettes (two yews, one dead tree) against the night sky (NightRender, #86).
 ## Backdrop only: the church and trees have no collision. The palette's 8 colours (shades only).
 
 # The level, walkable area: grave, dirt pile, headstones, swatch board, spawn, path and the wagon.
@@ -42,7 +42,8 @@ static func build(root: Node3D) -> void:
 	_railing(g)
 	_church(g)
 	_trees(g)
-	_horizon(g)
+	# (#86: the moonlit horizon band now comes from the night sky shader, NightRender; the
+	# old band cylinder below would hide the sky, the moon and the stars.)
 
 
 static func _mat(key: String, kind: String, c: Color) -> StandardMaterial3D:
@@ -305,32 +306,3 @@ static func _trees(parent: Node3D) -> void:
 			[Vector3(-1.3, 6.0, 0.4), Vector3(0.3, 0, 0.3), 1.2]]:
 		_box(dead, limb[0], Vector3(0.18, limb[2], 0.18), bark, limb[1])
 
-
-## Low moonlit band on the horizon behind the backdrop, so the church and trees read as shapes
-## (moon colour shaded down near the hills, fading to the night void above). Unlit and unfogged.
-## A stand-in until the night sky pass (#86) brings its own sky.
-static func _horizon(parent: Node3D) -> void:
-	var img := Image.create(1, 256, false, Image.FORMAT_RGBA8)
-	for y in 256:
-		var t := float(y) / 255.0 # 0 top .. 1 bottom of the band
-		img.set_pixel(0, y, NightPalette.VOID.lerp(NightPalette.shade(NightPalette.MOON, 0.34), smoothstep(0.78, 0.97, t)))
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.disable_fog = true
-	mat.albedo_texture = ImageTexture.create_from_image(img)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	mat.cull_mode = BaseMaterial3D.CULL_FRONT # seen from inside the cylinder
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 90.0
-	cyl.bottom_radius = 90.0
-	cyl.height = 200.0 # from 10 m below the ground to far above, so its top edge never shows
-	cyl.cap_top = false
-	cyl.cap_bottom = false
-	cyl.radial_segments = 32
-	var mi := MeshInstance3D.new()
-	mi.name = "HorizonGlow"
-	mi.mesh = cyl
-	mi.material_override = mat
-	mi.position = Vector3(0, 90.0, 0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
