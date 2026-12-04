@@ -63,8 +63,11 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 ## Ballast build: index.html (what Ballast's Play button opens)
 
 **The Ballast build is `index.html`, the three.js + Rapier browser game** (churchyard greybox, dig, drag the body,
-deliver it to the wagon). Ballast runs `build.cmd Development`, which first copies `index.html`, `web/` and a
-`build-info.js` (version + commit) into `builds/`, then builds the Godot zip. Play opens `builds/index.html`;
+deliver it to the wagon). Ballast runs `build.cmd Development`, which first copies `index.html`, `web/`, `gyms/`,
+the sounds (`assets/audio/**/*.ogg`, without Godot's `.import` files) and a `build-info.js` (version + commit) into
+`builds/`, then builds the Godot zip. Every sound listed in `web/game/nightMix.js` and `web/audio.js` must be in
+`builds/assets/audio/`, or the build stops with `BUILD FAILED: sound missing from builds: <file>`. Play opens
+`builds/index.html` (the audio gym is `builds/gyms/audio.html`);
 the root `index.html` works the same when the repo root is served (`python3 -m http.server`, then open
 `http://localhost:8000/`). All paths are relative and every library is in `web/vendor/`, so nothing is fetched online.
 
