@@ -549,13 +549,6 @@ if (params.has('audio') && NIGHT) {
   audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT, GRAVE: { cx: GRAVE.cx, cz: GRAVE.cz, depth: GRAVE.depth } }, hudEl: el, night: NIGHT, player, markers });
 }
 
-// ---------- the churchyard's stand-in threats (#93): the watchman on his patrol, the chaser out of a restless grave ----------
-// ?nowatch leaves the watchman out; ?calm makes the boss's grave a plain body grave (no knocking, no chaser).
-let threats = null;
-if (!NIGHT && dig) {
-  const { setupThreats } = await import('./game/threats.js');
-  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch') });
-}
 // ---------- every sound of the churchyard night (#83, threats #93): one mix, on by default, starts on the first click ----------
 // M (or the Audio debug button) shows who's winning the mix. ?mute turns it off.
 let nightMix = null;
@@ -566,6 +559,14 @@ if (!NIGHT && dig && !params.has('mute')) {
     pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz] },
     game: () => ({ digging: haul.isDigging(), strokes: dig.state.strokes, auto: dig.held.size > 0, prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
   });
+}
+// ---------- the churchyard's stand-in threats (#93): the watchman on his patrol, the chaser out of a restless grave ----------
+// (after the mix, so it hears the watchman arrive)
+// ?nowatch leaves the watchman out; ?calm makes the boss's grave a plain body grave (no knocking, no chaser).
+let threats = null;
+if (!NIGHT && dig) {
+  const { setupThreats } = await import('./game/threats.js');
+  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch') });
 }
 // The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
 // file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the

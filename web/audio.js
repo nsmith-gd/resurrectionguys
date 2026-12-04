@@ -3,7 +3,8 @@
 // Each cue tries its sound file first. If the file isn't in the repo yet (a tier still being sourced), it
 // falls back to a crude synthesized stand-in, marked "stand-in" in the on-screen readout.
 //
-// Two scenes:
+// The churchyard's threat cues moved into plain index.html in #93 (web/game/nightMix.js + web/game/threats.js);
+// this layer now only runs in the look-dev night plot. Two scenes (the second kept for reference):
 //   ?audio            the look-dev night plot (#50): the open pit knocks from the start, a sound-only watchman
 //                     walks a straight line past it, keys 1-3 fire Creature rising / Spotted alarm / Crewmate down.
 //   ?audio&restless   the greybox churchyard (#84): the threat cues hang off game events (web/game/events.js),

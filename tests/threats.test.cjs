@@ -50,7 +50,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ================= plain index.html (dig=fast only to keep the run short) =================
   const page = await open('?dig=fast', true);
   const S = (fn, arg) => page.evaluate(fn, arg);
-  const shot = async (n) => { if (out) await page.screenshot({ path: path.join(out, n) }); };
+  const shot = async (n) => { if (!out) return; await S(() => { document.getElementById('boot').style.visibility = 'hidden'; }); await page.screenshot({ path: path.join(out, n) }); await S(() => { document.getElementById('boot').style.visibility = ''; }); };
   const rows = () => S(() => window.rg.nightMix.rows().map((r) => ({ id: r.id, rank: r.rank, d: r.dist === null ? null : +r.dist.toFixed(1), inRange: r.inRange, winner: r.winner, rms: r.rms, duck: +r.duck.toFixed(2), si: r.standIn })));
   const st = () => S(() => window.rg.nightMix.state);
   const show = (label, R) => console.log('       ' + label.padEnd(14), R.map((r) => `${r.id}(${r.rank})${r.winner ? '*' : ''} ${r.d ?? '-'}m`).join(' | '));
@@ -66,6 +66,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const w0 = await S(() => window.rg.threats.state.watch);
   await sleep(1500);
   const w1 = await S(() => window.rg.threats.state.watch);
+  check((await rows()).some((r) => r.id === 'watch'), 'his footsteps play on him (Watchman, rank 5)');
   check(w0 && w1 && Math.hypot(w1.x - w0.x, w1.z - w0.z) > 0.8, `the watchman walks his patrol (${w0 && w0.x.toFixed(1)},${w0 && w0.z.toFixed(1)} -> ${w1 && w1.x.toFixed(1)},${w1 && w1.z.toFixed(1)})`);
   check(await S(() => window.rg.threats._debug.st.watch.g.visible && window.rg.threats._debug.st.watch.cone.visible), 'he is in the yard: a post with an orange lantern and his cone on the ground');
   // Record the whole sequence's sound.
@@ -150,6 +151,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await S(([x, z]) => { const P = window.rg.player; P.pos.set(x, window.rg.groundHeight(x, z), z); }, [w.x + fx * 5, w.z + fz * 5]);
   await sleep(600);
   R = await rows(); show('spotted', R);
+  const al = R.find((r) => r.id === 'alarm');
+  check(al && al.d !== null && al.d < 9, `the alarm plays on him, ${al && al.d} m away`);
   check(heard(R, 'alarm') && (await st()).winner === 2, `in his lantern cone: Spotted alarm (rank 2) on him wins (${(await st()).winner})`);
   await shot('5_lantern_spotted_alarm.png');
   await sleep(3000);

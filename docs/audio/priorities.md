@@ -1,6 +1,6 @@
 # Audio priorities: the threats of a churchyard night
 
-Status: L0 Greybox. Where each cue plays in the build: open `index.html?audio&restless` (the churchyard; see **In the build** at the end). This is the ranked list of what the player must be able to hear
+Status: L0 Greybox. Where each cue plays in the build: open plain `index.html` (the churchyard; see **In the build** at the end). This is the ranked list of what the player must be able to hear
 over everything else on a night in the churchyard, and which decision each sound
 drives. It is a design contract for the mix, not a sound list: if two cues fight,
 the higher rank wins.
@@ -80,7 +80,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **What the player hears** | The lid splits with a long wet-wood splinter, then a big, theatrical, yawning groan, like an old man getting out of a very low armchair, ending in a joint-pop and an indignant "hmph". Signature: wood splintering plus the long rising yawn; it is one event, about 2 seconds, not a loop. |
 | **Decision it drives** | Drop the shovel and scatter, away from the open grave. Do not stand in the pit. |
 | **World or UI** | World-positioned, at the cracked coffin. |
-| **Where** | At the coffin of the grave whose lid just came off and held a creature. In the build: the boss's grave, the marked grave with the orange post 13.5 m north of the gate (with `?restless` it always holds a creature). |
+| **Where** | At the coffin of the grave whose lid just came off and held a creature. In the build: the boss's grave, the marked grave with the orange post 13.5 m north of the gate (restless by default; `?calm` makes it a plain body grave). |
 | **Night phase** | Mid, late. |
 | **Carry distance** | 40 m (the whole crew should hear it from anywhere in a corner of the churchyard, so the ones away from the grave know to keep clear). |
 | **Ducks / ducked by** | Ducks digging, shovel, cart wheels, ambient and Coffin stirring by about half for its 2 seconds. Ducked by Creature hunting and Spotted alarm. |
@@ -95,7 +95,7 @@ from each other so a player knows, without looking, which stage they are in:
 | **What the player hears** | Muffled knocking from under the soil, polite and irregular, like someone knocking on a door they suspect is the wrong door ("tok ... tok-tok ... tok?"). Occasionally a muffled cough. Gets clearer the deeper the dig. Signature: dull, low, muffled knocks coming from below the player's feet; it is the only cue that comes up through the ground. |
 | **Decision it drives** | Stop digging. Skip this grave, or decide as a crew to press on and crack it anyway. |
 | **World or UI** | World-positioned, from underground at the coffin. |
-| **Where** | Under a creature grave once its dig is past halfway, from the coffin 1.45 m down. In the build: the boss's grave (the marked grave with the orange post, 13.5 m north of the gate) when `?restless` is on. Stops when the lid comes off. (Faint knocking while reading a grave, before digging, is not in yet.) |
+| **Where** | Under a creature grave once its dig is past halfway, from the coffin 1.45 m down. In the build: the boss's grave (the marked grave with the orange post, 13.5 m north of the gate) unless `?calm` is on. Stops when the lid comes off. (Faint knocking while reading a grave, before digging, is not in yet.) |
 | **Night phase** | Early, mid, late (not dawn). |
 | **Carry distance** | 8 m (only the diggers and whoever stands at the graveside hear it; the digger has to tell the crew). |
 | **Ducks / ducked by** | Ducks ambient wind slightly so the knocks read. Ducked by Creature hunting, Spotted alarm and Creature rising. Not ducked by Watchman approaching (one comes up through the ground, the other from along the path, so both stay readable). Never ducked by digging: the shovel sound ducks itself under the knocks when both play. |
@@ -347,21 +347,19 @@ Voice isn't in the table: it sits outside the ranking (see **Proximity voice**).
 
 ## In the build
 
-`index.html?audio&restless` opens the greybox churchyard with the night audio on and the boss's grave holding a creature, so every threat cue can be reached on the first grave. Click once to start the sound. A readout under the controls names the loudest cue playing right now, and how far you are from the knocking, the creature, the watchman and any downed crewman.
+Plain `index.html` plays every cue below with no flags (#93): one mix, one night bed, one set of ducking rules. Sound is on by default and starts on the first click; the audio line under the controls says whether it is running and how many files loaded. **M** (or the **Audio debug (M)** button, top right) opens one table ranking everything playing: its rank, distance, live level, and the winner. The boss's grave is restless by default; `?calm` makes it a plain body grave.
 
 | Rank | Cue | Where it plays now | How to reach it |
 |---|---|---|---|
 | 1 | Creature hunting | On the chaser, from the boss's grave toward you | Pry the boss's grave's lid; it comes for you. Faster within 10 m |
-| 2 | Spotted alarm | On the watchman, on his patrol route; flat sting for you | Step in front of him (grey post with an orange lantern) within 9 m, or key 2 |
-| 3 | Creature rising | The boss's grave's coffin | Dig it out and hold E on the coffin to crack the lid, or key 1 |
-| 4 | Coffin stirring | Under the boss's grave | Dig it past halfway (hold left mouse), or key 4; lost 8 m away |
+| 2 | Spotted alarm | On the watchman, on his patrol route; flat sting for you | Step into his lantern cone (drawn on the ground in front of the grey post with the orange lantern), within 9 m |
+| 3 | Creature rising | The boss's grave's coffin | Dig it out and hold E on the coffin to crack the lid |
+| 4 | Coffin stirring | Under the boss's grave | Dig it past halfway; lost 8 m away |
 | 5 | Watchman approaching | On the watchman, round his patrol route; hymn within 15 m | Always on; walk toward him |
-| 6 | Crewmate down | Thud and groan at your body; organ sting for everyone | Let the creature reach you, or key 3 |
+| 6 | Crewmate down | Thud and groan at your body; organ sting for everyone | Let the creature reach you; you're back up after 8 s |
 | 7 | Lid crack | The marked grave's coffin: squeal while you pry, crack-pop as the lid comes off | Dig the grave out, hold E on the coffin |
-| 8 | Dig noise | The marked grave: a shovel stroke every 1.3 s and breathing that builds the longer you dig, still panting for 5 s after | Hold left mouse at the marked grave |
+| 8 | Dig noise | The marked grave: a shovel sound on every timed stroke and breathing that builds the longer you dig, still panting for 5 s after | Dig at the marked grave |
 | 10 | Night bed | Everywhere; bell from the church tower north; horse at the wagon in the gate | Always on |
 
-Until the real chaser, watchman, dig, lid and downed state are in `index.html`, sound-only stand-ins fire the same game events: a grey post with an orange lantern walks the patrol route, a green post is the creature, and keys 4 / 1 / 2 / 3 stand in for dig past halfway / pry the lid / spotted / go down. When the gameplay lands it fires those events itself and the stand-ins step aside. `index.html?audio` on its own is still the look-dev night plot from #50.
-
-**Plain `index.html` (#83):** the first night's own sounds play with no flags: Dig noise (8), Lid crack (7) and the night bed (10: wind and owls everywhere, the bell from the church tower, the horse at the wagon). They start on the first click. Each fades to silence at its carry distance and ducks by the audio gym's rules (gyms/audio.html). Key **M** opens a readout of every cue playing, with its rank, distance and live level, and highlights the winner: digging alone, Dig noise wins (the 1:30 row); prying while still out of breath from digging, Lid crack wins over Dig noise (the 4:45 row). `?mute` turns them off.
+Until the real chaser and watchman are in `index.html`, greybox stand-ins (web/game/threats.js) fire the same game events: a grey post with an orange lantern walks the patrol route with his cone on the ground, a green post climbs out of the opened coffin and chases you at 3 m/s, and being caught keeps you down for 8 s. When the gameplay lands it fires those events itself and the stand-ins step aside. While the M table is open, keys 1 / 2 / 3 / 4 are debug triggers: lid off / spotted / go down / dig past halfway. `?nowatch` leaves the watchman out. `?mute` turns the sound off. `index.html?audio` on its own is still the look-dev night plot from #50.
 
