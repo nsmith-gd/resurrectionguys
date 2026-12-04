@@ -200,7 +200,7 @@ Covers: Crack the lid.
 |---|---|
 | **Rank** | 7 |
 | **Cue** | Lid crack |
-| **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid clattering aside. Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
+| **What the player hears** | While prying: nails squealing out of old wood, a rising creak that tells you it's nearly open. Then one loud, dry CRACK-POP like an enormous champagne cork, followed by the lid landing on the dirt with a heavy, dull thud (no clatter: its ringing board sounded like a voice, #107). Signature: the squeal-then-pop; dry and sharp, where Creature rising is wet and groaning. On a restless coffin, Creature rising follows straight after. |
 | **Made of** | Nails squealing out of old coffin wood while you pry, the board splitting along its grain, and the lid dropping onto the soil beside the pit. |
 | **Tells you** | How close the lid is to coming off: the squeal rises as the pry goes on, so the crew knows when to get ready. The split = it's open, and the dead and the watch nearby have heard it. |
 | **Decision it drives** | Is everyone ready before we open it? Get the cart close, get mates clear of the pit, decide who runs if it wakes. |

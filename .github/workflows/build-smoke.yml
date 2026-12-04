@@ -171,6 +171,8 @@ jobs:
         run: node tests/digwheel-gym.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
         run: node tests/lid.test.cjs
+      - name: Lid-open sound has nothing voice-like in it (crack, pop, thud; no ringing clatter)
+        run: node tests/lid-sound.test.cjs
       - name: Churchyard haul (index.html) - drop and re-grab, deliver, Dig again, deliver again
         run: |
           node tests/wagon-delivery.test.cjs

@@ -1,7 +1,7 @@
 """Build the tier 3 (survival feedback) clips from the sourced Freesound recordings (all CC0).
 Sources: docs/audio/sources.md. Raw downloads are not kept in the repo. Re-fetch them, then build:
-  python3 tools/audio/freesound_fetch.py tools/audio/raw 504626 500555 84732 438345 624530 183453 763598 577455 \
-      723568 384362 384361 353907 386573 522299 465697 726217 741366 85574 412751 200334
+  python3 tools/audio/freesound_fetch.py tools/audio/raw 504626 500555 84732 438345 624530 183453 763598 \
+      384362 384361 353907 386573 522299 465697 726217 741366 85574 412751 200334
   python3 tools/audio/build_tier3.py tools/audio/raw
 Writes assets/audio/tier3/*.ogg (44.1 kHz mono)."""
 import os, subprocess, sys
@@ -116,11 +116,13 @@ def lid_crack():
     squeal = norm_peak(squeal * np.linspace(0.55, 1.0, len(squeal)), -3.0)   # rising: it's nearly open
     crack = seg(183453, 0.04, 0.34, 0.001, 0.08)                    # dry wood crack
     pop = seg(763598, 2.10, 2.32, 0.001, 0.06)                      # champagne cork pop
-    clatter = np.concatenate([seg(577455, 0.10, 1.32, 0.002, 0.2), silence(0.05), seg(723568, 0.02, 0.72, 0.002, 0.2) * db(-6)])
-    hit = silence(0.45 + len(clatter) / SR + 0.3)
+    # The lid lands with a heavy, dull thud (#107). It used to clatter (577455 "Wood Fall 2" + 723568 "wood drop"), but
+    # that board rang at a steady 184 Hz on each bounce, three pitched hits that sounded like a voice saying "twenty-six".
+    thud = highpass(seg(504626, 0.30, 1.30, 0.002, 0.25), 40)          # heavy fall on dirt (the crewmate-down thud)
+    hit = silence(0.30 + len(thud) / SR + 0.2)
     place(hit, norm_peak(crack, -1.0), 0.0)
     place(hit, norm_peak(pop, -1.5), 0.045)
-    place(hit, norm_peak(clatter, -5.0), 0.30)
+    place(hit, norm_peak(thud, -5.0), 0.30)
     hit = norm_peak(hit, -1.0)
     full = np.concatenate([squeal, silence(0.18), hit])
     return squeal, hit, full
