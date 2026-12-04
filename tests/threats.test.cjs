@@ -93,7 +93,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForFunction(() => window.rg.dig.state.progress >= 0.55, null, { timeout: 20000 });
   await S(() => window.rg.dig.setHeld('test', false));
   await sleep(1200);
-  let R = await rows(); show('past halfway', R);
+  // the knocks come in bursts: give it up to 5 s to catch one sounding (a single sample can land between knocks on slow CI)
+  let R = await rows();
+  for (let t = 0; t < 25 && !((await st()).knocking && heard(R, 'stirring')); t++) { await sleep(200); R = await rows(); }
+  show('past halfway', R);
   check((await st()).knocking && heard(R, 'stirring'), 'past halfway the coffin knocks (Coffin stirring)');
   check((await st()).winner === 4, `Coffin stirring (rank 4) wins over the dig noise (${(await st()).winner})`);
   await shot('1_dig_past_halfway_knocking.png');
