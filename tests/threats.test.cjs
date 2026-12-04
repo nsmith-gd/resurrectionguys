@@ -2,7 +2,7 @@
 //   - every file loads (Audio: running · N/N) and the stand-in watchman walks his patrol with his lantern cone
 //   - dig the marked grave (restless by default): the coffin knocks past halfway (Coffin stirring, rank 4, wins)
 //   - crack the lid: Creature rising (rank 3), then the stand-in chaser climbs out and Creature hunting (rank 1) wins
-//   - it catches you: thud + groan at your body + the organ sting (Crewmate down, rank 6); you can't move;
+//   - it catches you: body fall + pained breath at your body + the low bell sting (Crewmate down, rank 6); you can't move;
 //     8 s later you get back up and the groan stops
 //   - walk into the watchman's lantern cone: Spotted alarm (rank 2) on him wins
 //   - one M table ranks all of it with dig, lid and the bed; keys 1-4 are debug triggers only while it is open
@@ -93,7 +93,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForFunction(() => window.rg.dig.state.progress >= 0.55, null, { timeout: 20000 });
   await S(() => window.rg.dig.setHeld('test', false));
   await sleep(1200);
-  let R = await rows(); show('past halfway', R);
+  // The stirring is sparse (scratches, a knock, long silences: #119), so listen for up to 6 s, not one instant.
+  let R = await rows();
+  for (let i = 0; i < 30 && !heard(R, 'stirring'); i++) { await sleep(200); R = await rows(); }
+  show('past halfway', R);
   check((await st()).knocking && heard(R, 'stirring'), 'past halfway the coffin knocks (Coffin stirring)');
   check((await st()).winner === 4, `Coffin stirring (rank 4) wins over the dig noise (${(await st()).winner})`);
   await shot('1_dig_past_halfway_knocking.png');

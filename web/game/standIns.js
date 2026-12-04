@@ -20,16 +20,16 @@ const MAKERS = {
   breath: (ctx) => { let lp = 0; return mk(ctx, 3, (t) => { const ph = (t % 1.5) / 1.5; const e = Math.sin(Math.PI * Math.min(1, ph / 0.45)) * (ph < 0.45 ? 1 : 0) + Math.sin(Math.PI * Math.max(0, (ph - 0.5) / 0.5)) * (ph >= 0.5 ? 0.7 : 0); lp += 0.06 * (noise() * e - lp); return lp * 2.5; }); },
   // lid
   squeal: (ctx) => mk(ctx, 2, (t) => Math.sin(2 * Math.PI * (700 + 160 * Math.sin(t * 9)) * t) * 0.25 * (0.6 + 0.4 * Math.sin(t * 23) ** 2)),
-  pop: (ctx) => mk(ctx, 1.2, (t) => noise() * Math.exp(-t * 18) * 0.9 + (t > 0.25 ? noise() * Math.exp(-(t - 0.25) * 9) * 0.4 : 0)),
+  thunk: (ctx) => mk(ctx, 1.2, (t) => noise() * Math.exp(-t * 18) * 0.9 + (t > 0.25 ? noise() * Math.exp(-(t - 0.25) * 9) * 0.4 : 0)),
   // threats (#93)
   stirring: (ctx) => mk(ctx, 4.9, (t) => [0.3, 1.5, 1.72, 3.4].reduce((a, k) => a + (t > k ? Math.sin(2 * Math.PI * 95 * (t - k)) * Math.exp(-(t - k) * 40) : 0), 0) * 0.8),
   rising: (ctx) => mk(ctx, 2.2, (t) => (Math.sin(2 * Math.PI * (90 + 40 * t) * t) * 0.5 + noise() * Math.exp(-t * 8) * 0.6) * Math.min(1, t * 20) * Math.max(0, 1 - t / 2.2)),
   hunting: (ctx) => mk(ctx, 2, (t) => { const k = t % 0.5; return noise() * Math.exp(-k * 25) * 0.6 + (t % 1 < 0.25 ? Math.sin(2 * Math.PI * 520 * t) * 0.3 : 0); }),
   footsteps: (ctx) => mk(ctx, 4.96, (t) => noise() * Math.exp(-(t % 0.62) * 18) * 0.7),
-  humming: (ctx) => mk(ctx, 4, (t) => Math.sin(2 * Math.PI * (130 + 12 * Math.sin(t * 3)) * t) * 0.3 * Math.min(1, t * 4) * Math.max(0, 1 - t / 4)),
+  hiss: (ctx) => mk(ctx, 4, () => noise() * 0.05),
   alarm: (ctx) => mk(ctx, 3.4, (t) => (t < 1.4 || (t > 1.7 && t < 3.2) ? Math.sin(2 * Math.PI * 2100 * t) * 0.5 : 0)),
-  whistle: (ctx) => mk(ctx, 1.4, (t) => Math.sin(2 * Math.PI * 2100 * t) * 0.5 * Math.max(0, 1 - t / 1.4)),
-  sting: (ctx) => mk(ctx, 1.3, (t) => Math.sin(2 * Math.PI * (t < 0.42 ? 147 : 120) * t) * 0.4 * Math.max(0, 1 - t / 1.3)),
+  rattle: (ctx) => mk(ctx, 1.4, (t) => noise() * Math.exp(-(t % 0.05) * 90) * 0.6),
+  sting: (ctx) => mk(ctx, 1.8, (t) => Math.sin(2 * Math.PI * 98 * t) * 0.4 * Math.exp(-t * 1.6) * Math.min(1, t * 25)),
   thud: (ctx) => mk(ctx, 0.6, (t) => (Math.sin(2 * Math.PI * 60 * t) + noise() * 0.4) * Math.exp(-t * 10) * 0.8),
   groan: (ctx) => mk(ctx, 5, (t) => (t < 2 ? Math.sin(2 * Math.PI * (150 - 30 * t) * t) * 0.3 * Math.sin(Math.PI * t / 2) : 0)),
 };
