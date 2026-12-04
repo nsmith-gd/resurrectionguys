@@ -16,8 +16,9 @@ const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); 
 // What "doing what the doc says" means for each rank, and how we know the cue is playing.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (page, fn, secs, arg) => { for (let t = 0; t < secs * 10; t++) { if (await page.evaluate(fn, arg)) return true; await sleep(100); } return false; };
-// Dig as a player does since #67: click when the timing marker is in the gold zone.
-const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); }, on);
+// Dig as a player does since #67: click when the timing marker is in the gold zone. The helper also moves the marker
+// on in real time (as at a smooth frame rate): on a slow CI runner a frame can take seconds, and the marker jumps.
+const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { rg.digTiming.update(0.016); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); }, on);
 const digTo = async (page, frac) => { await clicker(page, true); const ok = await until(page, (f) => f >= 1 ? rg.dig.done : rg.dig.state.progress > f, 30, frac); await clicker(page, false); return ok; };
 const digOut = (page) => digTo(page, 1);
 const pry = async (page) => { await page.keyboard.down('KeyE'); const ok = await until(page, () => !rg.dig.state.lidOn, 15); await page.keyboard.up('KeyE'); return ok; }; // hold E, as the player does

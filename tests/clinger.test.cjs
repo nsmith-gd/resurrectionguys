@@ -15,7 +15,7 @@ let fails = 0;
 const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); if (!ok) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (page, fn, secs, arg) => { for (let t = 0; t < secs * 10; t++) { if (await page.evaluate(fn, arg)) return true; await sleep(100); } return false; };
-const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); }, on);
+const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { rg.digTiming.update(0.016); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); }, on);
 const phase = (page) => page.evaluate(() => rg.clinger.state?.phase ?? null);
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); } };
 
