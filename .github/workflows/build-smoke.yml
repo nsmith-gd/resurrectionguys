@@ -192,6 +192,8 @@ jobs:
         run: node tests/clinger.test.cjs
       - name: Night plot in Play with Enter VR (index.html?night) - start-screen links, no-headset message, stereo-sim stick walk and snap turn
         run: node tests/vr.test.cjs
+      - name: Night plot (index.html?night) - start-screen link, mouse look with pointer lock, climb out of the grave
+        run: node tests/night-plot.test.cjs
       - name: Night plot terrain (index.html?night) - slope to the church, wall bank, sunken path, level grave/wagon pads, 3-5 trees, walkable
         run: node tests/night-terrain.test.cjs
       - name: Monster line-up (index.html?night&lineup) - ghoul, zombie, ghost beside the crew, static, keys 6/7/8, one accent colour
