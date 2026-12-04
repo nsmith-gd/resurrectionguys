@@ -18,7 +18,7 @@ const DT = 1 / 60;
  * @param opts.dom canvas (pointer lock target)
  * @param opts.dig null for the night plot's ready-dug grave, or { seconds, done } to dig the marked grave
  *                 (GraveDig owns the fill, mound, spoil heap and coffin colliders; the body waits in the coffin)
- * @param opts.canDig (eye) => bool: is the local player in place to dig (held left mouse digs instead of grabbing)
+ * @param opts.canDig (eye) => bool: is the local player at the grave (left clicks there are shovel strokes, not grabs)
  * @param opts.canPry () => bool: is the local player at the coffin (rim or pit) to crack the lid with held E
  */
 export async function setupBodies({ scene, layout, blockers, materials, dom, dig: digOpts = null, canDig = () => false, canPry = () => false }) {
@@ -82,8 +82,8 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   });
 
   // --- input: hold left mouse to grab what you're looking at ---
-  let wantGrab = false, wantPry = false;
-  dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) wantGrab = true; });
+  let wantGrab = false, wantPry = false, shovelClick = false;
+  dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) { wantGrab = true; shovelClick = true; } });
   addEventListener('mouseup', (e) => { if (e.button === 0) wantGrab = false; });
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== dom) wantGrab = false; });
 
@@ -98,6 +98,10 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     isDigging: () => !!dig?.state.digging,
     get wantGrab() { return wantGrab; },
     setGrab(v) { wantGrab = v; },
+    /** One shovel click (same as a left-mouse press), handled on the next host step. */
+    shovel() { shovelClick = true; },
+    lastShovel: null,
+    get rig() { return dig?.rigs.get(ME) || null; },
     setPry(v) { wantPry = v; },
     isPrying: () => !!dig?.state.prying,
     /** Host step(s) for real time dt. eye: { origin, dir, vel } of the local player. */
@@ -108,8 +112,12 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     },
     step(eye) {
       const dragging = system.isDragging(ME);
-      const digging = !!dig && wantGrab && !dragging && !dig.done && canDig(eye);
-      dig?.setHeld(ME, digging);
+      // At the grave the left mouse is the shovel: each click is one timed stroke (no grabbing there).
+      const atGrave = !!dig && !dragging && !dig.done && canDig(eye);
+      dig?.setActive(ME, atGrave);
+      if (shovelClick && atGrave) api.lastShovel = dig.shovel(ME);
+      shovelClick = false;
+      const digging = atGrave;
       dig?.setPry(ME, wantPry && !!dig?.canPry && canPry());
       dig?.step(DT);
       if (digging) { /* the held mouse is digging, not grabbing */ }
@@ -130,7 +138,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     resetBody() { system.release(ME); body.reset(spawn.pos, spawn.rot); },
     /** Another pass: the body back on the coffin lid in the grave, delivered count kept. */
     resetPass() {
-      system.release(ME); wantGrab = false; wantPry = false;
+      system.release(ME); wantGrab = false; wantPry = false; shovelClick = false;
       delivery.undeliver(body);
       body.reset(spawn.pos, spawn.rot);
       if (dig) { // the yard's grave: fill it in, lid on, the body back in the closed coffin

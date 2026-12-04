@@ -1,13 +1,22 @@
 // Host-side grave dig: the marked grave's dirt fill, its mound, the spoil heap and the coffin lid.
-// Players send "dig held" (setHeld) and "pry held" (setPry) intents; the host steps the sim, which owns the progress and
+// Digging is a timing game (director's note after playtest 1): standing at the grave, a marker sweeps a bar;
+// click while it's in the gold zone for a full shovel, anywhere else for half a shovel and a fumble. A run of
+// good clicks speeds the marker up, so good diggers finish in about half the time of button-mashers.
+// Players send intents: setActive (at the grave), shovel (a click), setPry (E held); setHeld is a scripted
+// perfect digger for tests and bots. The host steps the sim, which owns the markers, the progress and
 // the physics colliders for the current depth. `state` is the replicated part: a view (the local
 // one now, clients later) only renders from it, and the walker reads its footing from surfaceAt().
 import { addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
 
 export const DIG_DEFAULTS = {
-  seconds: 20,      // hold time from untouched to the coffin exposed
+  shovels: 12,      // full shovels from untouched to the coffin exposed (?dig=fast: 2)
+  sweep: 1.1,       // s for the marker to cross the bar
+  zoneW: 0.2,       // the gold zone's width (fraction of the bar); it moves after every click
+  goodSwing: 0.3,   // s the shovel swing takes after a good click before the marker runs again
+  badSwing: 0.8,    // ...and after a bad click (a fumble)
+  streakSpeed: 0.08, streakMax: 5, // each good click in a row makes the marker 8% quicker, up to 40%
   prySeconds: 1.5,  // hold time to crack the lid once the coffin is bare
-  steps: 7,         // the dirt drops in this many visible steps
+  steps: 6,         // the dirt drops in this many visible steps (two full shovels each)
   moundH: 0.4,      // the undug grave's mound
   heapH: 0.75,      // the spoil heap beside the grave when it's all out
   coffin: { l: 1.86, h: 0.4, w: 0.72, wall: 0.04 },
@@ -17,7 +26,7 @@ export class GraveDig {
   /**
    * @param world Rapier world   @param RAPIER the Rapier module
    * @param pit { cx, cz, hx, hz, depth } the hole in the ground (half-extents), floor at -depth
-   * @param opts { seconds, steps, done } done: start fully dug (lid off)
+   * @param opts { shovels, steps, done } done: start fully dug (lid off)
    */
   constructor(world, RAPIER, pit, opts = {}) {
     this.world = world; this.RAPIER = RAPIER; this.pit = pit;
@@ -27,8 +36,11 @@ export class GraveDig {
     this.heap = { cx: pit.cx, cz: pit.cz - pit.hz - 0.95, rx: 1.25, rz: 0.75 }; // far (north) side: the approach from the gate stays clear
     this.mound = { cx: pit.cx, cz: pit.cz, rx: pit.hx + 0.25, rz: pit.hz + 0.2 };
     this.state = { progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false };
-    this.held = new Set();
+    this.held = new Set();          // scripted perfect diggers (tests, bots)
     this.pry = new Set();
+    this.rigs = new Map();          // playerId -> the timing marker of a player at the grave
+    this.state.players = {};        // replicated view of the rigs
+    this._seed = 12345;
     this.colliders = { fill: null, mound: null, heap: null, lid: null };
     this._buildCoffin();
     this._apply(this.levelFor(this.state.progress));
@@ -45,8 +57,46 @@ export class GraveDig {
   moundH(level = this.state.level) { return this.p.moundH * Math.max(0, 1 - level / 2); }
   heapH(level = this.state.level) { return this.p.heapH * (level / this.p.steps); }
 
-  /** A player holds or lets go of the dig input (host only). */
-  setHeld(playerId, held) { if (held) this.held.add(playerId); else this.held.delete(playerId); }
+  /** Scripted digger: while held, this player clicks every time the marker is in the gold zone. */
+  setHeld(playerId, held) { if (held) this.held.add(playerId); else { this.held.delete(playerId); if (this.rigs.has(playerId)) this.rig(playerId).active = false; } }
+
+  _rand() { this._seed = (this._seed * 16807) % 2147483647; return this._seed / 2147483647; }
+  _newZone(r) { r.zone = 0.3 + this._rand() * (0.85 - this.p.zoneW - 0.3); r.t = 0; }
+  rig(playerId) {
+    let r = this.rigs.get(playerId);
+    if (!r) {
+      r = { active: false, t: 0, zone: 0.5, swing: 0, streak: 0, last: null, sinceClick: 99, good: 0, bad: 0 };
+      this._newZone(r); this.rigs.set(playerId, r); this.state.players[playerId] = r;
+    }
+    return r;
+  }
+  /** The player is (or isn't) at the grave, ready to dig: their marker runs only while they are. */
+  setActive(playerId, active) {
+    const r = this.rig(playerId);
+    if (r.active && !active) { r.streak = 0; this._newZone(r); r.swing = 0; }
+    r.active = active && !this.done;
+  }
+  /** Sweep time for this player's marker right now (quicker with a run of good clicks). */
+  sweepFor(r) { return this.p.sweep * (1 - this.p.streakSpeed * Math.min(r.streak, this.p.streakMax)); }
+  inZone(r) { return r.t >= r.zone && r.t <= r.zone + this.p.zoneW; }
+  /** A click. Returns 'good' (full shovel), 'bad' (half), or null if it didn't count (not at the grave, mid-swing). */
+  shovel(playerId) {
+    const r = this.rig(playerId);
+    if (!r.active || r.swing > 0 || this.done) return null;
+    const good = this.inZone(r);
+    r.last = good ? 'good' : 'bad'; r.sinceClick = 0;
+    if (good) { r.streak++; r.good++; } else { r.streak = 0; r.bad++; }
+    r.swing = good ? this.p.goodSwing : this.p.badSwing;
+    this._add((good ? 1 : 0.5) / this.p.shovels);
+    return r.last;
+  }
+  _add(frac) {
+    const s = this.state;
+    s.progress = Math.min(1, s.progress + frac + 1e-9);
+    const level = this.levelFor(s.progress);
+    if (level !== s.level) { this._apply(level); this.onStep?.(level, this.p.steps); }
+    if (this.done) for (const r of this.rigs.values()) r.active = false;
+  }
 
   /** A player holds or lets go of the pry input (host only). Does nothing until the coffin is bare. */
   setPry(playerId, held) { if (held) this.pry.add(playerId); else this.pry.delete(playerId); }
@@ -60,11 +110,18 @@ export class GraveDig {
       s.lid = Math.min(1, s.lid + dt / this.p.prySeconds);
       if (s.lid >= 1) { this.removeLid(); s.prying = false; this.onLidOff?.(); }
     }
-    s.digging = this.held.size > 0 && !this.done;
-    if (!s.digging) return;
-    s.progress = Math.min(1, s.progress + dt / this.p.seconds);
-    const level = this.levelFor(s.progress);
-    if (level !== s.level) { this._apply(level); this.onStep?.(level, this.p.steps); }
+    for (const id of this.held) this.rig(id).active = !this.done;
+    let digging = false;
+    for (const [id, r] of this.rigs) {
+      r.sinceClick += dt;
+      if (!r.active) continue;
+      if (r.sinceClick < 1.2) digging = true; // clicked recently: shovel noise, breathing
+      if (r.swing > 0) { r.swing -= dt; if (r.swing <= 0) { r.swing = 0; this._newZone(r); } continue; }
+      r.t += dt / this.sweepFor(r);
+      if (r.t >= 1) { r.last = 'miss'; r.streak = 0; this._newZone(r); continue; } // ran off the end: no shovel
+      if (this.held.has(id) && r.t >= r.zone + this.p.zoneW / 2) this.shovel(id);
+    }
+    s.digging = digging && !this.done;
   }
 
   /** Lid off (used by the crack-the-lid step and ?dug). */
@@ -77,6 +134,7 @@ export class GraveDig {
   /** Dig again (#64): the grave filled back in, lid back on the coffin, nobody digging or prying. */
   reset() {
     this.held.clear(); this.pry.clear();
+    for (const r of this.rigs.values()) { r.active = false; r.streak = 0; r.swing = 0; r.sinceClick = 99; r.last = null; this._newZone(r); }
     Object.assign(this.state, { progress: 0, lidOn: true, digging: false, lid: 0, prying: false });
     if (!this.colliders.lid) this._addLid();
     this._apply(0);

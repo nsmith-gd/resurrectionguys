@@ -48,12 +48,20 @@
   #version { position: fixed; right: 8px; bottom: 6px; z-index: 11; color: #dcd2ba; opacity: .55;
              font: 11px monospace; pointer-events: none; text-shadow: 1px 1px 0 #000; }
   /* dig progress bar under the crosshair */
-  #dig { position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); width: 220px; text-align: center;
+  #dig { position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); width: 300px; text-align: center;
          font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #f2ece0; text-shadow: 0 1px 2px #000; pointer-events: none; }
   #dig .bar { height: 8px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.5); margin-bottom: 4px; }
   #digfill { height: 100%; width: 0; background: #f2a144; }
   #diglabel { background: rgba(0,0,0,.5); padding: 1px 6px; }
   #dig[hidden] { display: none; }
+  /* shovel timing: click while the white marker is in the gold zone */
+  #digsweep { position: relative; height: 20px; background: rgba(0,0,0,.6); border: 2px solid rgba(255,255,255,.7); margin-bottom: 4px; }
+  #digsweep[hidden] { display: none; }
+  #digzone { position: absolute; top: 0; bottom: 0; background: #f2a144; box-shadow: 0 0 8px #f2a144; }
+  #digmark { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 4px #000; }
+  #digsweep.swing #digmark { background: #888; }
+  #digflash { height: 22px; font: bold 18px/22px ui-monospace, Menlo, Consolas, monospace; text-shadow: 0 2px 3px #000; transition: opacity .15s; }
+  #digflash.good { color: #ffd27a; } #digflash.bad { color: #ff7a6a; } #digflash.miss { color: #bbb; }
 </style>
 <script>
 // Boot screen + error panel. Plain (non-module) script, so it still runs when the game's
@@ -71,7 +79,8 @@
       el('<h1>RESURRECTION GUYS</h1><div>Churchyard greybox</div><div class="go">Click to start</div>' +
         '<table><tr><td>Mouse</td><td>look</td></tr><tr><td>W A S D</td><td>walk</td></tr>' +
         '<tr><td>Shift</td><td>sprint</td></tr><tr><td>Space</td><td>jump</td></tr>' +
-        '<tr><td>Hold left mouse</td><td>dig at the marked grave, or grab and drag a body</td></tr>' +
+        '<tr><td>Click</td><td>at the marked grave: shovel when the marker is in the gold zone</td></tr>' +
+        '<tr><td>Hold left mouse</td><td>grab and drag a body</td></tr>' +
         '<tr><td>Hold E</td><td>crack the coffin lid</td></tr>' +
         '<tr><td>R</td><td>dig again (after a delivery)</td></tr>' +
         '<tr><td>M</td><td>sound readout: who\'s winning the mix</td></tr>' +
@@ -146,8 +155,8 @@
 <div id="cross"></div>
 <button id="digagain" hidden>Dig again (R)</button>
 <div id="mixer" hidden></div>
-<div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> at the marked grave to dig, on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span></div>
+<div id="dig" hidden><div id="digflash"></div><div id="digsweep"><div id="digzone"></div><div id="digmark"></div></div><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> at the marked grave to shovel (in the gold zone), hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span></div>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div></div>
 <div id="version"></div>
 <script type="module">

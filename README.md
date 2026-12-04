@@ -60,11 +60,13 @@ straight from the repo). `tests/web-boot.test.cjs` checks all of this (`--dir bu
 the box wagon standing in the gate gap. Seven closed graves have grey box headstones. One grave is marked with a
 tall orange post and starts as an undug mound. You spawn by the wagon, facing the marked grave 13.5 m ahead.
 The fence, the wagon and the headstones stop the player and the dragged body (`tests/yard-layout.test.cjs`).
-**Dig:** stand at the marked grave with the crosshair on it and hold left mouse. A bar under the crosshair fills over
-about 20 s, and letting go keeps the progress. The dirt drops in 7 steps while the spoil heap grows on the far side,
-until a closed coffin sits at the bottom of a 1.45 m pit. The dig runs in the host-side physics sim
-(`web/game/graveDig.js`): players send "dig held", and the sim owns the depth and the colliders (`tests/dig.test.cjs`).
-`?dig=fast` digs in about 3 s.
+**Dig (timing game):** stand at the marked grave with the crosshair on it. A white marker sweeps a bar under the
+crosshair. Click while it's in the gold zone for a full shovel; a click anywhere else takes half a shovel and fumbles
+(a longer swing), and letting it run off the end takes nothing. Good clicks in a row make the marker quicker. The grave
+needs 12 full shovels: about 9 s with good timing, about 18 s mashing the button. The dirt drops in 6 steps, the
+spoil heap grows on the far side, and a closed coffin ends up at the bottom of a 1.45 m pit. Walking away keeps the
+progress. The markers and the depth live in the host-side sim (`web/game/graveDig.js`): players send "at the grave"
+and "shovel" clicks; the sim judges them and owns the colliders (`tests/dig.test.cjs`). `?dig=fast` needs 2 shovels.
 **Crack the lid:** once the coffin is bare, hold E at the rim or down in the pit. A bar fills over about 1.5 s
 while the lid creaks up, and letting go pauses it. When the bar is full, the lid flips out onto the turf past the
 grave's foot and the ragdoll lies in the coffin, ready to grab (`tests/lid.test.cjs`). The pry progress lives in the

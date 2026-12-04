@@ -18,7 +18,7 @@ export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (p
 // The yard's marked grave is dug in play (#62): hold left mouse at it. ?dug starts it dug out with the lid off,
 // ?dig=fast digs it in about 3 s. The night plot's grave is simply open.
 const DUG = !NIGHT && params.has('dug');
-const DIG_SECONDS = params.get('dig') === 'fast' ? 3 : 20;
+const DIG_SHOVELS = params.get('dig') === 'fast' ? 2 : 12; // full shovels to the coffin (half for a badly timed click)
 
 // ---------- tunables ----------
 const BODY = { radius: 0.28, height: 1.8, eye: 1.64, shoulder: 1.45 };
@@ -384,7 +384,7 @@ const haul = await setupBodies({
   scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
-  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG },
+  dig: NIGHT ? null : { shovels: DIG_SHOVELS, done: DUG },
   canDig: (eye) => canDig(eye),
   canPry: () => canPry(),
 });
@@ -750,6 +750,7 @@ function digAgain() {
   dispatchEvent(new CustomEvent('rg:reset-grave'));
 }
 const digBarEl = document.getElementById('dig'), digFillEl = document.getElementById('digfill'), digLabelEl = document.getElementById('diglabel');
+const digSweepEl = document.getElementById('digsweep'), digZoneEl = document.getElementById('digzone'), digMarkEl = document.getElementById('digmark'), digFlashEl = document.getElementById('digflash');
 function updateHaulHud() {
   if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
   if (digAgainEl) digAgainEl.hidden = !haul.body.delivered;
@@ -758,12 +759,23 @@ function updateHaulHud() {
   const pryNow = !!dig && dig.canPry && canPry();
   if (digBarEl) {
     digBarEl.hidden = !digNow && !pryNow;
+    if (digSweepEl) digSweepEl.hidden = !digNow || pryNow;
+    if (digFlashEl && (pryNow || !digNow)) { digFlashEl.textContent = ''; digFlashEl.className = ''; }
     if (pryNow) {
       digFillEl.style.width = `${(dig.state.lid * 100).toFixed(1)}%`;
       digLabelEl.textContent = haul.isPrying() ? `Prying the lid ${Math.floor(dig.state.lid * 100)}%` : 'Hold E: crack the lid';
     } else if (digNow) {
+      const r = haul.rig, pct = Math.floor(dig.state.progress * 100);
       digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
-      digLabelEl.textContent = haul.isDigging() ? `Digging ${Math.floor(dig.state.progress * 100)}%` : dig.state.progress > 0 ? `Hold left mouse: keep digging (${Math.floor(dig.state.progress * 100)}%)` : 'Hold left mouse: dig';
+      if (r) {
+        digZoneEl.style.left = `${(r.zone * 100).toFixed(1)}%`; digZoneEl.style.width = `${(dig.p.zoneW * 100).toFixed(1)}%`;
+        digMarkEl.style.left = `${(r.t * 100).toFixed(1)}%`;
+        digSweepEl.className = r.swing > 0 ? 'swing' : '';
+        const fresh = r.sinceClick < 0.8 || (r.last === 'miss' && r.t < 0.25);
+        digFlashEl.className = fresh ? r.last : '';
+        digFlashEl.textContent = !fresh ? '' : r.last === 'good' ? (r.streak > 1 ? `FULL SHOVEL! x${r.streak}` : 'FULL SHOVEL!') : r.last === 'bad' ? 'Half a shovel...' : 'Too slow!';
+      }
+      digLabelEl.textContent = pct > 0 ? `Grave ${pct}% · click in the gold` : "Click when the marker's in the gold";
     }
   }
 }

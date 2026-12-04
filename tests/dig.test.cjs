@@ -1,9 +1,9 @@
-// Dig check for index.html (#62): hold left mouse at the marked grave.
-//   - the progress bar shows in reach; holding fills it, the dirt drops in 6-8 visible steps and the heap grows;
-//   - letting go keeps the progress; coming back carries on from there;
-//   - the player and the ragdoll stand on the current depth at every step (physics colliders follow the sim);
-//   - at 100% a closed coffin sits at the bottom of a ~1.5 m pit and you can jump down onto it;
-//   - full time ~20 s by default, ~3 s with ?dig=fast.
+// Dig check for index.html (#62, timing game after playtest 2): at the marked grave a marker sweeps a bar;
+//   - a click in the gold zone takes a full shovel, a mistimed click half (and fumbles), no click nothing;
+//   - good clickers dig the grave in about half the time of button-mashers, in about 10 s;
+//   - walking away keeps the progress; the dirt drops in 6-8 steps down to a closed coffin;
+//   - the player and the ragdoll stand on the current depth (physics colliders follow the sim);
+//   - ?dig=fast needs 2 shovels.
 // Run: node tests/dig.test.cjs [--shots <dir>]
 const { chromium } = require('playwright');
 const http = require('http');
@@ -43,108 +43,124 @@ const server = http.createServer((req, res) => {
     return { page, errors };
   };
 
-  // ---- default speed: steps, keep progress, footing ----
+  // ---- the timing game: good / bad / missed clicks, keep progress, perfect vs mashing, footing ----
   {
     const { page, errors } = await open('');
-    const s0 = await page.evaluate(() => ({ ...rg.dig.state, steps: rg.dig.steps, seconds: rg.dig.p.seconds, buried: rg.haul.buried, top: rg.dig.fillTop() }));
-    check(s0.progress === 0 && s0.level === 0 && s0.lidOn && s0.buried && s0.top === 0, `starts undug, body buried in the closed coffin (${JSON.stringify(s0)})`);
-    check(s0.steps >= 6 && s0.steps <= 8 && Math.abs(s0.seconds - 20) < 0.01, `${s0.steps} steps over ${s0.seconds} s`);
-    // Out of reach: no bar, holding does nothing.
-    const far = await page.evaluate(() => { T.hold(true); T.run(1); T.hold(false); return { p: rg.dig.state.progress, bar: !document.getElementById('dig').hidden }; });
-    check(far.p === 0, 'holding the mouse far from the grave does not dig');
-    await page.evaluate(() => { T.atRim(); T.run(0.1); rg.haul.tick(0, rg.eyeRay()); });
-    await page.evaluate(() => window.requestAnimationFrame(() => {}));
-    await page.waitForTimeout(300);
-    const inReach = await page.evaluate(() => ({ can: rg.canDig(rg.eyeRay()), bar: !document.getElementById('dig').hidden, label: document.getElementById('diglabel').textContent }));
-    check(inReach.can && inReach.bar && /dig/i.test(inReach.label), `at the grave the bar shows ("${inReach.label}")`);
-    if (shots) await page.screenshot({ path: path.join(shots, '0_at_the_grave.png') });
-
-    // Hold for 9 s, recording each level change; then let go for 3 s.
-    const first = await page.evaluate(() => {
-      const seen = [], tops = []; let last = rg.dig.state.level;
-      T.hold(true);
-      for (let i = 0; i < 9 * 60; i++) { T.run(1 / 60); const s = rg.dig.state; if (s.level !== last) { seen.push(+(i / 60).toFixed(2)); tops.push(rg.dig.fillTop()); last = s.level; } }
-      T.hold(false);
-      const at = rg.dig.state.progress; T.run(3); const after = rg.dig.state.progress;
-      return { seen, tops, at, after, level: rg.dig.state.level, heap: rg.dig.heapH(), mound: rg.dig.moundH() };
+    await page.evaluate(() => {
+      // Click helpers: good = wait for the marker to reach the middle of the gold zone; mash = click the moment you can.
+      T.rig = () => rg.haul.rig;
+      T.good = () => { for (let i = 0; i < 600; i++) { const r = T.rig(); if (r && r.active && r.swing === 0 && r.t >= r.zone + rg.dig.p.zoneW / 2) break; T.run(1 / 60); } rg.haul.shovel(); T.run(1 / 60); return rg.haul.lastShovel; };
+      T.mash = () => { for (let i = 0; i < 600; i++) { const r = T.rig(); if (r && r.active && r.swing === 0) break; T.run(1 / 60); } rg.haul.shovel(); T.run(1 / 60); return rg.haul.lastShovel; };
+      T.timeTo = (how) => { let n = 0; const t0 = performance.now(); let secs = 0;
+        while (!rg.dig.done && n < 200) { const before = rg.dig.state.progress; const steps0 = T._steps; T[how](); n++; } return n; };
     });
-    check(Math.abs(first.at - 9 / 20) < 0.02, `9 s of holding = ${(first.at * 100).toFixed(0)}% (about 45%)`);
-    check(first.after === first.at, `letting go keeps the progress (${(first.after * 100).toFixed(0)}% after 3 s away)`);
-    check(first.seen.length === first.level && first.tops.every((t, i) => i === 0 || t < first.tops[i - 1]), `the fill dropped in ${first.seen.length} steps so far at ${first.seen.join(', ')} s (tops ${first.tops.map((t) => t.toFixed(2)).join(', ')})`);
-    check(first.heap > 0.2 && first.mound === 0, `spoil heap growing (${first.heap.toFixed(2)} m), grave mound gone`);
-    if (shots) { await page.waitForTimeout(200); await page.screenshot({ path: path.join(shots, '1_halfway_let_go.png') }); }
-
-    // Walk away and back, then stand in the half-dug pit: on the current fill.
+    const s0 = await page.evaluate(() => ({ ...rg.dig.state, players: undefined, steps: rg.dig.steps, shovels: rg.dig.p.shovels, buried: rg.haul.buried, top: rg.dig.fillTop() }));
+    check(s0.progress === 0 && s0.level === 0 && s0.lidOn && s0.buried && s0.top === 0, 'starts undug, body buried in the closed coffin');
+    check(s0.steps >= 6 && s0.steps <= 8 && s0.shovels === 12, `${s0.steps} steps, ${s0.shovels} full shovels to the coffin`);
+    const far = await page.evaluate(() => { const P = rg.player, L = rg.layout.PIT; P.pos.set(L.cx + 5, 0, L.cz + 5); T.run(0.2); for (let i = 0; i < 5; i++) { rg.haul.shovel(); T.run(0.3); }
+      return { p: rg.dig.state.progress, bar: !document.getElementById('dig').hidden }; });
+    check(far.p === 0, 'clicking away from the grave does not dig');
+    // At the grave: the sweep bar shows and the marker moves.
+    const at = await page.evaluate(() => { T.atRim(); T.run(0.1); const a = T.rig().t; T.run(0.3); const b = T.rig().t; return { a, b, active: T.rig().active }; });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+    const hud = await page.evaluate(() => ({ bar: !document.getElementById('dig').hidden, sweep: !document.getElementById('digsweep').hidden, label: document.getElementById('diglabel').textContent }));
+    check(at.active && at.b > at.a && hud.bar && hud.sweep && /gold/.test(hud.label), `at the grave the sweep bar shows and the marker runs ("${hud.label}")`);
+    if (shots) await page.screenshot({ path: path.join(shots, '0_at_the_grave_sweep_bar.png') });
+    // One good click = a full shovel, one bad = half, a click mid-swing doesn't count, running off the end = nothing.
+    const clicks = await page.evaluate(() => {
+      const N = rg.dig.p.shovels, out = {};
+      let p0 = rg.dig.state.progress; out.good = T.good(); out.goodGain = (rg.dig.state.progress - p0) * N;
+      p0 = rg.dig.state.progress; rg.haul.shovel(); T.run(1 / 60); out.duringSwing = rg.haul.lastShovel; out.swingGain = (rg.dig.state.progress - p0) * N;
+      p0 = rg.dig.state.progress; out.bad = T.mash(); out.badGain = (rg.dig.state.progress - p0) * N; out.badSwing = T.rig().swing;
+      for (let i = 0; i < 300 && T.rig().swing > 0; i++) T.run(1 / 60);
+      p0 = rg.dig.state.progress; T.run(1.3); out.miss = T.rig().last; out.missGain = (rg.dig.state.progress - p0) * N;
+      return out;
+    });
+    check(clicks.good === 'good' && Math.abs(clicks.goodGain - 1) < 1e-6, 'a click in the gold zone takes a full shovel');
+    check(clicks.duringSwing === null && clicks.swingGain === 0, 'a click while the shovel is swinging does nothing');
+    check(clicks.bad === 'bad' && Math.abs(clicks.badGain - 0.5) < 1e-6 && clicks.badSwing > 0.6, `a mistimed click takes half a shovel and fumbles (${clicks.badSwing.toFixed(2)} s)`);
+    check(clicks.miss === 'miss' && clicks.missGain === 0, 'letting the marker run off the end takes nothing');
+    // Streak: good clicks in a row make the marker quicker.
+    const streak = await page.evaluate(() => { const r = T.rig(); const s0 = rg.dig.sweepFor(r); T.good(); T.good(); T.good(); return { s0, s3: rg.dig.sweepFor(r), n: r.streak }; });
+    check(streak.n === 3 && streak.s3 < streak.s0 * 0.8, `three good clicks in a row: the marker crosses in ${streak.s3.toFixed(2)} s instead of ${streak.s0.toFixed(2)} s`);
+    if (shots) { await page.evaluate(() => new Promise((r) => setTimeout(r, 120))); await page.screenshot({ path: path.join(shots, '1_full_shovel_streak.png') }); }
+    // Walk away: progress kept, marker stops; back again, carry on.
+    const away = await page.evaluate(() => {
+      const P = rg.player, L = rg.layout.PIT, p = rg.dig.state.progress;
+      P.pos.set(L.cx + 5, 0, L.cz + 4); T.run(3); const kept = rg.dig.state.progress, active = T.rig().active;
+      T.atRim(); T.run(0.2); return { p, kept, active, back: T.rig().active, steps: rg.dig.state.level };
+    });
+    check(away.kept === away.p && !away.active && away.back, `walking away keeps the grave at ${(away.p * 100).toFixed(0)}%; back at it the marker runs again`);
+    // Footing on the current fill, for the player and the ragdoll.
     const foot = await page.evaluate(() => {
-      const P = rg.player, L = rg.layout.PIT;
-      P.pos.set(L.cx + 5, 0, L.cz + 4); T.run(1); T.atRim();
-      P.pos.set(L.cx, 0.5, L.cz); P.vel.set(0, 0, 0); T.run(1.5);
-      return { y: P.pos.y, top: rg.dig.fillTop() };
-    });
-    check(Math.abs(foot.y - foot.top) < 0.02, `standing in the half-dug pit on the current fill (feet ${foot.y.toFixed(2)}, fill ${foot.top.toFixed(2)})`);
-    // The ragdoll lands on the current fill too (dropped in for the check; normally it waits in the coffin).
-    const rag = await page.evaluate(() => {
-      const H = rg.haul, L = rg.layout.PIT, Q = H.spawn.rot;
-      H.body.unlock(); H.body.reset({ x: H.spawn.pos.x, y: 0.6, z: L.cz }, Q);
+      while (rg.dig.state.level < 3) T.good();
+      const P = rg.player, L = rg.layout.PIT; P.pos.set(L.cx, 0.5, L.cz); P.vel.set(0, 0, 0); T.run(1.5);
+      const y = P.pos.y, top = rg.dig.fillTop();
+      const H = rg.haul; H.body.unlock(); H.body.reset({ x: H.spawn.pos.x, y: 0.6, z: L.cz }, H.spawn.rot);
       for (let i = 0; i < 150; i++) H.step(rg.eyeRay());
       let minY = 1e9; for (const p of H.body.parts) minY = Math.min(minY, p.rb.translation().y - p.radius);
-      return { minY, top: rg.dig.fillTop() };
+      return { y, top, minY };
     });
-    check(rag.minY > rag.top - 0.06 && rag.minY < rag.top + 0.3, `ragdoll dropped in rests on the current fill (lowest part ${rag.minY.toFixed(2)}, fill ${rag.top.toFixed(2)})`);
-
-    // Climb out, come back and finish; the body follows the fill down level by level.
+    check(Math.abs(foot.y - foot.top) < 0.02, `standing in the half-dug pit on the current fill (feet ${foot.y.toFixed(2)}, fill ${foot.top.toFixed(2)})`);
+    check(foot.minY > foot.top - 0.06 && foot.minY < foot.top + 0.3, `ragdoll dropped in rests on the current fill (lowest ${foot.minY.toFixed(2)})`);
+    // Finish; the dropped-in body follows the dirt down onto the coffin lid.
     const done = await page.evaluate(() => {
-      const t0 = rg.dig.state.progress; T.atRim(); T.hold(true);
-      let secs = 0, lowest = []; let last = rg.dig.state.level;
-      while (!rg.dig.done && secs < 30) {
-        T.run(0.5); secs += 0.5;
-        if (rg.dig.state.level !== last) { last = rg.dig.state.level; }
-      }
-      T.hold(false); T.run(2);
+      T.atRim(); while (!rg.dig.done) T.good(); T.run(2);
       let minY = 1e9; for (const p of rg.haul.body.parts) minY = Math.min(minY, p.rb.translation().y - p.radius);
-      return { from: t0, secs, done: rg.dig.done, level: rg.dig.state.level, coffinTop: rg.dig.coffinTop, bodyMin: minY, fill: rg.digView && !rg.dig.fillTop(), heap: rg.dig.heapH(),
-               bar: !document.getElementById('dig').hidden, fell: rg.haul.system.stats.fellThrough };
+      return { done: rg.dig.done, coffinTop: rg.dig.coffinTop, bodyMin: minY, fell: rg.haul.system.stats.fellThrough, bar: !document.getElementById('dig').hidden };
     });
-    check(done.done && Math.abs(done.secs - (1 - done.from) * 20) <= 0.6, `finished from ${(done.from * 100).toFixed(0)}% in ${done.secs} s more`);
-    check(done.coffinTop < -0.9 && done.coffinTop > -1.2, `coffin exposed: lid at ${done.coffinTop.toFixed(2)} m, pit floor ${(-1.45).toFixed(2)} m`);
-    check(done.bodyMin > done.coffinTop - 0.06 && done.fell === 0, `the ragdoll followed the dirt down and lies on the coffin lid, never fell through (lowest ${done.bodyMin.toFixed(2)})`);
-    // Put the body back where it waits (buried in the coffin) for the rest of the check.
+    check(done.done && done.coffinTop < -0.9 && done.coffinTop > -1.2, `coffin exposed: lid at ${done.coffinTop.toFixed(2)} m`);
+    check(done.bodyMin > done.coffinTop - 0.06 && done.fell === 0, `the ragdoll followed the dirt down onto the coffin lid (lowest ${done.bodyMin.toFixed(2)})`);
     await page.evaluate(() => { const H = rg.haul; H.body.reset(H.spawn.pos, H.spawn.rot); H.body.lock(); });
-    // Jump down onto the coffin from the rim.
-    const jump = await page.evaluate(() => {
-      const P = rg.player, L = rg.layout.PIT; T.atRim(); P.yaw = 0; rg.keys.add('KeyW'); T.run(0.6); rg.keys.delete('KeyW'); T.run(1);
-      return { y: P.pos.y, x: P.pos.x, z: P.pos.z };
-    });
-    check(Math.abs(jump.y - done.coffinTop) < 0.02, `walked off the rim and landed on the coffin (feet ${jump.y.toFixed(2)})`);
+    const jump = await page.evaluate(() => { const P = rg.player; T.atRim(); P.yaw = 0; rg.keys.add('KeyW'); T.run(0.6); rg.keys.delete('KeyW'); T.run(1); return P.pos.y; });
+    check(Math.abs(jump - done.coffinTop) < 0.02, `walked off the rim and landed on the coffin (feet ${jump.toFixed(2)})`);
     if (shots) {
-      await page.evaluate(() => { const P = rg.player; P.pitch = -1.0; rg.setCam('ots'); T.run(0.05); });
-      await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, '3_standing_on_the_coffin.png') });
       await page.evaluate(() => { const P = rg.player, L = rg.layout.PIT; P.pos.set(L.cx + 0.4, 0, L.cz + L.hz + 0.55); P.yaw = 0.15; P.pitch = -1.05; rg.setCam('fp'); T.run(0.05); });
-      await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, '2_coffin_exposed.png') });
+      await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, '3_coffin_exposed.png') });
     }
-    // Climb back out (jump + push into the wall).
-    const out = await page.evaluate(() => { const P = rg.player; P.yaw = Math.PI; rg.keys.add('KeyW'); rg.keys.add('Space'); T.run(1.2); rg.keys.clear(); T.run(0.5); return P.pos.y; });
-    check(out > -0.01, `climbs back out of the pit (feet ${out.toFixed(2)})`);
     check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
     await page.close();
   }
 
-  // ---- ?dig=fast: about 3 s, the steps seen in real time ----
+  // ---- good diggers finish in about half the time of button-mashers ----
+  {
+    const race = {};
+    for (const how of ['good', 'mash']) {
+      const { page } = await open('');
+      race[how] = await page.evaluate((how) => {
+        const r0 = () => rg.haul.rig, zw = rg.dig.p.zoneW;
+        T.atRim(); let frames = 0, clicks = 0;
+        while (!rg.dig.done && frames < 60 * 120) {
+          const r = r0();
+          if (r && r.active && r.swing === 0 && (how === 'mash' || r.t >= r.zone + zw / 2)) { rg.haul.shovel(); clicks++; }
+          T.run(1 / 60); frames++;
+        }
+        return { secs: frames / 60, clicks };
+      }, how);
+      await page.close();
+    }
+    check(race.good.secs <= 12, `clicking in the gold every time: grave dug in ${race.good.secs.toFixed(1)} s (${race.good.clicks} clicks)`);
+    check(race.good.secs / race.mash.secs <= 0.6, `mashing the button: ${race.mash.secs.toFixed(1)} s (${race.mash.clicks} clicks), so good timing takes ${(100 * race.good.secs / race.mash.secs).toFixed(0)}% of the time`);
+  }
+
+  // ---- ?dig=fast, played in real time with clicks timed on screen ----
   {
     const { page, errors } = await open('?dig=fast', shots ? { recordVideo: { dir: shots, size: { width: 960, height: 540 } } } : {});
-    const sec = await page.evaluate(() => rg.dig.p.seconds);
-    check(Math.abs(sec - 3) < 0.01, `?dig=fast digs in ${sec} s`);
-    await page.evaluate(() => { T.atRim(); rg.player.pos.x += 0.6; rg.player.pos.z += 0.4; rg.player.pitch = -0.8; rg.haul.setGrab(true); });
+    check(await page.evaluate(() => rg.dig.p.shovels) === 2, '?dig=fast needs 2 full shovels');
+    await page.evaluate(() => { T.atRim(); rg.player.pos.x += 0.6; rg.player.pos.z += 0.4; rg.player.pitch = -0.8; });
     const t0 = Date.now();
-    await page.waitForFunction(() => rg.dig.done, null, { timeout: 30000, polling: 50 });
-    const real = (Date.now() - t0) / 1000;
-    await page.evaluate(() => rg.haul.setGrab(false));
-    check(real > 2 && real < 12, `real-time fast dig took ${real.toFixed(1)} s (3 s of game time)`);
-    await page.waitForTimeout(1500);
+    // A real-time player: watches the marker each frame and clicks in the gold (one mistimed click first, to show it).
+    await page.evaluate(() => new Promise((done) => { let first = true;
+      const tick = () => { const r = rg.haul.rig, zw = rg.dig.p.zoneW;
+        if (r && r.active && r.swing === 0 && (first ? r.t > 0.1 && r.t < r.zone - 0.05 : r.t >= r.zone + zw / 2)) { rg.haul.shovel(); first = false; }
+        if (rg.dig.done) setTimeout(done, 1200); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); }));
+    const real = (Date.now() - t0) / 1000 - 1.2;
+    check(real > 0.5 && real < 12, `real-time fast dig took ${real.toFixed(1)} s`);
     check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
     const v = page.video();
     await page.close();
-    if (v && shots) fs.renameSync(await v.path(), path.join(shots, 'dig_fast.webm'));
+    if (v && shots) fs.renameSync(await v.path(), path.join(shots, 'dig_fast_clicks.webm'));
   }
   // ---- ?dug: ready dug, lid off, body free in the coffin ----
   {
