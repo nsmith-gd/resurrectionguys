@@ -33,10 +33,18 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
   const slab = (x0, x1, z0, z1, top, bottom) => addStaticBox(world,
     { x: (x0 + x1) / 2, y: (top + bottom) / 2, z: (z0 + z1) / 2 }, { x: (x1 - x0) / 2, y: (top - bottom) / 2, z: (z1 - z0) / 2 });
-  slab(-S, px0, -S, S, 0, -2 * TH);
-  slab(px1, S, -S, S, 0, -2 * TH);
-  slab(px0, px1, -S, pz0, 0, -2 * TH);
-  slab(px0, px1, pz1, S, 0, -2 * TH);
+  if (layout.terrain) { // night plot (#114): the terrain as a trimesh, and level slabs round the hole inside its cut
+    const { trimesh, cut: [cx0, cx1, cz0, cz1] } = layout.terrain;
+    const rb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    world.createCollider(RAPIER.ColliderDesc.trimesh(trimesh.vertices, trimesh.indices).setFriction(0.8).setCollisionGroups(STATIC_GROUPS), rb);
+    slab(cx0, px0, cz0, cz1, 0, -2 * TH); slab(px1, cx1, cz0, cz1, 0, -2 * TH);
+    slab(px0, px1, cz0, pz0, 0, -2 * TH); slab(px0, px1, pz1, cz1, 0, -2 * TH);
+  } else {
+    slab(-S, px0, -S, S, 0, -2 * TH);
+    slab(px1, S, -S, S, 0, -2 * TH);
+    slab(px0, px1, -S, pz0, 0, -2 * TH);
+    slab(px0, px1, pz1, S, 0, -2 * TH);
+  }
   slab(px0, px1, pz0, pz1, -PIT.depth, -PIT.depth - 2 * TH);
   for (const b of blockers) slab(b.x0, b.x1, b.z0, b.z1, b.top, 0);
   const dig = digOpts ? new GraveDig(world, RAPIER, PIT, digOpts) : null;

@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 114, change: 'The night churchyard (index.html?night) is no longer a flat board: the ground rises gently toward the church, banks up under the wall, and the turf is lumpy. A worn dirt path runs from the wagon side to the foot of the grave, and bare, gnarled trees and a dark yew stand against the moonlit sky. You walk up and down the slope; the grave, stones and wagon stay level.',
+    note: 'Gentle terrain and a few trees in the night plot.' },
   { ticket: 105, change: 'The look-dev night plot is in this same Play build: the start screen has a "Look-dev: night plot (with Enter VR)" button (and one back to Play). In the night plot, the Enter VR button at the bottom puts you in a VR headset at the crew\'s eye height: left stick walks where you look, right stick snap-turns, and fps shows on your left wrist. No headset: the button and a message say so, and the flat plot works as usual.',
     note: 'Put the night plot and Enter VR in the browser game, all in the same place.' },
   { ticket: 96, change: 'Digging is a roulette wheel: click at the marked grave to spin it, and the dirt comes out while it spins (about 7 s). Where it stops is what\'s in the coffin: Body, Loot (+1 bonus), Empty, or a punishment (Chaser, Clinger, Mimic). Click again while it spins to nudge it to a stop sooner.',

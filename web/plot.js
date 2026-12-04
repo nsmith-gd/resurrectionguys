@@ -12,6 +12,8 @@ import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
+import { buildTerrain } from './night/terrain.js';
+import { bareTree, yewTree } from './night/trees.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
 import { setupVR } from './xr.js';
 
@@ -123,18 +125,31 @@ const G = 40, T = 1;
 const HX = PLOT.w / 2, HZ = PLOT.d / 2;
 const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 function slab(x0, x1, z0, z1, m) { box(x1 - x0, T, z1 - z0, m, (x0 + x1) / 2, -T / 2, (z0 + z1) / 2, 0, { cast: false }); }
-{ // the ground, with the grave's hole cut out (the yard's hole is filled by the dig sim's dirt)
-  const m = NIGHT ? M.dirt : M.plot;
+// Night plot (#114): gentle terrain instead of a flat board: a slope up toward the church, a bank under the wall,
+// a worn path in from the south edge to the grave's foot, uneven turf, and level pads under the graves and the wagon.
+let terrain = null;
+const trees = []; // night plot (#114)
+if (NIGHT) {
+  const wallZ = -HZ + 0.25;
+  const pads = [
+    { r: [px0 - 0.75, px1 + 0.35, pz0 - 0.55, MOUND.cz + MOUND.rz * 1.3 + 0.1], level: 0 }, // the open grave, its heap and headstone
+    { r: [WAGON.cx - WAGON.bedW / 2 - 0.5, WAGON.cx + WAGON.bedW / 2 + 0.5, WAGON.cz - WAGON.bedL / 2 - 0.4, WAGON.cz + WAGON.bedL / 2 + 2.5], level: 0 }, // wagon + shafts
+    { r: [-5.0, -2.2, -3.05, -2.15] },  // settled grave and its cross
+    { r: [-6.5, -5.5, -4.0, -3.0] },    // obelisk
+    { r: [-0.9, 1.6, 2.25, 3.15] },     // settled grave and its leaning slab
+  ];
+  terrain = buildTerrain({ pads, hole: [px0, px1, pz0, pz1], wallZ, colors: { turf: shade('TURF', 1), dirt: shade('DIRT', 1.12) } });
+  add(terrain.mesh, { collide: true, cast: false });
+  // The grave's own pad round the hole: level turf slabs (scuffed toward the dirt, like the terrain round it).
+  const [cx0, cx1, cz0, cz1] = terrain.cut, worn = mat('TURF'); worn.color.lerp(shade('DIRT', 1), 0.45);
+  slab(cx0, px0, cz0, cz1, worn); slab(px1, cx1, cz0, cz1, worn); slab(px0, px1, cz0, pz0, worn); slab(px0, px1, pz1, cz1, worn);
+} else { // the yard's ground, with the grave's hole cut out (the hole is filled by the dig sim's dirt)
+  const m = M.plot;
   slab(-HX, px0, -HZ, HZ, m); slab(px1, HX, -HZ, HZ, m); slab(px0, px1, -HZ, pz0, m); slab(px0, px1, pz1, HZ, m);
 }
 if (!NIGHT) { // faint 2 m grid on the yard floor, for judging distance in the greybox
   const grid = new THREE.GridHelper(PLOT.w, PLOT.w / 2, 0x6c6c6c, 0x6c6c6c);
   grid.position.y = 0.005; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
-}
-if (NIGHT) { // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
-  const turf = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
-    t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
-  turf(-G / 2, G / 2, -G / 2, -HZ); turf(-G / 2, G / 2, HZ, G / 2); turf(-G / 2, -HX, -HZ, HZ); turf(HX, G / 2, -HZ, HZ);
 }
 
 // ---------- the grave hole ----------
@@ -197,7 +212,7 @@ scene.add(lantern);
 if (NIGHT) {
 // ---------- headstones: four, mixed shapes ----------
 function stoneGroup(x, z, ry = 0, lean = 0) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.set(0, ry, 0);
+  const g = new THREE.Group(); g.position.set(x, terrain.levelAt(x, z), z); g.rotation.set(0, ry, 0); // on its level pad (#114)
   const inner = new THREE.Group(); inner.rotation.x = lean; g.add(inner); scene.add(g); return inner;
 }
 { // 1. Round-topped slab at the head (west end) of the open grave, facing east.
@@ -206,39 +221,48 @@ function stoneGroup(x, z, ry = 0, lean = 0) {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.14, 12, 1, false, Math.PI / 2, Math.PI), M.stone);
   top.rotation.x = Math.PI / 2; top.position.y = 0.75; add(top, {}, g);
   box(0.85, 0.12, 0.3, M.stone, 0, 0.06, 0, 0, { collide: false }, g);
-  block(x - 0.15, x + 0.15, z - 0.43, z + 0.43, 1.1);
+  block(x - 0.15, x + 0.15, z - 0.43, z + 0.43, 1.1 + terrain.levelAt(x, z));
 }
 { // 2. Cross on the settled grave to the north.
   const x = -4.45, z = -2.6, g = stoneGroup(x, z, Math.PI / 2);
   box(0.16, 1.25, 0.14, M.stone, 0, 0.625, 0, 0, {}, g);
   box(0.62, 0.15, 0.14, M.stone, 0, 0.95, 0, 0, {}, g);
   box(0.4, 0.2, 0.3, M.stone, 0, 0.1, 0, 0, { collide: false }, g);
-  block(x - 0.15, x + 0.15, z - 0.31, z + 0.31, 1.25);
+  block(x - 0.15, x + 0.15, z - 0.31, z + 0.31, 1.25 + terrain.levelAt(x, z));
 }
 { // 3. Squat obelisk in the corner by the wall.
   const x = -6.0, z = -3.5, g = stoneGroup(x, z, Math.PI / 4);
   box(0.6, 0.3, 0.6, M.stone, 0, 0.15, 0, 0, {}, g);
   cyl(0.12 * Math.SQRT2, 0.26 * Math.SQRT2, 1.5, M.stone, 0, 1.05, 0, 4, {}, g);
   cyl(0, 0.17 * Math.SQRT2, 0.25, M.stone, 0, 1.92, 0, 4, {}, g);
-  block(x - 0.42, x + 0.42, z - 0.42, z + 0.42, 2.0);
+  block(x - 0.42, x + 0.42, z - 0.42, z + 0.42, 2.0 + terrain.levelAt(x, z));
 }
 { // 4. Thin slab on the settled grave to the south-east, leaning back.
   const x = -0.55, z = 2.7, g = stoneGroup(x, z, Math.PI / 2, -0.21);
   box(0.6, 0.95, 0.1, M.stone, 0, 0.45, 0, 0, {}, g);
-  block(x - 0.25, x + 0.1, z - 0.32, z + 0.32, 0.95);
+  block(x - 0.25, x + 0.1, z - 0.32, z + 0.32, 0.95 + terrain.levelAt(x, z));
 }
 // Two old, settled graves as low mounds so the open one reads as one of a row.
-for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 0.04, z, 0, { collide: false, cast: false });
+for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 0.04 + terrain.levelAt(x, z), z, 0, { collide: false, cast: false });
 
-{ // churchyard wall along the north edge
-  const z = -HZ + 0.25;
-  box(PLOT.w, 1.2, 0.5, M.stone, 0, 0.6, z);
-  box(PLOT.w, 0.12, 0.62, M.stone, 0, 1.26, z, 0, { collide: false });
+{ // churchyard wall along the north edge, standing on its bank (#114): footed a little into the turf
+  const z = -HZ + 0.25, y = terrain.heightAt(0, z) - 0.1;
+  box(PLOT.w, 1.2, 0.5, M.stone, 0, y + 0.6, z);
+  box(PLOT.w, 0.12, 0.62, M.stone, 0, y + 1.26, z, 0, { collide: false });
   for (const x of [-4.5, 2.5]) {
-    box(0.6, 1.6, 0.7, M.stone, x, 0.8, z);
-    box(0.7, 0.1, 0.8, M.stone, x, 1.65, z, 0, { collide: false });
+    box(0.6, 1.6, 0.7, M.stone, x, y + 0.8, z);
+    box(0.7, 0.1, 0.8, M.stone, x, y + 1.65, z, 0, { collide: false });
   }
-  block(-HX, HX, -HZ, -HZ + 0.6, 1.7);
+  block(-HX, HX, -HZ, -HZ + 0.6, y + 1.7);
+}
+// Trees (#114): a yew by the church beyond the wall, two gnarled bare trees by the wall, one out past the wagon.
+{
+  const bark = mat('WOOD', {}, 0.32), needles = mat('TURF', {}, 0.5);
+  const plant = (t, x, z, ry = 0) => { t.position.set(x, terrain.heightAt(x, z), z); t.rotation.y = ry; t.name = 'tree'; scene.add(t); trees.push(t); return t; };
+  plant(yewTree({ height: 6.5, seed: 11, trunkMat: bark, crownMat: needles }), 1.2, -8.6);
+  plant(bareTree({ height: 5.2, lean: 0.22, seed: 5, mat: bark }), -6.3, -6.2, 0.4);
+  plant(bareTree({ height: 4.4, lean: -0.18, seed: 9, mat: bark }), 5.9, -6.0, 2.1);
+  plant(bareTree({ height: 4.8, lean: 0.12, seed: 23, mat: bark }), 9.0, 3.6, 1.0);
 }
 
 } else buildYard();
@@ -385,7 +409,7 @@ applyLight();
 
 // ---------- the body in the grave + the wagon's load bed (host-simulated physics) ----------
 const haul = await setupBodies({
-  scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
+  scene, layout: { PIT, MOUND, WAGON, terrain: terrain && { trimesh: terrain.trimesh, cut: terrain.cut } }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
   dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast', force: WHEEL_FORCE },
@@ -494,7 +518,7 @@ const player = {
 // ---------- terrain & collision ----------
 const inPitXZ = (x, z, inset) => Math.abs(x - PIT.cx) < PIT.hx - inset && Math.abs(z - PIT.cz) < PIT.hz - inset;
 function groundHeight(x, z) {
-  let h = 0;
+  let h = terrain ? terrain.heightAt(x, z) : 0; // night plot: the terrain (#114)
   if (inPitXZ(x, z, BODY.radius * 0.9)) h = dig ? dig.surfaceAt(x, z) : -PIT.depth; // the dig sim owns the yard grave's depth
   for (const m of dig ? dig.mounds() : [MOUND]) {
     const dx = (x - m.cx) / m.rx, dz = (z - m.cz) / m.rz, r2 = dx * dx + dz * dz;
@@ -504,7 +528,7 @@ function groundHeight(x, z) {
 }
 function collide(p) {
   // Inside the pit (below the rim): walls box you in.
-  if (p.y < -0.05) {
+  if (p.y < -0.05 && inPitXZ(p.x, p.z, -0.3)) { // (at the hole: the night plot's terrain dips below 0 elsewhere, #114)
     const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius;
     p.x = THREE.MathUtils.clamp(p.x, PIT.cx - lx, PIT.cx + lx);
     p.z = THREE.MathUtils.clamp(p.z, PIT.cz - lz, PIT.cz + lz);
@@ -707,7 +731,7 @@ function step(dt) {
   v.y -= MOVE.gravity * dt;
 
   // Climb out: in the pit, off the floor after a jump, pushing into a wall.
-  if (player.jumped && p.y < -0.05 && p.y > -PIT.depth + 0.3 && wish.lengthSq() > 0.1) {
+  if (player.jumped && p.y < -0.05 && p.y > -PIT.depth + 0.3 && inPitXZ(p.x, p.z, -0.3) && wish.lengthSq() > 0.1) {
     const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius, ahead = wish.clone().normalize().multiplyScalar(0.25);
     const nx = p.x + ahead.x, nz = p.z + ahead.z;
     if (Math.abs(nx - PIT.cx) > lx || Math.abs(nz - PIT.cz) > lz) {
@@ -789,7 +813,8 @@ let stillN = 0;
 function goStill(n) {
   const s = STILLS[n]; if (!s) return;
   const [x, y, z, yaw, pitch] = s.at;
-  player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
+  // On the ground where it lies (#114), or down in the grave.
+  player.pos.set(x, y < 0 ? y : groundHeight(x, z), z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
   player.mantle = null; player.grounded = true; player.jumped = false;
   setCam(s.cam); stillN = n;
   updateCamera();
@@ -947,5 +972,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { vr, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { terrain, trees, vr, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
