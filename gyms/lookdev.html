@@ -35,6 +35,8 @@
   button.on { background: #f2a144; color: #0b1026; border-color: #f2a144; }
   .note { opacity: .7; margin-top: 6px; font-size: 11px; }
   @media (max-width: 640px) { #panel { width: auto; left: 10px; top: auto; bottom: 10px; max-height: 50vh; } }
+  /* the gym measures the flat and stereo-sim render; it is not a way into VR (#105s button and notice stay in Play) */
+  #entervr, #vrmsg { display: none !important; }
 </style>
 <script type="importmap">{ "imports": { "three": "../web/vendor/three.module.min.js", "rapier": "../web/vendor/rapier.es.js" } }</script>
 <script>window.RG_SCENE = 'night'; // the night look, never the greybox yard</script>
