@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
           curses: { ...w.curses }, count: w.curseCount, before, after: { mimic: share('mimic'), empty: share('empty') } };
       };
       // the crew deals with it and goes again: the chaser gone, the grave filled back in (curses stay)
-      window.__next = () => { rg.threats._debug.st.chaser = null; const cm = rg.threats._debug.st; if (rg.threats.state.chaser) rg.threats.swing?.(); rg.digAgain(); window.__stand(); window.__pump(3); };
+      window.__next = () => { rg.threats._debug.st.chaser = null; const cm = rg.threats._debug.st; if (rg.threats.state.chaser) rg.threats.swing?.(); rg.digAgain(); rg.setGraveType('plain'); window.__stand(); window.__pump(3); };
     });
     return { page, errors };
   };
