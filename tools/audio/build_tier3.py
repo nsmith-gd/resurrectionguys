@@ -1,4 +1,5 @@
-"""Build the tier 3 (survival feedback) clips from the sourced Freesound recordings (all CC0).
+"""Build the tier 3 rising-night beds (rank 9) from the sourced Freesound recordings (all CC0).
+(Ranks 6-8, crewmate down, lid crack and dig noise, are built by build_tier3_crew.py since #121.)
 Sources: docs/audio/sources.md. Raw downloads are not kept in the repo. Re-fetch them, then build:
   python3 tools/audio/freesound_fetch.py tools/audio/raw 504626 500555 84732 438345 624530 183453 763598 577455 \
       723568 384362 384361 353907 386573 522299 465697 726217 741366 85574 412751 200334
@@ -91,73 +92,7 @@ def save(name, x, quality=6):
     print(f"{path}: {len(x)/SR:.2f}s")
 
 
-# ---- Rank 6: crewmate down -------------------------------------------------------------------
-def crewmate_down():
-    thud = norm_peak(highpass(seg(504626, 0.30, 1.30, 0.002, 0.25), 40), -1.0)   # heavy body fall on dirt
-    groan = seg(500555, 1.06, 4.88, 0.08, 0.9)                                     # long deflating groan
-    groan_loop = norm_peak(np.concatenate([groan, silence(2.6)]), -4.0)           # repeats softly every ~6.4 s
-    # Organ sting: one organ note (Blackie666 84732, D3) played as two descending notes, a sour minor third
-    # apart and flat, with a second rank detuned against it, so it sounds like a tired village organ.
-    note = load(84732, 0.15, 1.6)
-    n1 = fade(pitch(note, 0.0)[:int(SR * 0.42)], 0.01, 0.06)
-    n2 = fade(bend(note, -3.45, -3.9)[:int(SR * 0.95)], 0.01, 0.45)
-    n1 = n1 + 0.6 * fade(pitch(note, 0.18)[:len(n1)], 0.01, 0.06)
-    n2 = n2 + 0.6 * fade(bend(note, -3.25, -3.75)[:len(n2)], 0.01, 0.45)
-    sting = norm_peak(np.concatenate([n1, silence(0.04), n2]), -2.0)
-    return thud, groan_loop, sting
-
-
-# ---- Rank 7: lid crack --------------------------------------------------------------------------
-def lid_crack():
-    s1 = highpass(seg(438345, 0.24, 1.96, 0.05, 0.1), 300)         # crowbar prying squeaky wood: long nail squeal
-    s2 = highpass(seg(624530, 2.82, 3.40, 0.01, 0.06), 300)        # nails pulling: two short squeals
-    s3 = highpass(seg(624530, 0.18, 0.76, 0.01, 0.06), 300)
-    squeal = np.concatenate([s1 * db(-3), silence(0.12), pitch(s2, 1.5), silence(0.08), pitch(s3, 3.0) * db(1.5)])
-    squeal = norm_peak(squeal * np.linspace(0.55, 1.0, len(squeal)), -3.0)   # rising: it's nearly open
-    crack = seg(183453, 0.04, 0.34, 0.001, 0.08)                    # dry wood crack
-    pop = seg(763598, 2.10, 2.32, 0.001, 0.06)                      # champagne cork pop
-    clatter = np.concatenate([seg(577455, 0.10, 1.32, 0.002, 0.2), silence(0.05), seg(723568, 0.02, 0.72, 0.002, 0.2) * db(-6)])
-    hit = silence(0.45 + len(clatter) / SR + 0.3)
-    place(hit, norm_peak(crack, -1.0), 0.0)
-    place(hit, norm_peak(pop, -1.5), 0.045)
-    place(hit, norm_peak(clatter, -5.0), 0.30)
-    hit = norm_peak(hit, -1.0)
-    full = np.concatenate([squeal, silence(0.18), hit])
-    return squeal, hit, full
-
-
-# ---- Rank 8: dig noise --------------------------------------------------------------------------
-def dig():
-    """Three shovel strokes (bite into soil, scrape, earth thrown on the pile), each ~2 s, plus breathing."""
-    strokes = []
-    parts = [  # (bite source, a, b), (throw source, a, b), throw offset
-        ((384362, 3.55, 4.30), (384362, 5.12, 5.52), 1.05),
-        ((353907, 0.12, 1.45), (384362, 9.42, 9.78), 1.55),
-        ((353907, 4.85, 5.75), (384361, 1.10, 1.40), 1.20),
-    ]
-    for (bs, ba, bb), (ts, ta, tb), off in parts:
-        bite = highpass(seg(bs, ba, bb, 0.003, 0.08), 50)
-        throw = highpass(seg(ts, ta, tb, 0.003, 0.12), 50)
-        x = silence(off + len(throw) / SR + 0.15)
-        place(x, norm_peak(bite, -1.0), 0.0); place(x, norm_peak(throw, -4.0), off)
-        strokes.append(norm_peak(x, -1.0))
-    # Breathing: heavy, slightly theatrical panting (ShaneF91 386573). 15 breaths, seamless loop.
-    period = 0.4025
-    b = loop_bed(386573, 0.28, period * 15, xfade=0.25)
-    breathing = norm_peak(highpass(b, 70), -3.0)
-    return strokes, breathing
-
-
-def diggers_demo(strokes, breathing):
-    """For the card only: three diggers at different paces, out of step, over 16 s."""
-    L = 16.0; buf = silence(L)
-    for k, (period, start, gain) in enumerate(((2.15, 0.0, 0.0), (2.55, 0.7, -2.0), (2.95, 1.6, -3.5))):
-        t = start
-        while t < L - 2.5:
-            place(buf, strokes[(k + int(t / period)) % 3], t + rng.uniform(-0.08, 0.08), db(gain + rng.uniform(-1, 1)))
-            t += period
-        place(buf, np.tile(breathing, 4)[: int(SR * L)] * db(-14 + gain), 0.0)
-    return norm_peak(buf, -1.0)
+# Ranks 6, 7 and 8 (crewmate down, lid crack, dig noise) are built by build_tier3_crew.py since #121.
 
 
 # ---- Rank 9: rising night, one loop per stage ---------------------------------------------------
@@ -196,15 +131,4 @@ def night_stages():
 
 
 if __name__ == "__main__":
-    thud, groan, sting = crewmate_down()
-    save("crewmate_down_thud.ogg", thud); save("crewmate_down_groan_loop.ogg", groan); save("crewmate_down_sting_ui.ogg", sting)
-    squeal, hit, full = lid_crack()
-    save("lid_pry_squeal.ogg", squeal); save("lid_crack_pop_clatter.ogg", hit); save("lid_crack_full.ogg", full)
-    strokes, breathing = dig()
-    for i, s in enumerate(strokes, 1): save(f"dig_stroke_{i}.ogg", s)
-    save("dig_breathing_loop.ogg", breathing)
-    demo_out = ".ballast/media/t47"; os.makedirs(demo_out, exist_ok=True)
-    OUT, keep = demo_out, OUT
-    save("demo_three_diggers.ogg", diggers_demo(strokes, breathing))
-    OUT = keep
     for k, v in night_stages().items(): save(f"night_{k}_loop.ogg", v)
