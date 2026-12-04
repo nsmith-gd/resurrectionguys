@@ -93,6 +93,7 @@ try {
   $WebOut = Join-Path $Builds 'web'
   if (Test-Path $WebOut) { Remove-Item $WebOut -Recurse -Force }
   Copy-Item (Join-Path $Root 'index.html') $Builds -Force
+  Copy-Item (Join-Path $Root 'swatches.html') $Builds -Force   # the palette swatch sheet (#90), next to the game
   Copy-Item (Join-Path $Root 'web') $WebOut -Recurse -Force
   $built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   [IO.File]::WriteAllText((Join-Path $Builds 'build-info.js'),

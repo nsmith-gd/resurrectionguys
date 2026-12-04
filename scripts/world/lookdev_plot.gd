@@ -58,7 +58,9 @@ func _ready() -> void:
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--views"):
+	if OS.get_cmdline_user_args().has("--swatches"):
+		_auto_swatches.call_deferred()
+	elif OS.get_cmdline_user_args().has("--views"):
 		_auto_views.call_deferred()
 	elif OS.get_cmdline_user_args().has("--stills"):
 		_auto_stills.call_deferred()
@@ -294,24 +296,38 @@ func _build() -> void:
 	_swatch_board()
 
 
-## Material swatch board at the plot's west edge, along the wall: the four material cubes
-## (dirt, stone, wood, cloth) twice, one set out in the moonlight and one set in the lantern's
-## pool, on a dirt plinth. Labels name each half.
+## Material swatch board at the plot's west edge, along the wall: one cube of each plot material
+## in its painterly pixel-art texture (#81, #90): grave dirt, turf, the wall's coursed stone,
+## headstone, wood, linen. Twice: one set out in the moonlight and one set in the lantern's pool,
+## on a dirt plinth. Labels name each half and each cube.
 const BOARD_Z := -2.4
 const BOARD_LANTERN_X := -1.0 # centre of the set in the lantern pool
 const BOARD_MOON_X := -8.0    # centre of the set out in the moonlight
+const BOARD_STEP := 0.7
+## [label, material cache key, kind, base] — the same keys the plot's own surfaces use.
+const BOARD_KINDS := [["dirt", "dirt", "dirt", NightPalette.DIRT], ["turf", "turf", "turf", NightPalette.TURF],
+	["wall", "wall", "stone", NightPalette.STONE], ["stone", "stone", "stone", NightPalette.STONE],
+	["wood", "wood", "wood", NightPalette.WOOD], ["cloth", "cloth", "cloth", NightPalette.CLOTH]]
+
+## World position of board cube `k` in the moon (false) or lantern (true) set.
+func board_cube(k: int, lantern: bool) -> Vector3:
+	var cx := BOARD_LANTERN_X if lantern else BOARD_MOON_X
+	return Vector3(cx + (k - (BOARD_KINDS.size() - 1) * 0.5) * BOARD_STEP, 0.37, BOARD_Z)
+
 
 func _swatch_board() -> void:
 	var P := NightPalette
 	var board := _group("SwatchBoard")
-	var kinds := [["dirt", P.DIRT], ["stone", P.STONE], ["wood", P.WOOD], ["cloth", P.CLOTH]]
-	for half in [["UNDER MOONLIGHT", BOARD_MOON_X], ["UNDER THE LANTERN", BOARD_LANTERN_X]]:
-		var cx: float = half[1]
-		_box(board, Vector3(cx, 0.06, BOARD_Z), Vector3(3.0, 0.12, 0.8), P.material("dirt", "dirt", P.DIRT))
-		for k in kinds.size():
-			var x := cx + (k - 1.5) * 0.7
-			_box(board, Vector3(x, 0.12 + 0.25, BOARD_Z), Vector3(0.5, 0.5, 0.5), P.material(kinds[k][0], kinds[k][0], kinds[k][1]))
-			_board_label(board, Vector3(x, 0.03, BOARD_Z + 0.55), String(kinds[k][0]).to_upper(), 0.004)
+	var n := BOARD_KINDS.size()
+	for half in [["UNDER MOONLIGHT", false], ["UNDER THE LANTERN", true]]:
+		var cx: float = BOARD_LANTERN_X if half[1] else BOARD_MOON_X
+		_box(board, Vector3(cx, 0.06, BOARD_Z), Vector3(n * BOARD_STEP + 0.2, 0.12, 0.8), P.material("dirt", "dirt", P.DIRT))
+		for k in n:
+			var spec: Array = BOARD_KINDS[k]
+			var mat := P.material(spec[1], spec[2], P.shade(P.STONE, 0.72) if spec[1] == "wall" else spec[3])
+			var at := board_cube(k, half[1])
+			_box(board, at, Vector3(0.5, 0.5, 0.5), mat)
+			_board_label(board, Vector3(at.x, 0.03, BOARD_Z + 0.55), String(spec[0]).to_upper(), 0.004)
 		_board_label(board, Vector3(cx, 1.2, BOARD_Z - 0.5), half[0], 0.005)
 
 
@@ -570,14 +586,14 @@ func _cast(from: Vector3, to: Vector3) -> Vector3:
 ##   3 lantern close-up: the warm pool fading into moonlight · 4 the wagon with the body beside it
 ## F12 saves what's on screen (without the HUD text) to the user folder's screenshots/.
 ## --stills [--stills-dir=PATH] takes all four in colour and greyscale, saves them, and quits.
-const STILLS := [
+const STILLS := [ # re-framed for the cycle 3 scene (#90): church, trees, gate and path in shot
 	{"name": "wide", "feet": Vector3(-1.2, 0, 1.3), "yaw": -35.0, "pitch": 0.0,
-		"cam": Vector3(-6.0, 4.2, 11.5), "at": Vector3(0.0, 0.0, 1.0), "fov": 60.0},
-	{"name": "grave-over-the-shoulder", "feet": Vector3(0, -1.45, 0.2), "yaw": 0.0, "pitch": -22.0, "ots": true},
+		"cam": Vector3(-5.8, 3.1, 7.4), "at": Vector3(-0.2, 1.1, -5.0), "fov": 62.0},
+	{"name": "grave-over-the-shoulder", "feet": Vector3(0, -1.45, 0.2), "yaw": 0.0, "pitch": -9.0, "ots": true},
 	{"name": "lantern", "feet": Vector3(4.0, 0, 6.0), "yaw": 0.0, "pitch": 0.0,
-		"cam": Vector3(-2.9, 1.25, 2.2), "at": Vector3(-0.6, 0.45, -0.7), "fov": 55.0},
+		"cam": Vector3(-3.1, 1.35, 2.3), "at": Vector3(-0.5, 0.6, -1.0), "fov": 55.0},
 	{"name": "wagon", "feet": Vector3(2.0, 0, 6.4), "yaw": -120.0, "pitch": 0.0,
-		"cam": Vector3(5.2, 2.0, 9.4), "at": Vector3(0.7, 0.8, 6.3), "fov": 55.0},
+		"cam": Vector3(5.4, 1.8, 10.6), "at": Vector3(1.4, 1.1, 2.0), "fov": 58.0},
 ]
 var _still_cam: Camera3D
 var _toast: Label
@@ -703,4 +719,38 @@ func _auto_views() -> void:
 			get_viewport().get_texture().get_image().save_png(dir.path_join("view-%s-%s.png" % [v["name"], "greyscale" if grey else "colour"]))
 	set_greyscale(false)
 	print("LOOKDEV VIEWS SAVED " + dir)
+	get_tree().quit(0)
+
+
+## --swatches [--stills-dir=PATH] (#90): for the swatch sheet, saves each board material's pixel
+## texture (tex-<kind>.png) and a close-up of its cube in the moonlit set and in the lantern
+## set (cube-<kind>-moon.png / cube-<kind>-lantern.png), then quits.
+func _auto_swatches() -> void:
+	var dir := OS.get_user_data_dir().path_join("swatches")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	player.global_position = Vector3(6, 0, 10) # out of shot
+	for spec in BOARD_KINDS:
+		var pk := NightPalette.pixel_kind(spec[1], spec[2])
+		var base: Color = NightPalette.shade(NightPalette.STONE, 0.72) if spec[1] == "wall" else spec[3]
+		NightPalette.pixel_image(pk, base).save_png(dir.path_join("tex-%s.png" % spec[0]))
+	await get_tree().create_timer(1.0).timeout
+	_still_cam.fov = 30.0
+	_still_cam.make_current()
+	for k in BOARD_KINDS.size():
+		for lantern in [false, true]:
+			var c := board_cube(k, lantern)
+			_still_cam.look_at_from_position(c + Vector3(0.6, 1.3, 1.25), c + Vector3(0, -0.04, 0)) # above the headstones by the board
+			await get_tree().create_timer(0.3).timeout
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			var s := mini(img.get_width(), img.get_height())
+			img = img.get_region(Rect2i((img.get_width() - s) / 2, (img.get_height() - s) / 2, s, s))
+			img.save_png(dir.path_join("cube-%s-%s.png" % [BOARD_KINDS[k][0], "lantern" if lantern else "moon"]))
+	print("LOOKDEV SWATCHES SAVED " + dir)
 	get_tree().quit(0)

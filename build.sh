@@ -16,7 +16,7 @@ else SHA="${RG_BUILD_SHA:-nogit}"; SHA="${SHA:0:7}"; echo "Note: no git checkout
 NAME="ResurrectionGuys-$VERSION-$SHA"; [ "$CONFIG" = Development ] && NAME="$NAME-dev"
 step "Building $NAME ($CONFIG)"
 step "Copying the browser game (index.html) into builds"
-rm -rf builds/web && cp index.html builds/ && cp -r web builds/web
+rm -rf builds/web && cp index.html swatches.html builds/ && cp -r web builds/web
 printf "window.RG_BUILD = { version: '%s', sha: '%s', built: '%s' };\n" "$VERSION" "$SHA" "$(date -u +%FT%TZ)" > builds/build-info.js
 for f in index.html build-info.js web/plot.js web/vendor/three.module.min.js web/vendor/rapier.es.js; do [ -f "builds/$f" ] || fail "browser game file missing from builds: $f"; done
 tools/get_godot.sh --templates >> "$LOG" 2>&1 || fail "could not fetch Godot or its export templates"
