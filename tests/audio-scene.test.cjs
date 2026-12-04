@@ -34,7 +34,7 @@ const fail = (m) => { console.log('AUDIO FAIL: ' + m); process.exitCode = 1; };
   await page.waitForFunction(() => window.rg.audio._debug.nodes.watchPan, null, { timeout: 20000 });
   const files = await page.evaluate(() => window.rg.audio.state.files);
   console.log('cue sources:', JSON.stringify(files));
-  for (const k of ['footsteps', 'humming', 'alarm']) if (files[k] !== 'file') fail(`${k} should load its tier 2 file`);
+  for (const k of ['footsteps', 'hiss', 'alarm']) if (files[k] !== 'file') fail(`${k} should load its tier 2 file`);
 
   // Tap the stirring bus (after the panner, so its level is the distance roll-off) and the watch bus in stereo.
   await page.evaluate(async () => {

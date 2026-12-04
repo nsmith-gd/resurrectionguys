@@ -11,8 +11,7 @@ file can be rebuilt from the listed sources.
 
 ## Credits (CC-BY)
 
-- "police whistle old London.wav" by klankbeeld, https://freesound.org/s/242537/, CC BY 4.0. Cut and levelled.
-- "man screaming HEY breaking voice.wav" by klankbeeld, https://freesound.org/s/368824/, CC BY 4.0. Cut and levelled.
+None at the moment: every file in use is CC0 (#120 replaced the last CC-BY sources, klankbeeld's whistle and shout).
 
 ## Tier 1: the restless dead
 
@@ -39,11 +38,14 @@ Built by `tools/audio/build_tier1.py` (sources download into `.audio-src/`); mon
 
 | File | Cue (rank) | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |
 |---|---|---|---|---|---|---|
-| `assets/audio/tier2/watchman_footsteps_loop.ogg` | Watchman approaching (5) | 4.96 s seamless loop: 8 slow boot steps on gravel (~97 steps a minute), the lantern's iron handle squeaking just after each step, alternating swing directions | [556002](https://freesound.org/s/556002/) "Footsteps_Mountain_Boots_Gravel_Mono.wav", Nox_Sound (boots); [747524](https://freesound.org/s/747524/) "Squeaky swing", holstebroe (squeaks) | CC0 / CC0 | none required | 8 single steps and 2 squeaks cut out and laid on a circular timeline so the tails wrap round (no seam); squeaks high-passed at 600 Hz, 7 dB under the steps; ±12 ms timing, ±1.5 dB level variation; 60 Hz high-pass |
-| `assets/audio/tier2/watchman_humming.ogg` | Watchman approaching (5), close layer | 5.6 s of a man humming tunelessly to himself; plays now and then over the loop (carry 15 m) | [693937](https://freesound.org/s/693937/) "man humming.wav", tadiyan | CC0 | none required | 1.8–7.4 s of the take, 90 Hz high-pass, fades |
-| `assets/audio/tier2/spotted_alarm.ogg` | Spotted alarm (2) | 5.1 s: two long blasts on an old London police whistle (~2.1 kHz with a 6.8 kHz overtone), then a cracking "HEY!" bark | [242537](https://freesound.org/s/242537/) "police whistle old London.wav", klankbeeld; [368824](https://freesound.org/s/368824/) "man screaming HEY breaking voice.wav", klankbeeld | CC BY 4.0 / CC BY 4.0 | see Credits | blasts at 13.22 s (1.55 s) and 16.72 s (1.85 s), gap tightened to 0.28 s; bark 0.22 s after; both peak at -1 dBFS |
-| `assets/audio/tier2/spotted_whistle.ogg` | Spotted alarm (2), part | The two whistle blasts alone, so the game can play the bark separately or vary it | 242537 (as above) | CC BY 4.0 | see Credits | as above |
-| `assets/audio/tier2/spotted_shout.ogg` | Spotted alarm (2), part | The "HEY!" bark alone (0.86 s), voice breaking upward | 368824 (as above) | CC BY 4.0 | see Credits | 120 Hz high-pass, peak -1 dBFS |
+| `assets/audio/tier2/watchman_footsteps_loop.ogg` | Watchman approaching (5) | 4.8 s seamless loop: 6 slow, heavy boot steps on gravel (0.8 s apart, ~75 a minute), the lantern's iron bail creaking just after each step, four different creaks | [452629](https://freesound.org/s/452629/) "footsteps boots heavy gravel ext.wav", kyles (boots); [787709](https://freesound.org/s/787709/) "Squeaky Door Handle", RealSquink (iron creak) | CC0 / CC0 | none required | Six single crunches (from 0.28, 1.09, 1.91, 2.64, 3.45, 4.24 s) pitched down 8 % with a low boost; four creaks pitched down 20–28 %, band-passed 500 Hz–6 kHz, 11 dB under the steps; laid on a circular timeline so the tails wrap round (no seam); ±15 ms timing, small level variation; levelled to −26.6 LUFS (the old loop) |
+| `assets/audio/tier2/watchman_lantern_hiss.ogg` | Watchman approaching (5), close layer | 4 s seamless loop: the faint hiss and flutter of the lantern's open flame; loops on him, heard only within 15 m | [390160](https://freesound.org/s/390160/) "Gas Stove 170427_1444.wav", megashroom (hiss); [649208](https://freesound.org/s/649208/) "Fireplace Flame", Ihaksi (flutter) | CC0 / CC0 | none required | 4.6 s of each, band-passed (1.2–5 kHz hiss, 0.7–7 kHz flutter), summed, the 0.6 s tail crossfaded over the start; −30 LUFS |
+| `assets/audio/tier2/spotted_alarm.ogg` | Spotted alarm (2) | 4.4 s: the watchman's wooden rattle sprung hard (1.5 s, winding up to speed), a low, flat "Who's there?", then the rattle again (1.1 s) | [263887](https://freesound.org/s/263887/) "Football Clacker", JarredGibb (rattle); [260982](https://freesound.org/s/260982/) "Who_s_There.wav", iccleste (voice) | CC0 / CC0 | none required | Rattle 7.2–8.7 s and 9.0–10.1 s pitched down 10–14 % with a low boost; shout take 1 (see below); soft-limited, −11 LUFS |
+| `assets/audio/tier2/spotted_rattle.ogg` | Spotted alarm (2), part | The first rattle burst alone (1.8 s). Also the sting in the spotted player's own ears | 263887 (as above) | CC0 | none required | As above, soft-limited, −15 LUFS |
+| `assets/audio/tier2/spotted_shout.ogg` · `spotted_shout_2.ogg` · `spotted_shout_3.ogg` | Spotted alarm (2), parts | Three takes of a man's low "Who's there?" (median pitch ~119 Hz before the shift), so the game can vary it | 260982 (as above) | CC0 | none required | Takes at 0.38, 3.18 and 5.86 s; pitched down 10 %; band-passed 90 Hz–6.5 kHz; a short double slap echo (90 and 210 ms) off the church wall; soft-limited, −14.6 LUFS (the old shout) |
+
+Built by `tools/audio/build_tier2.py` (#120: tone rule; no humming, whistle or breaking-voice "HEY!"). Earlier tier 2 sources, now retired: 556002 (Nox_Sound boots), 747524 (holstebroe squeaky swing), 693937 (tadiyan humming), 242537 and 368824 (klankbeeld whistle and shout, CC BY 4.0).
+Also auditioned for #120: 344965 (a Spanish carnival noisemaker: too festive), 275731 ("Who's there?", CC BY 3.0: a fine low voice, but CC0 was available), 204360 / 653595 / 724854 (hand bells: a bell reads as church or school, not as the watch), 734665 (oil lamp lighting).
 
 Auditioned and not used (for the record): 140577 and 505831 (gravel steps, faster pace than a patrol), 201949 (squeak
 over loud park noise), 407308 (wooden door handle: reads as wood), 863800 and 368817 (humming), 654496 and 846254

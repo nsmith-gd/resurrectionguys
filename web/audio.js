@@ -12,7 +12,7 @@
 //     Coffin stirring    rank 4  under the boss's grave, once the dig is past halfway on a creature grave; carry 8 m
 //     Creature rising    rank 3  at the boss's grave's coffin when its lid comes off and it holds a creature; 40 m
 //     Creature hunting   rank 1  on the chaser, loops, faster within 10 m; carry 30 m
-//     Watchman           rank 5  footsteps + lantern creak on him round his patrol route (35 m); hymn within 15 m
+//     Watchman           rank 5  footsteps + lantern creak on him round his patrol route (35 m); the flame's hiss within 15 m
 //     Spotted alarm      rank 2  on the watchman when a player enters his lantern cone, + a flat sting for that player
 //     Crewmate down      rank 6  thud + repeating groan at the downed body (50 m), organ sting flat for everyone
 //     Church bell / wagon horse / wind: the night bed (rank 10)
@@ -27,9 +27,9 @@ const FILES = {
   rising: ['assets/audio/tier1/creature_rising.ogg'],
   hunting: ['assets/audio/tier1/creature_hunting_loop.ogg'],
   footsteps: ['assets/audio/tier2/watchman_footsteps_loop.ogg'],
-  humming: ['assets/audio/tier2/watchman_humming.ogg'],
+  hiss: ['assets/audio/tier2/watchman_lantern_hiss.ogg'],
   alarm: ['assets/audio/tier2/spotted_alarm.ogg'],
-  whistle: ['assets/audio/tier2/spotted_whistle.ogg'],
+  rattle: ['assets/audio/tier2/spotted_rattle.ogg'],
   sting: ['assets/audio/tier3/crewmate_down_sting_ui.ogg'],
   thud: ['assets/audio/tier3/crewmate_down_thud.ogg'],
   groan: ['assets/audio/tier3/crewmate_down_groan_loop.ogg'],
@@ -39,7 +39,7 @@ const FILES = {
 // The wagon horse is a set of one-shots (snorts, harness jingles, a sigh, a hoof shift) played at random.
 const HORSE = ['horse_snort_1', 'horse_snort_2', 'horse_snort_3', 'horse_harness_1', 'horse_harness_2', 'horse_sigh', 'horse_hoof_shift']
   .map((n) => `assets/audio/tier4/${n}.ogg`);
-const CARRY = { stirring: 8, rising: 40, hunting: 30, huntFast: 10, footsteps: 35, humming: 15, alarm: 60, down: 50, bell: 80, horse: 25 };
+const CARRY = { stirring: 8, rising: 40, hunting: 30, huntFast: 10, footsteps: 35, hiss: 15, alarm: 60, down: 50, bell: 80, horse: 25 };
 const RANK = { hunting: 1, alarm: 2, rising: 3, stirring: 4, watch: 5, down: 6, bed: 10 };
 const CUE_NAME = { hunting: 'Creature hunting', alarm: 'Spotted alarm', rising: 'Creature rising', stirring: 'Coffin stirring', watch: 'Watchman approaching', down: 'Crewmate down', bed: 'Night bed' };
 // Stand-in actors (only until the real chaser / watchman exist in index.html).
@@ -63,7 +63,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
   let ctx = null, started = false, t0 = 0;
   const st = {
     files: {}, night,
-    watch: { z: -18, walking: true, until: 0, nextHum: 6, seg: 0, u: 0, x: PATROL[0][0], wz: PATROL[0][1], yaw: 0, real: null, lastSpot: -99 },
+    watch: { z: -18, walking: true, until: 0, seg: 0, u: 0, x: PATROL[0][0], wz: PATROL[0][1], yaw: 0, real: null, lastSpot: -99 },
     knocking: null,       // { grave, pos } while a creature grave is past halfway and its lid is still on
     chasers: new Map(),   // id -> { getPos, src, pan, standIn, born }
     downed: new Map(),    // id -> { getPos, pan, src, until? }
@@ -110,9 +110,9 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     rising: () => mk(2.2, (t) => (Math.sin(2 * Math.PI * (90 + 40 * t) * t) * 0.5 + (Math.random() * 2 - 1) * Math.exp(-t * 8) * 0.6) * Math.min(1, t * 20) * Math.max(0, 1 - t / 2.2)),
     hunting: () => mk(2, (t) => { const k = t % 0.5; return (Math.random() * 2 - 1) * Math.exp(-k * 25) * 0.6 + (t % 1 < 0.25 ? Math.sin(2 * Math.PI * 520 * t) * 0.3 : 0); }),
     footsteps: () => mk(4.96, (t) => { const k = t % 0.62; return (Math.random() * 2 - 1) * Math.exp(-k * 18) * 0.7; }),
-    humming: () => mk(4, (t) => Math.sin(2 * Math.PI * (130 + 12 * Math.sin(t * 3)) * t) * 0.3 * Math.min(1, t * 4) * Math.max(0, 1 - t / 4)),
+    hiss: () => mk(4, () => (Math.random() * 2 - 1) * 0.05),
     alarm: () => mk(3.4, (t) => (t < 1.4 || (t > 1.7 && t < 3.2) ? Math.sin(2 * Math.PI * 2100 * t) * 0.5 : 0)),
-    whistle: () => mk(1.4, (t) => Math.sin(2 * Math.PI * 2100 * t) * 0.5 * Math.max(0, 1 - t / 1.4)),
+    rattle: () => mk(1.4, (t) => (Math.random() * 2 - 1) * Math.exp(-(t % 0.05) * 90) * 0.6),
     sting: () => mk(1.3, (t) => Math.sin(2 * Math.PI * (t < 0.42 ? 147 : 120) * t) * 0.4 * Math.max(0, 1 - t / 1.3)),
     thud: () => mk(0.6, (t) => (Math.sin(2 * Math.PI * 60 * t) + (Math.random() * 2 - 1) * 0.4) * Math.exp(-t * 10) * 0.8),
     groan: () => mk(5, (t) => (t < 2 ? Math.sin(2 * Math.PI * (150 - 30 * t) * t) * 0.3 * Math.sin(Math.PI * t / 2) : 0)),
@@ -183,7 +183,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     'watchman:spotted': ({ local = true, pos }) => { // Spotted alarm (rank 2) on him; a flat sting for the player he saw
       const at = pos || watchPos();
       playAt(nodes.alarm, at, CARRY.alarm, buses.world); note('alarm', 3.5, at);
-      if (local) play(nodes.whistle, buses.ui, { gain: 0.45 });
+      if (local) play(nodes.rattle, buses.ui, { gain: 0.45 });
       duck(5, { stirring: 0.5, watch: 0.5, world: 0.5, down: 0.6, bed: 0.25 });
       flash(`Spotted alarm (rank 2) on the watchman${local ? ' + your sting: he saw you' : ''}`);
     },
@@ -278,13 +278,14 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     // Bell from the tower every 60 s (first toll shortly after starting), part of the bed.
     nodes.bellPan = panner(POS.tower, CARRY.bell); nodes.bellPan.connect(buses.bed);
     st.nextBell = ctx.currentTime + 4;
-    // Watchman: footsteps+lantern loop and humming move together with him.
+    // Watchman: footsteps+lantern loop and the lantern's flame hiss (heard within 15 m) move together with him.
     const wp = watchPos();
     nodes.watchPan = panner([wp[0], 0.3, wp[2]], CARRY.footsteps); nodes.watchPan.connect(buses.watch);
-    nodes.humPan = panner(wp, CARRY.humming); nodes.humPan.connect(buses.watch);
+    nodes.humPan = panner(wp, CARRY.hiss); nodes.humPan.connect(buses.watch);
     nodes.watchPan2 = panner(wp, CARRY.alarm); nodes.watchPan2.connect(buses.world);
     nodes.stepsGain = ctx.createGain(); nodes.stepsGain.connect(nodes.watchPan);
     play(nodes.footsteps, nodes.stepsGain, { loop: true, gain: 1 });
+    play(nodes.hiss, nodes.humPan, { loop: true, gain: 0.9 });
   }
 
   let lastT = 0;
@@ -307,7 +308,6 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     }
     const wp = watchPos();
     for (const n of [nodes.watchPan, nodes.humPan, nodes.watchPan2]) setPos(n, [wp[0], n === nodes.watchPan ? 0.3 : 1.6, wp[2]]);
-    if (w.walking && now > w.nextHum + t0) { play(nodes.humming, nodes.humPan, { gain: 0.9 }); w.nextHum = now - t0 + 11 + Math.random() * 6; }
     // Chasers: the hunting loop follows each one and speeds up within 10 m of the listener.
     let nearest = 99;
     for (const c of st.chasers.values()) {
@@ -341,7 +341,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     if (hudEl) {
       const stand = Object.entries(st.files).filter(([, v]) => v === 'stand-in').map(([k]) => k);
       const side = (x, z, d) => { const rx = -f.z, rz = f.x, s = (x - p.x) * rx + (z - p.z) * rz; return `${d.toFixed(0)} m ${Math.abs(s) < 2 ? 'ahead' : s > 0 ? 'right' : 'left'}`; };
-      const watchTxt = st.dist.watch > CARRY.footsteps ? 'out of earshot' : side(wp[0], wp[2], st.dist.watch) + (st.dist.watch < CARRY.humming ? ', hymn' : '');
+      const watchTxt = st.dist.watch > CARRY.footsteps ? 'out of earshot' : side(wp[0], wp[2], st.dist.watch) + (st.dist.watch < CARRY.hiss ? ', lantern hiss' : '');
       const knockTxt = !st.knocking ? 'silent' : st.dist.grave < CARRY.stirring ? st.dist.grave.toFixed(1) + ' m' : 'out of range (8 m)';
       const chaseTxt = !st.chasers.size ? '' : ` · creature ${nearest < CARRY.hunting ? nearest.toFixed(0) + ' m' + (nearest < CARRY.huntFast ? ', faster' : '') : 'out of earshot'}`;
       const downTxt = !st.downed.size ? '' : ` · man down ${nearDown.toFixed(0)} m`;
