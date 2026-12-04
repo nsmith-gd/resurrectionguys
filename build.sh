@@ -16,7 +16,7 @@ else SHA="${RG_BUILD_SHA:-nogit}"; SHA="${SHA:0:7}"; echo "Note: no git checkout
 NAME="ResurrectionGuys-$VERSION-$SHA"; [ "$CONFIG" = Development ] && NAME="$NAME-dev"
 step "Building $NAME ($CONFIG)"
 step "Copying the browser game (index.html) into builds"
-rm -rf builds/web builds/assets builds/gyms && cp index.html builds/ && cp -r web builds/web && cp -r gyms builds/gyms
+rm -rf builds/web builds/assets builds/gyms && cp index.html swatches.html builds/ && cp -r web builds/web && cp -r gyms builds/gyms
 : > builds/.gdignore  # keep Godot's import step out of builds/ (it would add .import files beside the copies)
 # The sounds: only the .ogg files under assets/audio (not Godot's .import sidecars), same folders.
 mkdir -p builds/assets/audio && (cd assets/audio && find . -name '*.ogg' | tar -cf - -T -) | (cd builds/assets/audio && tar -xf -)

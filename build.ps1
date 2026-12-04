@@ -95,6 +95,7 @@ try {
   $WebOut = Join-Path $Builds 'web'
   foreach ($d in 'web', 'assets', 'gyms') { $p = Join-Path $Builds $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
   Copy-Item (Join-Path $Root 'index.html') $Builds -Force
+  Copy-Item (Join-Path $Root 'swatches.html') $Builds -Force   # the palette swatch sheet (#90), next to the game
   Copy-Item (Join-Path $Root 'web') $WebOut -Recurse -Force
   Copy-Item (Join-Path $Root 'gyms') (Join-Path $Builds 'gyms') -Recurse -Force
   # Keep Godot's import step out of builds\ (it would add .import files beside the copied sounds).
