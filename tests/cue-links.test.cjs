@@ -33,9 +33,10 @@ const digOut = (page) => digTo(page, 1);
 const pry = async (page) => { await page.keyboard.down('KeyE'); const ok = await until(page, () => !rg.dig.state.lidOn, 15); await page.keyboard.up('KeyE'); return ok; }; // hold E, as the player does
 const PLAYS = {
   // Since #93 the threat cues play in the plain Play page's one mix (rg.nightMix), from the stand-in actors.
-  1: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'hunting' && r.inRange), 8),
+  // #108: on a punishment the creature bursts out the moment the wheel stops, before the lid: no pry needed.
+  1: async (p) => (await digOut(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'hunting' && r.inRange), 8),
   2: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'alarm' && r.inRange), 30),
-  3: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'rising' && r.inRange), 3),
+  3: async (p) => (await digOut(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'rising' && r.inRange), 3),
   4: async (p) => (await digTo(p, 0.55)) && until(p, () => rg.nightMix.state.knocking && rg.nightMix.rows().some((r) => r.id === 'stirring' && r.inRange), 3),
   5: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'watch' && r.inRange), 30),
   6: async (p) => { for (let i = 0; i < 8; i++) { await p.keyboard.press('Digit3'); if (await until(p, () => rg.nightMix.state.downed > 0, 1)) return true; } return false; },

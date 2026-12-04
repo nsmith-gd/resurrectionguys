@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => window.RGBoot && window.RGBoot.state === 'ready' && window.rg, null, { timeout: 40000, polling: 100 });
     check(await page.evaluate(() => !!rg.clinger), 'the Clinger is set up in the Play page');
     await page.evaluate(() => { window.__ev = []; import('./web/game/events.js').then(({ gameEvents }) => {
-      for (const n of ['chaser:spawn', 'crew:down', 'lid:open']) gameEvents.on(n, (d) => window.__ev.push({ n, kind: d.kind, outcome: d.outcome })); }); });
+      for (const n of ['chaser:spawn', 'crew:down', 'lid:open', 'grave:burst']) gameEvents.on(n, (d) => window.__ev.push({ n, kind: d.kind, outcome: d.outcome })); }); });
     await page.click('#boot .card');
     await sleep(600);
 
@@ -60,7 +60,9 @@ const server = http.createServer((req, res) => {
     await shot(page, '2-leaping.png');
     check(await until(page, () => rg.clinger.state?.phase === 'on', 3), 'it lands on your back');
     const ev = await page.evaluate(() => window.__ev);
-    check(ev.some((e) => e.n === 'lid:open' && e.outcome === 'clinger'), 'lid:open says the grave held a clinger');
+    // #108: it bursts out as the wheel stops (grave:burst), before the lid; the lid then gives the body underneath.
+    check(ev.some((e) => e.n === 'grave:burst' && e.outcome === 'clinger'), 'grave:burst says the grave held a clinger');
+    check(ev.some((e) => e.n === 'lid:open' && e.kind === 'clinger' && e.outcome === 'body'), 'and the lid, after, gives the body underneath');
     check(ev.some((e) => e.n === 'chaser:spawn' && e.kind === 'clinger'), 'chaser:spawn fires with kind: clinger');
     const on = await page.evaluate(() => ({ slow: rg.player.clingSlow, noJump: rg.player.noJump, drag: rg.haul.isDragging(), noGrab: rg.haul.noGrab, hud: !document.getElementById('clingerhud').hidden }));
     check(on.slow === 0.5 && on.noJump && on.noGrab && on.hud, `while it clings: half speed, no jump, can't grab, the shake-off meter shows (${JSON.stringify(on)})`);
