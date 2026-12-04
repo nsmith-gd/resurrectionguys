@@ -51,8 +51,8 @@ const WAGON_MARGIN := 1.6      # a body (or whoever drags it) this close to the 
 const DRAG_REACH := 1.8        # how close you must be to a body's torso to grab it
 ## Carrying (#71): the body is held up in front of whoever hauls it, across their arms, at
 ## about waist height, with its head and legs dangling free so it sways as they walk.
-const CARRY_AHEAD := 0.75      # m in front of the holder's feet
-const CARRY_HEIGHT := 1.15     # m above the holder's feet (the torso's centre): the feet clear the grass
+const CARRY_AHEAD := 0.8       # m in front of the holder's feet
+const CARRY_HEIGHT := 1.05     # m above the holder's feet (the torso's centre): the feet clear the grass
 const CARRY_TURN := 12.0       # how hard the torso is turned to lie across the arms (1/s)
 const DRAG_SPEED_MAX := 7.0
 ## pry[i] == BANKED: the body from grave i reached the wagon (lid off, coffin empty).
@@ -219,6 +219,9 @@ func drag_near(holder: Node3D, delta: float) -> bool:
 	var want := (target - torso.global_position) * 9.0
 	if want.length() > DRAG_SPEED_MAX:
 		want = want.normalized() * DRAG_SPEED_MAX
+	if holder is CharacterBody3D: # move with the carrier, so it doesn't trail behind at a walk
+		var hv: Vector3 = (holder as CharacterBody3D).velocity
+		want += Vector3(hv.x, 0, hv.z)
 	want.y += 9.8 * delta * 3.0 # lean against gravity so it rides at the hold height, not below it
 	torso.sleeping = false
 	torso.linear_velocity = torso.linear_velocity.lerp(want, minf(1.0, delta * 20.0))
@@ -233,9 +236,34 @@ func drag_near(holder: Node3D, delta: float) -> bool:
 	if absf(ang) > 0.001:
 		spin = q.get_axis().normalized() * ang * CARRY_TURN
 	torso.angular_velocity = torso.angular_velocity.lerp(spin.limit_length(14.0), minf(1.0, delta * 10.0))
+	_carry_limbs(torso, delta)
 	if at_wagon(holder.global_position): # walked it up to the wagon: heave it in
 		_deliver(torso)
 	return true
+
+
+## Where the head and legs ride while carried, in the torso's own frame (a CoffinBody lies along
+## its local Z, head toward -Z): legs over one arm, head over the other, both drooping. The arms
+## are left to dangle.
+const CARRY_LIMBS := {1: Vector3(0, -0.12, -0.5), 4: Vector3(-0.1, -0.35, 0.72), 5: Vector3(0.1, -0.35, 0.72)}
+const CARRY_LIMB_GAIN := 5.0   # soft: the limbs lag and bounce behind the torso as you walk
+
+
+## Host: ease the head and legs toward their carry spots. Soft on purpose, so they swing.
+func _carry_limbs(torso: RigidBody3D, delta: float) -> void:
+	var body := torso.get_parent()
+	if body == null or not ("parts" in body):
+		return
+	var parts: Array = body.parts
+	for i in CARRY_LIMBS:
+		if i >= parts.size():
+			continue
+		var limb: RigidBody3D = parts[i]
+		var to: Vector3 = torso.global_transform * CARRY_LIMBS[i] - limb.global_position
+		var v: Vector3 = torso.linear_velocity + to * CARRY_LIMB_GAIN
+		v.y += 9.8 * delta * 2.0
+		limb.sleeping = false
+		limb.linear_velocity = limb.linear_velocity.lerp(v, minf(1.0, delta * 8.0))
 
 
 ## Host: something dragged reached the wagon. A coffin body is banked; a downed mate

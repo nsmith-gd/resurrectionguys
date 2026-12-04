@@ -29,7 +29,7 @@ func _ready() -> void:
 	yard._apply_lid(0, true)
 	await get_tree().create_timer(1.5).timeout
 	cmd.use = true
-	set_yaw(0.0, -0.25)
+	set_yaw(0.0, -0.12)
 	await get_tree().create_timer(1.2).timeout # lift it out
 	# Walk north (away from the wagon) with it, first person.
 	cmd.mz = 1.0
@@ -40,14 +40,13 @@ func _ready() -> void:
 	cam.fov = 55
 	main._view_cam = cam
 	cam.make_current()
+	me.show_self = true
 	# Clip: side camera following, weave left/right then stop dead.
 	var t := 0.0
 	for f in 48:
 		set_yaw(sin(t * 1.6) * 0.8, -0.25)
 		cmd.mz = 1.0 if f < 36 else 0.0
 		var p: Vector3 = me.global_position
-		if f % 6 == 0:
-			print("  f%d me %s downed %s dragging %s" % [f, p, me.downed, me.dragging])
 		cam.look_at_from_position(p + Vector3(3.6, 1.7, 0.6), p + Vector3(0, 0.9, -0.6))
 		await get_tree().create_timer(1.0 / 12.0).timeout
 		t += 1.0 / 12.0

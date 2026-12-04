@@ -99,6 +99,8 @@ func _run() -> void:
 		var rel: Vector3 = torso.global_position - p.global_position
 		var a := rel.dot(fwd)
 		n += 1
+		if n % 40 == 0:
+			print("    ahead %.2f up %.2f" % [a, rel.y])
 		if a > 0.35 and a < 1.3:
 			ahead_ok += 1
 		if rel.y > 0.6 and rel.y < 1.4:

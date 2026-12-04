@@ -104,6 +104,8 @@ var corrections := 0
 var max_correction := 0.0
 
 var _visual: Node3D
+## Draw your own capsule too (captures from an outside camera; first person hides it).
+var show_self := false
 var _tag: Label3D
 ## Smoothed drawing: the body moves once per physics tick; the visual is drawn between
 ## the last two tick positions so it glides at any frame rate.
@@ -418,7 +420,7 @@ func smoothed_position() -> Vector3:
 func _process(delta: float) -> void:
 	_offset = _offset * exp(-delta / CORRECTION_SMOOTH) if _offset.length() > 0.001 else Vector3.ZERO
 	# Downed: the limp ragdoll stands in for the capsule.
-	_visual.visible = not is_local() and not downed
+	_visual.visible = (show_self or not is_local()) and not downed
 	if not is_local() and not _buf.is_empty():
 		_interpolate(delta)
 		_visual.global_position = _draw_pos
