@@ -84,8 +84,9 @@ const server = http.createServer((req, res) => {
     });
     check(r.outcome === kind && r.under === kind && r.shown && r.text === BANNER[kind], `?wheel=${kind}: lands on ${r.under} even after a nudge (${r.nudged}), shows "${r.text}"`);
     if (shots && ['loot', 'clinger'].includes(kind)) await page.screenshot({ path: path.join(shots, `02-${kind}-banner.png`) });
-    await page.evaluate(() => { rg.dig.setPry('t', true); window.__pump(150); rg.dig.setPry('t', false); window.__pump(5); });
-    const lid = await page.evaluate(() => ({ lid: window.__lid, body: !rg.haul.body.locked, down: !!rg.player.downed }));
+    // Pry until the lid comes off, then look at once (the Mimic gets up on a real-time timer a few seconds later).
+    const lid = await page.evaluate(() => { rg.dig.setPry('t', true); for (let i = 0; i < 300 && rg.dig.state.lidOn; i++) window.__pump(1); rg.dig.setPry('t', false); window.__pump(2);
+      return { lid: window.__lid, body: !rg.haul.body.locked, down: !!rg.player.downed }; });
     check(lid.lid?.kind === kind, `?wheel=${kind}: the lid opens on ${lid.lid?.kind} (outcome ${lid.lid?.outcome})`);
     if (kind === 'body' || kind === 'loot') check(lid.body, `${kind}: a body lies in the coffin to carry`);
     if (kind === 'empty') check(!lid.body, 'empty: nothing in the coffin (a dead loss)');
