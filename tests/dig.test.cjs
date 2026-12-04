@@ -87,7 +87,7 @@ const server = http.createServer((req, res) => {
     check(land.done && !!land.outcome && land.shown && land.banner.includes(land.outcome[0].toUpperCase() + land.outcome.slice(1)), `it stops with the grave dug, on ${land.outcome}: "${land.banner}" shown big`);
     // A fresh grave, auto-dug (the test stand-in) to about 70%, for the step count and the footing checks.
     const first = await page.evaluate(() => {
-      rg.digAgain(); T.atRim(); T.run(0.1);
+      rg.digAgain(); rg.setGraveType('plain'); T.atRim(); T.run(0.1);
       const { seen, tops } = T.autoTo(0.7);
       return { seen, tops, at: rg.dig.state.progress, level: rg.dig.state.level, heap: rg.dig.heapH(), mound: rg.dig.moundH() };
     });
@@ -151,7 +151,7 @@ const server = http.createServer((req, res) => {
     const { page, errors } = await open('');
     const times = await page.evaluate(() => {
       const out = {};
-      for (const n of [0, 1, 3]) { rg.digAgain(); T.atRim(); T.run(0.1); out[n] = T.digOut(n); }
+      for (const n of [0, 1, 3]) { rg.digAgain(); rg.setGraveType('plain'); T.atRim(); T.run(0.1); out[n] = T.digOut(n); }
       return out;
     });
     console.log(`  full dig: one spin ${times[0].toFixed(1)} s, 1 nudge ${times[1].toFixed(1)} s, 3 nudges ${times[3].toFixed(1)} s (hold-to-dig was 20 s)`);
