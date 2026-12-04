@@ -62,8 +62,8 @@ const server = http.createServer((req, res) => {
     else console.log('  note  could not pick the body up before it landed (drop not checked)');
     await page.evaluate(() => rg.haul.setGrab(false));
     // Half speed: walk forward 1 s and measure.
-    const sp = await page.evaluate(async () => { const a = rg.player.pos.clone(); rg.player.yaw = Math.PI / 2; rg.keys.add('KeyW'); await new Promise((r) => setTimeout(r, 1000)); rg.keys.delete('KeyW'); return Math.hypot(rg.player.pos.x - a.x, rg.player.pos.z - a.z); });
-    check(sp > 0.6 && sp < 2.2, `walking with it on covers ${sp.toFixed(2)} m in 1 s (walk is 3.2 m/s; half is 1.6)`);
+    const sp = await page.evaluate(async () => { rg.player.yaw = Math.PI / 2; rg.keys.add('KeyW'); await new Promise((r) => setTimeout(r, 1000)); const v = Math.hypot(rg.player.vel.x, rg.player.vel.z); rg.keys.delete('KeyW'); return v; });
+    check(sp > 1.3 && sp < 1.9, `walking with it on: ${sp.toFixed(2)} m/s (walk is 3.2 m/s; half is 1.6)`);
     // Steering drifts: yaw wanders with no mouse input.
     const sw = await page.evaluate(() => new Promise((res) => { const y = []; const t0 = performance.now(); const f = () => { y.push(rg.player.yaw); if (performance.now() - t0 < 2500) requestAnimationFrame(f); else res(Math.max(...y) - Math.min(...y)); }; f(); }));
     check(sw > 0.05, `your steering drifts on its own (yaw wandered ${sw.toFixed(2)} rad in 2.5 s with no mouse)`);

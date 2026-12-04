@@ -42,7 +42,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
   const pos = () => [st.x, st.y + 0.3, st.z];
 
   function spawn() {
-    st.phase = 'leap'; st.t0 = clock(); st.from = [coffin[0], coffin[1], coffin[2]];
+    st.phase = 'leap'; st.t0 = clock(); st.from = [coffin[0], coffin[1], coffin[2]]; st.fromCoffin = true;
     [st.x, st.y, st.z] = st.from; g.visible = true;
     events.emit('chaser:spawn', { id: 'clinger', kind: 'clinger', getPos: pos, standIn: true });
     flash('Something leaps out of the coffin!', 1.5);
@@ -53,6 +53,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
   }
   function latch() {
     st.phase = 'on'; st.meter = 0; st.drained = 0;
+    player.clingSlow = CLINGER.slow; player.noJump = true; if (haul) haul.noGrab = true;
     if (haul?.isDragging()) haul.drop?.();
     flash('It\'s on your back! Mash Space, swing the shovel, or back into a stone.', 3);
   }
@@ -63,7 +64,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
     st.flee = [Math.sin(away), Math.cos(away)];
     st.y = groundHeight(st.x, st.z);
     player.clingSlow = 1; player.noJump = false;
-    flash({ space: 'You shook it off!', shovel: 'Whack! It lets go.', scrape: 'Scraped it off on the stone!', crew: 'Your mate pulls it off!', down: 'It hops off you.' }[how] || 'It lets go.', 2);
+    flash({ space: 'You shook it off!', shovel: 'Whack! It lets go.', scrape: 'Scraped it off on the stone!', crew: 'Your mate pulls it off!', down: 'It hops off you.', light: 'It shies away from the wagon light!' }[how] || 'It lets go.', 2);
     return true;
   }
   const inWagonLight = () => Math.hypot(player.pos.x - wagon[0], player.pos.z - wagon[2]) < CLINGER.wagonLight;
@@ -95,7 +96,8 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
       st.x = st.from[0] + (to[0] - st.from[0]) * k; st.z = st.from[2] + (to[2] - st.from[2]) * k;
       st.y = st.from[1] + (to[1] - st.from[1]) * k + Math.sin(k * Math.PI) * 1.2;
       st.yaw = player.yaw;
-      if (k >= 1) latch();
+      if (k >= 1 && inWagonLight() && !st.fromCoffin) { st.phase = 'on'; knockOff('light'); } // the light makes it let go mid-leap
+      else if (k >= 1) latch();
     } else if (st.phase === 'on') {
       [st.x, st.y, st.z] = backSpot(); st.yaw = player.yaw;
       player.clingSlow = CLINGER.slow; player.noJump = true;
@@ -126,7 +128,7 @@ export function setupClinger({ scene, player, coffin, groundHeight, wagon, dom, 
           const dw = Math.hypot(st.x - wagon[0], st.z - wagon[2]);
           if (dw > CLINGER.wagonLight + 1.5) { const s = Math.min(d, CLINGER.runSpeed * dt) / (d || 1); st.x += dx * s; st.z += dz * s; }
           if (now - st.lurkMsg > 6) { st.lurkMsg = now; flash('It won\'t come into the wagon light.', 2); }
-        } else if (d < CLINGER.leapFrom) { st.phase = 'leap'; st.t0 = now; st.from = [st.x, st.y, st.z]; }
+        } else if (d < CLINGER.leapFrom) { st.phase = 'leap'; st.t0 = now; st.from = [st.x, st.y, st.z]; st.fromCoffin = false; }
         else { const s = Math.min(d, CLINGER.runSpeed * dt) / (d || 1); st.x += dx * s; st.z += dz * s; }
       }
       // keep inside the yard
