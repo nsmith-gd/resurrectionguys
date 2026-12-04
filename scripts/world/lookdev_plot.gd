@@ -159,7 +159,7 @@ func _env() -> void:
 	add_child(moon)
 
 
-func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO) -> Node3D:
+func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO, show := true) -> Node3D:
 	var n: Node3D = StaticBody3D.new() if solid else Node3D.new()
 	n.position = center
 	n.rotation = rot
@@ -169,14 +169,42 @@ func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3
 		shape.size = size
 		col.shape = shape
 		n.add_child(col)
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	n.add_child(mi)
+	if show: # (#88: a prop's old box can stay as its collision while a shaped mesh is drawn)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = mat
+		n.add_child(mi)
 	parent.add_child(n)
 	return n
+
+
+## A drawn-only mesh (no collision).
+func _mesh(parent: Node3D, mesh: Mesh, at: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = at
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+## A low-poly cylinder (or cone, top 0) along Y.
+func _cylinder(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+## A w x h rectangle outline centred on the origin (for LowPoly.extrude).
+func _rect(w: float, h: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(-w * 0.5, -h * 0.5), Vector2(w * 0.5, -h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(-w * 0.5, h * 0.5)])
 
 
 func _group(n: String) -> Node3D:
@@ -213,35 +241,96 @@ func _build() -> void:
 	for side in [-1, 1]:
 		_box(grave, Vector3(side * (gx + 0.005), -GRAVE_DEPTH * 0.5, 0), Vector3(0.01, GRAVE_DEPTH, GRAVE_LEN), dirt, false)
 		_box(grave, Vector3(0, -GRAVE_DEPTH * 0.5, side * (gz + 0.005)), Vector3(GRAVE_WIDTH, GRAVE_DEPTH, 0.01), dirt, false)
+	# (#88) An uneven top lip: clumps of earth crumbling over the edge all round the hole
+	# (drawn only, a few cm into the hole, so you still fit), and a low rim of spilled dirt
+	# on the turf around it.
+	var seed := 100
+	for side in [-1, 1]:
+		for k in 5: # long sides
+			var z := -gz + (k + 0.5) * GRAVE_LEN / 5.0
+			seed += 1
+			_mesh(grave, LowPoly.lump(Vector3(0.11, 0.09, 0.2), 6, 4, 0.25, seed), Vector3(side * (gx + 0.07), -0.045, z), dirt)
+			seed += 1
+			_mesh(grave, LowPoly.lump(Vector3(0.22, 0.12, 0.24), 6, 4, 0.25, seed), Vector3(side * (gx + 0.34), -0.07, z + 0.1 * side), dirt)
+		for k in 3: # ends
+			var x := -gx + (k + 0.5) * GRAVE_WIDTH / 3.0
+			seed += 1
+			_mesh(grave, LowPoly.lump(Vector3(0.16, 0.09, 0.1), 6, 4, 0.25, seed), Vector3(x, -0.045, side * (gz + 0.07)), dirt)
+	for k in 2: # the spill is heaviest on the foot end, where the digging came out
+		seed += 1
+		_mesh(grave, LowPoly.lump(Vector3(0.26, 0.12, 0.2), 6, 4, 0.25, seed), Vector3(-0.2 + k * 0.4, -0.07, gz + 0.36), dirt)
 
-	# Dirt pile beside the grave (east), stepped so it reads as a heap; the shovel stuck in it.
+	# Dirt pile beside the grave (east): one lumpy heap, two shoulders and loose clods. The
+	# stepped boxes it replaces stay as its (undrawn) collision, so it walks the same.
 	var pile := _group("DirtPile")
-	_box(pile, Vector3(gx + 0.95, 0.22, 0), Vector3(1.2, 0.44, 2.0), dirt)
-	_box(pile, Vector3(gx + 0.95, 0.55, 0.05), Vector3(0.8, 0.3, 1.3), dirt)
-	_box(pile, Vector3(gx + 0.95, 0.78, 0.1), Vector3(0.45, 0.2, 0.7), dirt)
+	_box(pile, Vector3(gx + 0.95, 0.22, 0), Vector3(1.2, 0.44, 2.0), dirt, true, Vector3.ZERO, false)
+	_box(pile, Vector3(gx + 0.95, 0.55, 0.05), Vector3(0.8, 0.3, 1.3), dirt, true, Vector3.ZERO, false)
+	_box(pile, Vector3(gx + 0.95, 0.78, 0.1), Vector3(0.45, 0.2, 0.7), dirt, true, Vector3.ZERO, false)
+	_mesh(pile, LowPoly.lump(Vector3(0.62, 0.84, 1.0), 11, 6, 0.16, 7), Vector3(gx + 0.98, -0.06, 0.05), dirt)
+	for k in 5: # lumps and slumps on its flanks, so it reads as shovelled earth, not a rock
+		var a := TAU * k / 5.0 + 0.4
+		_mesh(pile, LowPoly.lump(Vector3(0.24, 0.2, 0.26), 6, 4, 0.3, 60 + k), Vector3(gx + 0.98 + cos(a) * 0.45, 0.3 + 0.08 * (k % 2), 0.05 + sin(a) * 0.7), dirt)
+	_mesh(pile, LowPoly.lump(Vector3(0.45, 0.42, 0.5), 7, 4, 0.18, 8), Vector3(gx + 1.1, -0.04, -0.75), dirt)
+	_mesh(pile, LowPoly.lump(Vector3(0.5, 0.36, 0.45), 7, 4, 0.18, 9), Vector3(gx + 0.85, -0.04, 0.85), dirt)
+	var clods := [Vector3(gx + 1.75, 0.04, -0.4), Vector3(gx + 1.6, 0.03, 0.9), Vector3(gx + 0.25, 0.03, -0.9),
+		Vector3(gx + 1.9, 0.03, 0.3), Vector3(gx + 0.3, 0.04, 1.15), Vector3(gx + 1.3, 0.04, -1.25)]
+	for k in clods.size():
+		var r := 0.06 + 0.03 * (k % 3)
+		_mesh(pile, LowPoly.lump(Vector3(r, r * 0.8, r * 1.1), 5, 3, 0.3, 20 + k), clods[k], dirt)
+	# The shovel stuck in the heap: turned shaft, D-grip, iron collar and a shaped blade.
 	var shovel := _group("Shovel")
 	shovel.position = Vector3(gx + 1.0, 0.75, 0.25)
 	shovel.rotation = Vector3(deg_to_rad(12), 0, deg_to_rad(-18))
-	_box(shovel, Vector3(0, 0.55, 0), Vector3(0.04, 1.1, 0.04), wood, false)       # shaft
-	_box(shovel, Vector3(0, 1.12, 0), Vector3(0.16, 0.04, 0.04), wood, false)      # D-grip
-	_box(shovel, Vector3(0, -0.12, 0), Vector3(0.22, 0.28, 0.02), iron, false)     # blade, half buried
+	_mesh(shovel, _cylinder(0.022, 0.02, 1.0, 6), Vector3(0, 0.52, 0), wood)                              # shaft
+	for sx in [-1, 1]: # D-grip: two cheeks and a crossbar
+		_mesh(shovel, _cylinder(0.012, 0.012, 0.14, 5), Vector3(sx * 0.045, 1.08, 0), wood, Vector3(0, 0, sx * deg_to_rad(18)))
+	_mesh(shovel, _cylinder(0.016, 0.016, 0.14, 6), Vector3(0, 1.15, 0), wood, Vector3(0, 0, PI * 0.5))
+	_mesh(shovel, _cylinder(0.028, 0.032, 0.09, 6), Vector3(0, 0.03, 0), iron)                           # collar
+	var blade := PackedVector2Array([Vector2(-0.11, 0), Vector2(0.11, 0), Vector2(0.11, -0.2), Vector2(0.06, -0.27),
+		Vector2(0, -0.3), Vector2(-0.06, -0.27), Vector2(-0.11, -0.2)])
+	_mesh(shovel, LowPoly.extrude(blade, 0.018, 0.006), Vector3(0, -0.01, 0), iron)                       # half buried
 
-	# Four headstones: the open grave's own, and three on filled graves along the plot.
+	# Four headstones (#88: three silhouettes, chamfered, sunk into the turf and settling at an
+	# angle): the open grave's round-top, then a cross, a slab and another round-top on the filled
+	# graves. Their old boxes stay as undrawn collision; the filled graves get low lumpy mounds.
 	var stones := _group("Headstones")
-	_box(stones, Vector3(0, 0.5, -gz - 0.15), Vector3(0.7, 1.0, 0.16), stone)
+	_box(stones, Vector3(0, 0.5, -gz - 0.15), Vector3(0.7, 1.0, 0.16), stone, true, Vector3.ZERO, false)
+	_mesh(stones, LowPoly.extrude(LowPoly.round_top(0.7, 1.06), 0.16, 0.03), Vector3(0, -0.06, -gz - 0.15), stone, Vector3(deg_to_rad(-2.5), 0, deg_to_rad(1.0)))
 	var lean := [3.0, -4.0, 2.0]
 	var spots := [Vector3(-2.2, 0, 0.0), Vector3(-4.4, 0, 0.2), Vector3(2.9, 0, -0.1)]
+	var shapes := [LowPoly.cross(0.56, 0.92, 0.16, 0.6), LowPoly.slab(0.6, 0.9, 0.12), LowPoly.round_top(0.6, 0.9)]
+	var back := [-3.0, 4.0, -1.5]
 	for k in spots.size():
 		var spot: Vector3 = spots[k]
-		_box(stones, spot + Vector3(0, 0.42, -gz - 0.15), Vector3(0.6, 0.84, 0.15), stone, true, Vector3(0, 0, deg_to_rad(lean[k])))
-		_box(stones, spot + Vector3(0, 0.08, 0), Vector3(0.8, 0.16, GRAVE_LEN), dirt) # filled grave mound
+		_box(stones, spot + Vector3(0, 0.42, -gz - 0.15), Vector3(0.6, 0.84, 0.15), stone, true, Vector3(0, 0, deg_to_rad(lean[k])), false)
+		_mesh(stones, LowPoly.extrude(shapes[k], 0.15, 0.028), spot + Vector3(0, -0.07, -gz - 0.15), stone,
+			Vector3(deg_to_rad(back[k]), 0, deg_to_rad(lean[k])))
+		_box(stones, spot + Vector3(0, 0.08, 0), Vector3(0.8, 0.16, GRAVE_LEN), dirt, true, Vector3.ZERO, false) # filled grave mound
+		_mesh(stones, LowPoly.lump(Vector3(0.44, 0.2, GRAVE_LEN * 0.52), 8, 4, 0.1, 40 + k), spot + Vector3(0, -0.03, 0), dirt)
 
-	# Lantern on a post at the grave's head corner.
+	# Lantern on a post at the grave's head corner (#88: chamfered post with a finial, a braced
+	# arm, a hook and ring, and a framed housing with a cap around the glowing glass).
 	var lant := _group("Lantern")
 	lant.position = Vector3(-gx - 0.45, 0, -gz + 0.2)
-	_box(lant, Vector3(0, 0.9, 0), Vector3(0.08, 1.8, 0.08), wood)
-	_box(lant, Vector3(0.18, 1.78, 0), Vector3(0.36, 0.05, 0.05), wood, false)
-	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.16, 0.24, 0.16), NightPalette.flat("glass", NightPalette.LANTERN, 2.0), false)
+	_box(lant, Vector3(0, 0.9, 0), Vector3(0.08, 1.8, 0.08), wood, true, Vector3.ZERO, false)
+	_mesh(lant, LowPoly.block(Vector3(0.08, 2.0, 0.08), 0.015), Vector3(0, 0.95, 0), wood)
+	_mesh(lant, _cylinder(0.0, 0.05, 0.08, 4), Vector3(0, 2.0, 0), wood, Vector3(0, PI * 0.25, 0))      # finial
+	_mesh(lant, LowPoly.block(Vector3(0.42, 0.045, 0.045), 0.01), Vector3(0.2, 1.9, 0), wood)          # arm
+	_mesh(lant, LowPoly.block(Vector3(0.3, 0.035, 0.035), 0.008), Vector3(0.1, 1.79, 0), wood, Vector3(0, 0, deg_to_rad(38))) # brace
+	_mesh(lant, _cylinder(0.006, 0.006, 0.06, 4), Vector3(0.32, 1.86, 0), iron)                        # hook
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.015
+	torus.outer_radius = 0.025
+	torus.rings = 6
+	torus.ring_segments = 4
+	_mesh(lant, torus, Vector3(0.32, 1.815, 0), iron, Vector3(PI * 0.5, 0, 0))                          # ring
+	_mesh(lant, _cylinder(0.0, 0.12, 0.08, 4), Vector3(0.32, 1.765, 0), iron, Vector3(0, PI * 0.25, 0))  # cap
+	for y in [1.72, 1.48]:
+		_mesh(lant, LowPoly.block(Vector3(0.17, 0.02, 0.17), 0.005), Vector3(0.32, y, 0), iron)        # top/bottom plates
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			_mesh(lant, LowPoly.block(Vector3(0.018, 0.24, 0.018), 0.004), Vector3(0.32 + cx * 0.075, 1.6, cz * 0.075), iron)
+	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.13, 0.22, 0.13), NightPalette.flat("glass", NightPalette.LANTERN, 2.0), false)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.32, 1.6, 0)
 	light.light_color = NightPalette.LANTERN
@@ -252,44 +341,86 @@ func _build() -> void:
 	light.shadow_enabled = true
 	lant.add_child(light)
 
-	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course and a
-	# gate gap near its east end (#89): the path runs from the gap to the wagon.
+	# An 11 m stretch of churchyard wall behind the graves (north), with a gate gap near its east
+	# end (#89): the path runs from the gap to the wagon. Each run is courses of offset dressed
+	# stones (#88), each a little proud or shy of the face, under an uneven coping; the plain wall
+	# boxes stay as collision. The gate piers are chamfered blocks under a cap.
 	var wall := _group("Wall")
 	var w0 := -WALL_LEN * 0.5
 	var w1 := WALL_LEN * 0.5
 	var g0 := LookdevBackdrop.GATE_X - LookdevBackdrop.GATE_HALF
 	var g1 := LookdevBackdrop.GATE_X + LookdevBackdrop.GATE_HALF
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 88
+	var courses := 4
+	var ch := 1.4 / courses
 	for seg in [[w0, g0], [g1, w1]]:
 		var a: float = seg[0]
 		var b: float = seg[1]
-		_box(wall, Vector3((a + b) * 0.5, 0.7, WALL_Z), Vector3(b - a, 1.4, 0.45), wallm)
-		_box(wall, Vector3((a + b) * 0.5, 1.45, WALL_Z), Vector3(b - a + 0.05, 0.1, 0.6), stone, false)
+		_box(wall, Vector3((a + b) * 0.5, 0.7, WALL_Z), Vector3(b - a, 1.4, 0.45), wallm, true, Vector3.ZERO, false)
+		for c in courses:
+			var x := a
+			if c % 2 == 1:
+				x -= 0.35 # offset the joints course to course
+			while x < b:
+				var len := rng.randf_range(0.55, 0.95)
+				var x0 := maxf(x, a)
+				var x1 := minf(x + len, b)
+				if x1 - x0 > 0.12:
+					var proud := rng.randf_range(-0.02, 0.025)
+					_mesh(wall, LowPoly.block(Vector3(x1 - x0 - 0.025, ch - 0.025, 0.45 + proud * 2.0), 0.03),
+						Vector3((x0 + x1) * 0.5, ch * (c + 0.5), WALL_Z), wallm, Vector3(0, 0, rng.randf_range(-0.01, 0.01)))
+				x += len
+		var cx2 := a - 0.025
+		while cx2 < b + 0.025:
+			var len := rng.randf_range(0.6, 1.1)
+			var x1 := minf(cx2 + len, b + 0.025)
+			_mesh(wall, LowPoly.block(Vector3(x1 - cx2 - 0.02, rng.randf_range(0.08, 0.13), 0.6), 0.03),
+				Vector3((cx2 + x1) * 0.5, 1.45 + rng.randf_range(-0.015, 0.02), WALL_Z), stone,
+				Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.025, 0.025)))
+			cx2 = x1
 	for gx2 in [g0 - 0.2, g1 + 0.2]: # gate piers
-		_box(wall, Vector3(gx2, 0.85, WALL_Z), Vector3(0.45, 1.7, 0.55), wallm)
-		_box(wall, Vector3(gx2, 1.75, WALL_Z), Vector3(0.55, 0.1, 0.65), stone, false)
+		_box(wall, Vector3(gx2, 0.85, WALL_Z), Vector3(0.45, 1.7, 0.55), wallm, true, Vector3.ZERO, false)
+		_mesh(wall, LowPoly.block(Vector3(0.45, 1.7, 0.55), 0.035), Vector3(gx2, 0.85, WALL_Z), wallm)
+		_mesh(wall, LowPoly.block(Vector3(0.58, 0.11, 0.68), 0.03), Vector3(gx2, 1.75, WALL_Z), stone)
+		_mesh(wall, _cylinder(0.0, 0.2, 0.14, 4), Vector3(gx2, 1.87, WALL_Z), stone, Vector3(0, PI * 0.25, 0))
 	LookdevBackdrop.build(self)
 
-	# The wagon at the plot edge: bed, side boards, four wheels, shafts.
+	# The wagon at the plot edge (#88): a bed of planks, plank side boards on stakes, a chassis
+	# with two axles and four spoked wheels, and tapered shafts. Its bed box stays as collision.
 	var wagon := _group("Wagon")
 	wagon.position = wagon_centre()
 	var wsz := WAGON_SIZE
-	_box(wagon, Vector3(0, 0.55, 0), Vector3(wsz.x - 0.2, 0.7, wsz.z - 0.4), wood)                    # body under the bed
-	_box(wagon, Vector3(0, wsz.y, 0), Vector3(wsz.x, 0.12, wsz.z), wood, false)                      # bed
+	_box(wagon, Vector3(0, 0.55, 0), Vector3(wsz.x - 0.2, 0.7, wsz.z - 0.4), wood, true, Vector3.ZERO, false) # (collision only)
+	var planks := 6
+	var pw := wsz.x / planks
+	for k in planks: # bed boards along the length
+		_mesh(wagon, LowPoly.block(Vector3(pw - 0.02, 0.12 + rng.randf_range(-0.01, 0.01), wsz.z - rng.randf_range(0.0, 0.06)), 0.015),
+			Vector3(-wsz.x * 0.5 + pw * (k + 0.5), wsz.y + rng.randf_range(-0.008, 0.008), 0), wood)
 	for sx in [-1, 1]:
-		_box(wagon, Vector3(sx * (wsz.x * 0.5 - 0.04), wsz.y + 0.25, 0), Vector3(0.08, 0.45, wsz.z), wood, false)
+		for k in 2: # side boards: two planks each, on three stakes
+			_mesh(wagon, LowPoly.extrude(_rect(wsz.z, 0.2), 0.06, 0.012), Vector3(sx * (wsz.x * 0.5 - 0.04), wsz.y + 0.16 + k * 0.22, 0), wood, Vector3(0, PI * 0.5, 0))
+		for sz in [-1, 0, 1]:
+			_mesh(wagon, LowPoly.block(Vector3(0.07, 0.6, 0.07), 0.012), Vector3(sx * (wsz.x * 0.5 + 0.0), wsz.y + 0.22, sz * (wsz.z * 0.5 - 0.15)), wood)
+		_mesh(wagon, LowPoly.extrude(_rect(wsz.z - 0.3, 0.18), 0.12, 0.02), Vector3(sx * 0.45, 0.82, 0), wood, Vector3(0, PI * 0.5, 0)) # chassis rail
 		for sz in [-1, 1]:
-			var wh := MeshInstance3D.new()
-			var cy := CylinderMesh.new()
-			cy.top_radius = 0.55
-			cy.bottom_radius = 0.55
-			cy.height = 0.08
-			cy.material = iron
-			wh.mesh = cy
-			wh.rotation.z = PI * 0.5
-			wh.position = Vector3(sx * (wsz.x * 0.5 + 0.06), 0.55, sz * 1.1)
-			wagon.add_child(wh)
+			var hub := Vector3(sx * (wsz.x * 0.5 + 0.06), 0.55, sz * 1.1)
+			var wheel := Node3D.new()
+			wheel.position = hub
+			wheel.rotation = Vector3(0, PI * 0.5, rng.randf_range(0.0, 1.0))
+			wagon.add_child(wheel)
+			_mesh(wheel, LowPoly.ring(0.55, 0.48, 0.07, 14), Vector3.ZERO, iron)                            # iron tyre
+			_mesh(wheel, LowPoly.ring(0.48, 0.42, 0.06, 14), Vector3.ZERO, wood)                            # felloe
+			_mesh(wheel, _cylinder(0.08, 0.08, 0.14, 8), Vector3.ZERO, wood, Vector3(PI * 0.5, 0, 0))       # hub
+			for k in 8:
+				var a := TAU * k / 8.0
+				_mesh(wheel, LowPoly.block(Vector3(0.035, 0.36, 0.035), 0.006), Vector3(cos(a), sin(a), 0) * 0.25, wood, Vector3(0, 0, a - PI * 0.5))
+	for sz in [-1, 1]: # axles
+		_mesh(wagon, _cylinder(0.04, 0.04, wsz.x + 0.16, 6), Vector3(0, 0.55, sz * 1.1), iron, Vector3(0, 0, PI * 0.5))
+		_mesh(wagon, LowPoly.block(Vector3(wsz.x - 0.1, 0.12, 0.14), 0.02), Vector3(0, 0.66, sz * 1.1), wood)          # bolster
 	for sx in [-0.45, 0.45]:
-		_box(wagon, Vector3(sx, 0.4, wsz.z * 0.5 + 1.2), Vector3(0.07, 0.07, 2.6), wood, false, Vector3(deg_to_rad(12), 0, 0))
+		_mesh(wagon, _cylinder(0.025, 0.04, 2.6, 6), Vector3(sx, 0.4, wsz.z * 0.5 + 1.2), wood, Vector3(PI * 0.5 + deg_to_rad(12), 0, 0))
+	_mesh(wagon, LowPoly.block(Vector3(0.95, 0.06, 0.06), 0.01), Vector3(0, 0.27, wsz.z * 0.5 + 1.82), wood)     # swingletree bar
 
 	_swatch_board()
 
