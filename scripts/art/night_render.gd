@@ -168,7 +168,8 @@ static func _quad(parent: Node3D, n: String, size: Vector2, xf: Transform3D, img
 
 ## Ground contact shadow round a footprint of w x d metres: darkest at the footprint's edge,
 ## gone CONTACT_REACH out. Flat on the ground at `centre` (y = ground), turned by `yaw`.
-static func ground_contact(parent: Node3D, centre: Vector3, w: float, d: float, yaw := 0.0, strength := CONTACT) -> MeshInstance3D:
+## `hole` (world x/z) is left clear, e.g. an open grave the strip would otherwise hang over.
+static func ground_contact(parent: Node3D, centre: Vector3, w: float, d: float, yaw := 0.0, strength := CONTACT, hole := Rect2()) -> MeshInstance3D:
 	var m := CONTACT_REACH
 	var sw := w + 2.0 * m
 	var sd := d + 2.0 * m
@@ -181,6 +182,10 @@ static func ground_contact(parent: Node3D, centre: Vector3, w: float, d: float, 
 			var dx := maxf(absf(px) - w * 0.5, 0.0)
 			var dz := maxf(absf(pz) - d * 0.5, 0.0)
 			var t := clampf(1.0 - Vector2(dx, dz).length() / m, 0.0, 1.0)
+			if hole.has_area():
+				var wp := Vector2(centre.x, centre.z) + Vector2(px, pz).rotated(-yaw)
+				if hole.has_point(wp):
+					t = 0.0
 			img.set_pixel(x, y, Color(1, 1, 1, strength * t * t))
 	var xf := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -PI * 0.5), centre + Vector3(0, 0.004, 0))
 	return _quad(parent, "Contact", Vector2(sw, sd), xf, img)
