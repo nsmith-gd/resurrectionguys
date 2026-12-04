@@ -55,7 +55,9 @@ func _ready() -> void:
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--stills"):
+	if OS.get_cmdline_user_args().has("--views"):
+		_auto_views.call_deferred()
+	elif OS.get_cmdline_user_args().has("--stills"):
 		_auto_stills.call_deferred()
 	elif OS.get_cmdline_user_args().has("--boot-check"):
 		_boot_check.call_deferred()
@@ -244,10 +246,22 @@ func _build() -> void:
 	light.shadow_enabled = true
 	lant.add_child(light)
 
-	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course.
+	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course and a
+	# gate gap near its east end (#89): the path runs from the gap to the wagon.
 	var wall := _group("Wall")
-	_box(wall, Vector3(0, 0.7, WALL_Z), Vector3(WALL_LEN, 1.4, 0.45), wallm)
-	_box(wall, Vector3(0, 1.45, WALL_Z), Vector3(WALL_LEN + 0.1, 0.1, 0.6), stone, false)
+	var w0 := -WALL_LEN * 0.5
+	var w1 := WALL_LEN * 0.5
+	var g0 := LookdevBackdrop.GATE_X - LookdevBackdrop.GATE_HALF
+	var g1 := LookdevBackdrop.GATE_X + LookdevBackdrop.GATE_HALF
+	for seg in [[w0, g0], [g1, w1]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		_box(wall, Vector3((a + b) * 0.5, 0.7, WALL_Z), Vector3(b - a, 1.4, 0.45), wallm)
+		_box(wall, Vector3((a + b) * 0.5, 1.45, WALL_Z), Vector3(b - a + 0.05, 0.1, 0.6), stone, false)
+	for gx2 in [g0 - 0.2, g1 + 0.2]: # gate piers
+		_box(wall, Vector3(gx2, 0.85, WALL_Z), Vector3(0.45, 1.7, 0.55), wallm)
+		_box(wall, Vector3(gx2, 1.75, WALL_Z), Vector3(0.55, 0.1, 0.65), stone, false)
+	LookdevBackdrop.build(self)
 
 	# The wagon at the plot edge: bed, side boards, four wheels, shafts.
 	var wagon := _group("Wagon")
@@ -550,3 +564,35 @@ func _auto_stills() -> void:
 	print("LOOKDEV STILLS SAVED %s (%s, %s)" % [dir, RenderingServer.get_video_adapter_name(), OS.get_name()])
 	get_tree().quit(0)
 
+
+
+## --views [--stills-dir=PATH] (#89): the two frame-filling checks, from the spawn point and from
+## the wagon looking back at the grave and the wall, in colour and greyscale; then quits.
+const VIEWS := [
+	{"name": "spawn", "feet": Vector3(-3.2, 0, 3.0), "yaw": -38.0, "pitch": -6.0},
+	{"name": "from-the-wagon", "feet": Vector3(1.6, 0, 9.6), "yaw": 8.0, "pitch": -6.0},
+]
+
+func _auto_views() -> void:
+	var dir := OS.get_user_data_dir().path_join("views")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.0).timeout
+	for v in VIEWS:
+		player.global_position = v["feet"]
+		player.velocity = Vector3.ZERO
+		player.set_look(deg_to_rad(v["yaw"]), deg_to_rad(v["pitch"]))
+		player.camera.make_current()
+		for grey in [false, true]:
+			set_greyscale(grey)
+			await get_tree().create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(dir.path_join("view-%s-%s.png" % [v["name"], "greyscale" if grey else "colour"]))
+	set_greyscale(false)
+	print("LOOKDEV VIEWS SAVED " + dir)
+	get_tree().quit(0)
