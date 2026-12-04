@@ -46,7 +46,7 @@ const server = http.createServer((req, res) => {
   };
 
   {
-    const { page, errors } = await open('?dig=fast');
+    const { page, errors } = await open('?dig=fast&calm&nowatch');
     const early = await page.evaluate(() => { T.atRim(); rg.haul.setPry(true); T.run(2); rg.haul.setPry(false); return { lid: rg.dig.state.lid, on: rg.dig.state.lidOn, buried: rg.haul.buried }; });
     check(early.lid === 0 && early.on && early.buried, 'holding E before the dig is finished does nothing');
     await page.evaluate(() => T.dig());
@@ -90,7 +90,7 @@ const server = http.createServer((req, res) => {
     await page.close();
   }
   { // from down in the pit, standing on the lid
-    const { page, errors } = await open('?dig=fast');
+    const { page, errors } = await open('?dig=fast&calm&nowatch');
     const r = await page.evaluate(() => {
       T.dig(); const P = rg.player, L = rg.layout.PIT; P.pos.set(L.cx - 0.5, 0, L.cz); T.run(1);
       const y0 = P.pos.y; rg.haul.setPry(true); T.run(1.7); rg.haul.setPry(false); T.run(1.5);
@@ -101,7 +101,7 @@ const server = http.createServer((req, res) => {
     await page.close();
   }
   if (shots) { // real-time clip: hold E at the rim
-    const { page } = await open('?dig=fast', { recordVideo: { dir: shots, size: { width: 960, height: 540 } } });
+    const { page } = await open('?dig=fast&calm&nowatch', { recordVideo: { dir: shots, size: { width: 960, height: 540 } } });
     await page.evaluate(() => { T.dig(); T.atRim(); const P = rg.player; P.pos.x += 0.5; P.pos.z += 0.6; P.pitch = -0.85; });
     await page.waitForTimeout(800);
     await page.keyboard.down('KeyE'); await page.waitForTimeout(2200); await page.keyboard.up('KeyE');

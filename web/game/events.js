@@ -1,6 +1,6 @@
-// Game events the night audio listens to (#84). Gameplay fires these; web/audio.js plays the cues.
-// Until the gameplay for a cue lands in index.html, ?audio drives the same events from sound-only
-// stand-ins (keys 1-4, a stand-in watchman on the patrol route, a stand-in chaser), see audio.js.
+// Game events the night audio listens to (#84). Gameplay fires these; web/game/nightMix.js plays the cues.
+// Until the gameplay for a cue lands in index.html, stand-in actors (web/game/threats.js) fire the same events:
+// a stand-in watchman on the patrol route, a stand-in chaser out of the restless grave, going down.
 //
 //   dig:progress   { grave, frac 0..1, pos:[x,y,z] coffin, creature }  digging; knocking starts past frac 0.5 on a creature grave
 //   lid:open       { grave, outcome: 'body'|'loot'|'empty'|'creature', pos }  the lid comes off
@@ -16,7 +16,8 @@ export const gameEvents = {
   emit(name, data = {}) { for (const fn of subs.get(name) || []) { try { fn(data); } catch (e) { console.error(`[events] ${name}`, e); } } },
 };
 
-// ?restless: the boss's grave always holds a creature, so the creature cues play on the first grave.
-export const RESTLESS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('restless');
-/** What a grave holds. Gameplay passes its own roll; ?restless overrides the boss's grave. */
+// The boss's grave is restless by default (#93): it holds a creature, so digging it knocks past halfway and the lid
+// lets it out. ?calm keeps a plain body grave (for checks of the dig and haul on their own).
+export const RESTLESS = !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('calm'));
+/** What a grave holds. Gameplay passes its own roll; a restless boss's grave holds a creature. */
 export function graveOutcome(grave, rolled = 'body') { return RESTLESS && grave === 'boss' ? 'creature' : rolled; }

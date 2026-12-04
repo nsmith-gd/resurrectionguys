@@ -204,7 +204,7 @@ const server = http.createServer((req, res) => {
 
   // ---- ?dig=fast: a few clicks in real time ----
   {
-    const { page, errors } = await open('?dig=fast', shots ? { recordVideo: { dir: shots, size: { width: 960, height: 540 } } } : {});
+    const { page, errors } = await open('?dig=fast&calm&nowatch', shots ? { recordVideo: { dir: shots, size: { width: 960, height: 540 } } } : {});
     const sec = await page.evaluate(() => rg.dig.p.seconds);
     check(Math.abs(sec - 3) < 0.01, `?dig=fast scales the dig to ${sec} s`);
     await page.evaluate(() => { T.atRim(); rg.player.pos.x += 0.6; rg.player.pos.z += 0.4; rg.player.pitch = -0.8; });
@@ -220,7 +220,7 @@ const server = http.createServer((req, res) => {
   }
   // ---- ?dug: ready dug, lid off, body free in the coffin ----
   {
-    const { page, errors } = await open('?dug');
+    const { page, errors } = await open('?dug&calm&nowatch');
     const s = await page.evaluate(() => { T.run(2); let minY = 1e9, maxY = -1e9; for (const p of rg.haul.body.parts) { const y = p.rb.translation().y; minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
       return { done: rg.dig.done, lid: rg.dig.state.lidOn, buried: rg.haul.buried, minY, maxY }; });
     check(s.done && !s.lid && !s.buried && s.maxY < -0.9, `?dug: dug out, lid off, body lying in the coffin (y ${s.minY.toFixed(2)}..${s.maxY.toFixed(2)})`);
