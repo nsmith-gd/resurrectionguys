@@ -88,6 +88,8 @@
   /* Shovel timing meter (#67): click while the marker is in the gold. */
   #digwheel { position: fixed; right: 7%; top: 50%; transform: translateY(-50%); width: 240px; height: 250px; pointer-events: none; z-index: 5; }
   #digwheel[hidden] { display: none; }
+  #digmini { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); width: 320px; height: 140px; pointer-events: none; z-index: 5; }
+  #digmini[hidden] { display: none; }
   #wheelbanner { position: fixed; left: 50%; top: 26%; transform: translate(-50%,-50%); z-index: 10; font: 800 46px system-ui, sans-serif; letter-spacing: 1px; text-shadow: 0 3px 8px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
   #wheelbanner[hidden] { display: none; }
   #wheelbanner.win { color: #ffd27a; } #wheelbanner.bust { color: #c9c3ba; } #wheelbanner.creature { color: #ff5a4a; }
@@ -216,7 +218,7 @@
 <button id="digagain" hidden>Dig again (R)</button>
 <div id="mixer" hidden></div>
 <div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div><div id="wheelbanner" hidden></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br><b id="curses" hidden>Curses: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> at the marked grave to spin the dig wheel (click again to nudge it), hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br><b id="curses" hidden>Curses: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> at the marked grave to dig (the kind of grave picks the minigame), hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>right-click</b>/<b>F</b> swing the shovel &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
 <button id="audiodebug" hidden>Audio debug (M)</button>
 <div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div><div id="whatsnew"></div></div>
 <div id="version"></div>

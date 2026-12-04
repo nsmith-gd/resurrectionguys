@@ -80,7 +80,7 @@ export class DigWheel {
   get landing() { return outcomeAt(this.segs, this.state.spinning ? this.target : this.state.angle); }
 
   /** Start a spin (host). Returns false if it's already spinning. */
-  spin(spinTime = this.p.spin) {
+  spin(spinTime = this.p.spin, turns = this.p.turns) {
     const s = this.state;
     if (s.spinning) return false;
     s.pendingCurse = null; // last landing's curse is in force from this spin
@@ -88,7 +88,7 @@ export class DigWheel {
     // Where on the wheel it lands: uniform round the rim (so a segment's share is its weight), or inside the forced one.
     const want = this._want(segs);
     const L = want ? want.a0 + (want.a1 - want.a0) * (0.15 + 0.7 * this.rng()) : this.rng() * TAU;
-    const D = this.p.turns * TAU + mod(-L - s.angle);
+    const D = turns * TAU + mod(-L - s.angle);
     s.vel = 2 * D / spinTime; this.decel = s.vel / spinTime; this.target = s.angle + D;
     Object.assign(s, { spinning: true, result: null, nudges: 0, t: 0, left: spinTime, progress: 0 });
     return true;
