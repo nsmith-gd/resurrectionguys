@@ -1,0 +1,14 @@
+Headless check tests/t70_check.tscn (real churchyard, input commands only): dig the boss's grave, pry the lid,
+drag the body 7 m clear, sprint back and forth over it five times while holding it, walk backwards into it
+for 2 s, then let go and walk/jump onto it four times.
+
+Before the fix (main @ 35e923c):
+  (highest feet 2.50 m over the grass, fastest rise 10.1 m/s; a jump is 7.0 m/s)
+  FAIL no launch: never rose faster than a normal jump (10.1 m/s)
+  FAIL no launch: feet never higher than a normal jump (2.50 m)
+
+After:
+  (highest feet 1.06 m over the grass, fastest rise 6.6 m/s; a jump is 7.0 m/s)
+  ok   no launch: never rose faster than a normal jump (6.6 m/s)
+  ok   no launch: feet never higher than a normal jump (1.06 m)
+  T70 PASS

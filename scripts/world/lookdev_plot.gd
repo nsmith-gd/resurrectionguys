@@ -55,7 +55,9 @@ func _ready() -> void:
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--stills"):
+	if OS.get_cmdline_user_args().has("--views"):
+		_auto_views.call_deferred()
+	elif OS.get_cmdline_user_args().has("--stills"):
 		_auto_stills.call_deferred()
 	elif OS.get_cmdline_user_args().has("--boot-check"):
 		_boot_check.call_deferred()
@@ -244,10 +246,22 @@ func _build() -> void:
 	light.shadow_enabled = true
 	lant.add_child(light)
 
-	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course.
+	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course and a
+	# gate gap near its east end (#89): the path runs from the gap to the wagon.
 	var wall := _group("Wall")
-	_box(wall, Vector3(0, 0.7, WALL_Z), Vector3(WALL_LEN, 1.4, 0.45), wallm)
-	_box(wall, Vector3(0, 1.45, WALL_Z), Vector3(WALL_LEN + 0.1, 0.1, 0.6), stone, false)
+	var w0 := -WALL_LEN * 0.5
+	var w1 := WALL_LEN * 0.5
+	var g0 := LookdevBackdrop.GATE_X - LookdevBackdrop.GATE_HALF
+	var g1 := LookdevBackdrop.GATE_X + LookdevBackdrop.GATE_HALF
+	for seg in [[w0, g0], [g1, w1]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		_box(wall, Vector3((a + b) * 0.5, 0.7, WALL_Z), Vector3(b - a, 1.4, 0.45), wallm)
+		_box(wall, Vector3((a + b) * 0.5, 1.45, WALL_Z), Vector3(b - a + 0.05, 0.1, 0.6), stone, false)
+	for gx2 in [g0 - 0.2, g1 + 0.2]: # gate piers
+		_box(wall, Vector3(gx2, 0.85, WALL_Z), Vector3(0.45, 1.7, 0.55), wallm)
+		_box(wall, Vector3(gx2, 1.75, WALL_Z), Vector3(0.55, 0.1, 0.65), stone, false)
+	LookdevBackdrop.build(self)
 
 	# The wagon at the plot edge: bed, side boards, four wheels, shafts.
 	var wagon := _group("Wagon")
@@ -347,43 +361,146 @@ func is_greyscale() -> bool:
 	return _grey.visible
 
 
-## Placeholder crew body (#58): a 1.8 m figure in shroud linen, a capsule with a head block and a
-## nose that points where the crew faces. Drawn on layer 2 like the player's own body, so the
-## first-person camera doesn't see it; the over-the-shoulder camera does.
+## Placeholder crew body (#58, reshaped #87): a 1.8 m low-poly man built from primitives: boots,
+## trousers, a dark cloth coat over a light shirt collar, arms with hands, a head under a flat
+## cap with a short peak, and a sack slung on a rope over his left shoulder. Every part is a
+## palette colour. Drawn on layer 2 like the player's own body, so the first-person camera
+## doesn't see it; the over-the-shoulder camera does. Faces -Z (the crew's facing).
+## No rig: legs and arms hang from hip and shoulder pivots and swing with the crew's speed
+## (walk / sprint bob), and on the grave floor he stands braced, feet apart, leaning in.
 const BODY_LAYER := 2
 var crew_body: Node3D
+var _rig := {} # pivot name -> Node3D
+var _gait := 0.0 # stride phase (radians)
+var _swing := 0.0 # smoothed swing amount 0..1.3
+var _brace := 0.0 # smoothed 0..1: standing braced on the grave floor
 
 func _crew_body() -> void:
 	player.body_mesh.visible = false # replaced by the figure below
-	var cloth := NightPalette.material("cloth", "cloth", NightPalette.CLOTH)
-	var dark := NightPalette.material("cloth_dark", "cloth", NightPalette.shade(NightPalette.CLOTH, 0.62))
+	var P := NightPalette
+	var coat := _body_mat("coat", "cloth", P.shade(P.CLOTH, 0.4))       # dark cloth: the coat
+	var trousers := _body_mat("trousers", "cloth", P.shade(P.CLOTH, 0.56))
+	var shirt := _body_mat("shirt", "cloth", P.CLOTH)                   # collar and cuffs
+	var cap := _body_mat("cap", "cloth", P.shade(P.CLOTH, 0.24))
+	var skin := _body_mat("skin", "cloth", P.shade(P.CLOTH, 0.82))      # pale night skin
+	var boot := _body_mat("boot", "wood", P.shade(P.WOOD, 0.32))        # worn black leather
+	var sack := _body_mat("sack", "cloth", P.shade(P.WOOD, 0.95))        # hessian sack
+	var rope := _body_mat("rope", "wood", P.shade(P.WOOD, 0.9))
 	crew_body = Node3D.new()
 	crew_body.name = "CrewBody"
 	player.add_child(crew_body)
-	var torso := CapsuleMesh.new() # feet to neck: 1.52 m
-	torso.radius = 0.3
-	torso.height = 1.52
-	_body_part(torso, Vector3(0, 0.76, 0), cloth)
-	var head := BoxMesh.new() # neck to crown: the figure tops out at 1.8 m
-	head.size = Vector3(0.26, 0.28, 0.26)
-	_body_part(head, Vector3(0, 1.66, 0), cloth)
-	var nose := BoxMesh.new() # on the face, pointing the way the crew faces (-Z)
-	nose.size = Vector3(0.08, 0.08, 0.16)
-	_body_part(nose, Vector3(0, 1.64, -0.2), dark)
-	var belt := CylinderMesh.new() # a darker band so the figure's height reads at a glance
-	belt.top_radius = 0.31
-	belt.bottom_radius = 0.31
-	belt.height = 0.08
-	_body_part(belt, Vector3(0, 0.95, 0), dark)
+	var root := _pivot("Root", crew_body, Vector3.ZERO)       # whole figure: bob and crouch
+	var hips := _pivot("Hips", root, Vector3(0, 0.92, 0))     # upper body leans from here
+
+	# Legs: hip pivots; trouser leg, then the boot (toe forward) at the bottom.
+	for side in [-1, 1]:
+		var leg := _pivot("Leg%s" % ("L" if side < 0 else "R"), root, Vector3(side * 0.1, 0.92, 0))
+		_part(leg, _cyl(0.085, 0.07, 0.8, 6), Vector3(0, -0.42, 0), trousers)
+		_part(leg, _bbox(Vector3(0.13, 0.12, 0.27)), Vector3(0, -0.86, -0.04), boot)
+
+	# Coat: skirt flaring to mid-thigh, chest, a shirt collar at the neck, coat buttons line.
+	_part(hips, _cyl(0.24, 0.27, 0.32, 8), Vector3(0, -0.1, 0), coat, Vector3(1, 1, 0.74))
+	_part(hips, _cyl(0.25, 0.23, 0.5, 8), Vector3(0, 0.32, 0), coat, Vector3(1, 1, 0.72))
+	_part(hips, _cyl(0.17, 0.25, 0.08, 8), Vector3(0, 0.6, 0), coat, Vector3(1, 1, 0.75))      # shoulders
+	_part(hips, _cyl(0.075, 0.1, 0.1, 6), Vector3(0, 0.64, 0), shirt)                          # collar
+	_part(hips, _bbox(Vector3(0.05, 0.46, 0.02)), Vector3(0, 0.3, -0.185), shirt)                # shirt front
+	# Head: neck, low-poly head, nose (the facing), flat cap with a short peak.
+	var head := _pivot("Head", hips, Vector3(0, 0.7, 0))
+	_part(head, _cyl(0.06, 0.06, 0.08, 6), Vector3(0, 0.02, 0), skin)
+	_part(head, _sphere(0.115, 7, 4), Vector3(0, 0.15, 0), skin, Vector3(1, 1.1, 1))
+	_part(head, _bbox(Vector3(0.04, 0.05, 0.05)), Vector3(0, 0.13, -0.12), skin)
+	_part(head, _cyl(0.14, 0.125, 0.07, 8), Vector3(0, 0.235, 0.01), cap, Vector3(1, 1, 1.08)) # top 1.80
+	_part(head, _bbox(Vector3(0.2, 0.02, 0.1)), Vector3(0, 0.21, -0.15), cap, Vector3.ONE, Vector3(deg_to_rad(-12), 0, 0))
+	# Arms: shoulder pivots; sleeve, light cuff, hand.
+	for side in [-1, 1]:
+		var arm := _pivot("Arm%s" % ("L" if side < 0 else "R"), hips, Vector3(side * 0.255, 0.56, 0))
+		_part(arm, _cyl(0.07, 0.055, 0.56, 6), Vector3(0, -0.28, 0), coat, Vector3.ONE, Vector3(0, 0, side * deg_to_rad(4)))
+		_part(arm, _cyl(0.058, 0.058, 0.04, 6), Vector3(side * 0.02, -0.57, 0), shirt)
+		_part(arm, _bbox(Vector3(0.07, 0.11, 0.09)), Vector3(side * 0.022, -0.65, 0), skin)
+	# Sack over the left shoulder on a rope that crosses the chest to the right hip.
+	_part(hips, _sphere(0.16, 7, 4), Vector3(-0.14, 0.34, 0.21), sack, Vector3(0.9, 1.3, 0.7), Vector3(deg_to_rad(8), 0, deg_to_rad(-18)))
+	_part(hips, _cyl(0.05, 0.03, 0.12, 6), Vector3(-0.08, 0.56, 0.2), rope, Vector3.ONE, Vector3(0, 0, deg_to_rad(-25)))  # tied neck
+	_part(hips, _bbox(Vector3(0.035, 0.7, 0.025)), Vector3(0.02, 0.3, -0.19), rope, Vector3.ONE, Vector3(0, 0, deg_to_rad(36)))
+	_part(hips, _bbox(Vector3(0.035, 0.66, 0.025)), Vector3(0.02, 0.3, 0.2), rope, Vector3.ONE, Vector3(0, 0, deg_to_rad(36)))
+	_part(hips, _cyl(0.29, 0.29, 0.05, 8), Vector3(0, 0.0, 0), rope, Vector3(1, 1, 0.78))       # belt
 
 
-func _body_part(mesh: Mesh, at: Vector3, mat: Material) -> void:
+## Palette material with texture coordinates on the body (not the world), so the cloth cue
+## doesn't swim as he walks.
+func _body_mat(key: String, kind: String, base: Color) -> StandardMaterial3D:
+	var m := NightPalette.material("body_" + key, kind, base).duplicate() as StandardMaterial3D
+	m.uv1_world_triplanar = false
+	return m
+
+
+func _pivot(n: String, parent: Node3D, at: Vector3) -> Node3D:
+	var p := Node3D.new()
+	p.name = n
+	p.position = at
+	parent.add_child(p)
+	_rig[n] = p
+	return p
+
+
+func _cyl(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+func _sphere(r: float, seg: int, rings: int) -> SphereMesh:
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = seg
+	sm.rings = rings
+	return sm
+
+
+func _bbox(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+func _part(parent: Node3D, mesh: Mesh, at: Vector3, mat: Material, scl := Vector3.ONE, rot := Vector3.ZERO) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = at
+	mi.rotation = rot
+	mi.scale = scl
 	mi.layers = BODY_LAYER
-	crew_body.add_child(mi)
+	parent.add_child(mi)
+
+
+## Each frame: stride with the crew's ground speed (bigger, faster, leaning in when sprinting),
+## a bob on each step, and a braced stance when standing on the grave floor.
+func _animate_body(delta: float) -> void:
+	if crew_body == null:
+		return
+	var v := Vector3(player.velocity.x, 0, player.velocity.z)
+	var speed := v.length() if player.is_on_floor() else 0.0
+	var sprint := speed > player.walk_speed + 0.4
+	var want := clampf(speed / player.walk_speed, 0.0, 1.0) * (1.3 if sprint else 1.0)
+	_swing = lerpf(_swing, want, minf(1.0, delta * 10.0))
+	_gait = fmod(_gait + delta * speed * (2.6 if sprint else 2.9), TAU)
+	var in_grave: bool = player.is_on_floor() and player.global_position.y < -GRAVE_DEPTH * 0.6
+	_brace = lerpf(_brace, 1.0 if (in_grave and speed < 0.5) else 0.0, minf(1.0, delta * 6.0))
+	var s := sin(_gait)
+	var leg := s * 0.55 * _swing
+	_rig["LegL"].rotation = Vector3(leg, 0, -0.1 * _brace)
+	_rig["LegR"].rotation = Vector3(-leg, 0, 0.1 * _brace)
+	_rig["ArmL"].rotation = Vector3(-s * 0.5 * _swing - 0.6 * _brace, 0, -0.06 - 0.12 * _brace)
+	_rig["ArmR"].rotation = Vector3(s * 0.5 * _swing - 0.6 * _brace, 0, 0.06 + 0.12 * _brace)
+	var lean := 0.05 * _swing + (0.12 if sprint else 0.0) + 0.16 * _brace
+	_rig["Hips"].rotation = Vector3(-lean, s * 0.06 * _swing, 0)
+	_rig["Head"].rotation = Vector3(lean * 0.6, 0, 0) # eyes stay up
+	_rig["Root"].position.y = absf(cos(_gait)) * 0.045 * _swing - 0.03 * _brace
 
 
 ## Over-the-shoulder camera (#58), toggled with V: 2.5 m behind and 0.6 m right of the head,
@@ -418,7 +535,8 @@ func is_ots() -> bool:
 	return _ots_cam != null and _ots_cam.current
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_animate_body(delta)
 	if is_ots():
 		_place_ots()
 
@@ -550,3 +668,35 @@ func _auto_stills() -> void:
 	print("LOOKDEV STILLS SAVED %s (%s, %s)" % [dir, RenderingServer.get_video_adapter_name(), OS.get_name()])
 	get_tree().quit(0)
 
+
+
+## --views [--stills-dir=PATH] (#89): the two frame-filling checks, from the spawn point and from
+## the wagon looking back at the grave and the wall, in colour and greyscale; then quits.
+const VIEWS := [
+	{"name": "spawn", "feet": Vector3(-3.2, 0, 3.0), "yaw": -38.0, "pitch": -6.0},
+	{"name": "from-the-wagon", "feet": Vector3(1.6, 0, 9.6), "yaw": 8.0, "pitch": -6.0},
+]
+
+func _auto_views() -> void:
+	var dir := OS.get_user_data_dir().path_join("views")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.0).timeout
+	for v in VIEWS:
+		player.global_position = v["feet"]
+		player.velocity = Vector3.ZERO
+		player.set_look(deg_to_rad(v["yaw"]), deg_to_rad(v["pitch"]))
+		player.camera.make_current()
+		for grey in [false, true]:
+			set_greyscale(grey)
+			await get_tree().create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(dir.path_join("view-%s-%s.png" % [v["name"], "greyscale" if grey else "colour"]))
+	set_greyscale(false)
+	print("LOOKDEV VIEWS SAVED " + dir)
+	get_tree().quit(0)
