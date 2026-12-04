@@ -610,7 +610,8 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) digClick(); });
-renderer.domElement.addEventListener('click', () => { renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
+let playing = false; // the night (and its stand-in threats) starts on the first click into the game
+renderer.domElement.addEventListener('click', () => { playing = true; renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   player.yaw -= e.movementX * 0.0022;
@@ -852,7 +853,7 @@ function frame(now) {
   haul.setPry(keys.has('KeyE') && !player.downed);
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digTiming?.update(frameDt); updateHaulHud();
   digEvents();
-  threats?.tick(frameDt);
+  if (playing) threats?.tick(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
   updateAudioLine();

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Churchyard Cue Cards</title>
+<style>
+  :root { --bg: #0b1026; --fg: #e2d9c2; --acc: #f2a144; --moon: #9fb4e8; --line: #9fb4e833; --mut: #9a937f; }
+  html { background: var(--bg); } body { margin: 0 auto; max-width: 1240px; padding: 20px 16px 40px; color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
+  h1 { color: var(--acc); font-size: 22px; margin: 0 0 4px; } .sub { color: var(--mut); margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+  .card { position: relative; border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 10px 62px; background: #ffffff06; }
+  .card.gymonly { border-style: dashed; }
+  .rank { position: absolute; left: 12px; top: 12px; width: 38px; height: 38px; border-radius: 50%; background: var(--acc); color: var(--bg); font: bold 18px/38px system-ui; text-align: center; }
+  .gymonly .rank { background: var(--moon); }
+  h2 { margin: 0; font-size: 17px; } .meta { color: var(--mut); font-size: 12px; margin: 2px 0 8px; }
+  .snd { display: flex; align-items: center; gap: 8px; margin: 4px 0; } .snd audio { height: 30px; width: 220px; } .snd code { font-size: 11px; color: var(--mut); }
+  dl { margin: 8px 0 0; display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; font-size: 13px; }
+  dt { color: var(--moon); } dd { margin: 0; } a { color: var(--acc); word-break: break-all; } .none { color: var(--mut); font-style: italic; }
+</style></head><body>
+<h1>The threats of a churchyard night: one card per cue</h1>
+<p class="sub">Press play on a card to hear the cue. "Build link" opens the Play page where it happens (click once to start the sound); "Audio gym" plays it on its own. Full list and rules: priorities.md (copied here). Restless links turn the night threats on and put a creature in the boss's grave.</p>
+<div class="grid">
+<section class="card">
+  <div class="rank">1</div>
+  <h2>Creature hunting</h2>
+  <div class="meta">Tier 1 · carry 30 m (faster within 10 m)</div>
+  <div class="snd"><audio controls preload="none" src="r01-creature-hunting-creature_hunting_loop.ogg"></audio><code>creature_hunting_loop.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>At the boss's grave (restless by default), dig it out (click in time with the marker; a few strokes on this link), hold E on the coffin. 2 s after the lid comes off the creature (green post) climbs out and trots at you carrying the loop.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35">index.html?dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=1">gyms/audio.html?rank=1</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (TheJaguar55, jahjahjahjah, Buck_Rogers, eqavox on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">2</div>
+  <h2>Spotted alarm</h2>
+  <div class="meta">Tier 2 · carry 60 m (whole churchyard)</div>
+  <div class="snd"><audio controls preload="none" src="r02-spotted-alarm-spotted_alarm.ogg"></audio><code>spotted_alarm.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>The link puts you on the watchman's path in front of the gate, facing him. Wait where you are: he walks east toward you and blows the whistle once you are in his lantern cone (9 m, drawn on the ground). With the M table open, key 2 fires it at once.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?pos=-4,6&amp;yaw=1.5708&amp;pitch=0">index.html?pos=-4,6&amp;yaw=1.5708&amp;pitch=0</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=2">gyms/audio.html?rank=2</a></dd>
+    <dt>Licence</dt><dd>CC BY 4.0: &quot;police whistle old London.wav&quot; and &quot;man screaming HEY breaking voice.wav&quot; by klankbeeld (freesound.org/s/242537, /368824). Credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">3</div>
+  <h2>Creature rising</h2>
+  <div class="meta">Tier 1 · carry 40 m</div>
+  <div class="snd"><audio controls preload="none" src="r03-creature-rising-creature_rising.ogg"></audio><code>creature_rising.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>At the boss's grave (restless by default), dig it out (click in time with the marker; a few strokes on this link), then hold E on the coffin until the lid comes off. With the M table open, key 1 does the pry for you once it's dug.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35">index.html?dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=3">gyms/audio.html?rank=3</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (viwright2112, Sheyvan, eqavox, jyoung20, akennedybrewer on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">4</div>
+  <h2>Coffin stirring</h2>
+  <div class="meta">Tier 1 · carry 8 m</div>
+  <div class="snd"><audio controls preload="none" src="r04-coffin-stirring-coffin_stirring.ogg"></audio><code>coffin_stirring.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>At the boss's grave (restless by default), dig past 50% (click in time with the marker, a couple of good strokes). The knocking comes up from under it until the lid is off; walk 8 m away and it's gone. With the M table open, key 4 jumps the dig past halfway.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35">index.html?dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=4">gyms/audio.html?rank=4</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (sukondi, FullMetalJedi on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">5</div>
+  <h2>Watchman approaching</h2>
+  <div class="meta">Tier 2 · carry 35 m (hymn within 15 m)</div>
+  <div class="snd"><audio controls preload="none" src="r05-watchman-approaching-watchman_footsteps_loop.ogg"></audio><code>watchman_footsteps_loop.ogg</code></div><div class="snd"><audio controls preload="none" src="r05-watchman-approaching-watchman_humming.ogg"></audio><code>watchman_humming.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>Always on. The link stands you on the patrol path at the north-east corner: his boots and creaking lantern grow as he walks round towards you (he comes up the east side), and you hear his hymn once he is within 15 m.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?pos=10.5,-11.5&amp;yaw=3.1416&amp;pitch=0">index.html?pos=10.5,-11.5&amp;yaw=3.1416&amp;pitch=0</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=5">gyms/audio.html?rank=5</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (Nox_Sound, holstebroe, tadiyan on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">6</div>
+  <h2>Crewmate down</h2>
+  <div class="meta">Tier 3 · carry 50 m (+ organ sting for everyone)</div>
+  <div class="snd"><audio controls preload="none" src="r06-crewmate-down-crewmate_down_sting_ui.ogg"></audio><code>crewmate_down_sting_ui.ogg</code></div><div class="snd"><audio controls preload="none" src="r06-crewmate-down-crewmate_down_thud.ogg"></audio><code>crewmate_down_thud.ogg</code></div><div class="snd"><audio controls preload="none" src="r06-crewmate-down-crewmate_down_groan_loop.ogg"></audio><code>crewmate_down_groan_loop.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>The link opens the M table (?audiodebug), so key 3 works: you go down at the grave (thud, organ sting, then the groan repeats at your body for 8 s, and you get back up). Or crack the lid and let the creature catch you.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?audiodebug&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35">index.html?audiodebug&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=6">gyms/audio.html?rank=6</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (leonelmail, agaudiodesigns, Blackie666 on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">7</div>
+  <h2>Lid crack</h2>
+  <div class="meta">Tier 3 · carry 30 m</div>
+  <div class="snd"><audio controls preload="none" src="r07-lid-crack-lid_crack_full.ogg"></audio><code>lid_crack_full.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>A calm grave with no watchman (?calm&amp;nowatch: the creature and the watchman outrank it and would win the mix). Dig the marked grave out (click in time with the marker; a few strokes on this link), then hold E on the coffin: the nails squeal while you pry and the lid goes CRACK-POP as it comes off.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?calm&amp;nowatch&amp;dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35">index.html?calm&amp;nowatch&amp;dig=fast&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=7">gyms/audio.html?rank=7</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (craigsmith, John_Dagaz, utsuru, Joshua_van_Zyl, Manim8, CosmoX45 on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">8</div>
+  <h2>Dig noise</h2>
+  <div class="meta">Tier 3 · carry 20 m</div>
+  <div class="snd"><audio controls preload="none" src="r08-dig-noise-dig_stroke_1.ogg"></audio><code>dig_stroke_1.ogg</code></div><div class="snd"><audio controls preload="none" src="r08-dig-noise-dig_breathing_loop.ogg"></audio><code>dig_breathing_loop.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>A calm grave with no watchman (?calm&amp;nowatch: his footsteps and the knocking outrank it). The link stands you at the marked grave: click in time with the marker to dig. A shovel sound on every stroke, and breathing that builds the longer you dig and pants on for 5 s after.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?calm&amp;nowatch&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35">index.html?calm&amp;nowatch&amp;pos=1.6,-3&amp;yaw=1.5708&amp;pitch=-0.35</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=8">gyms/audio.html?rank=8</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (Ali_6868, dr19, ShaneF91 on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card gymonly">
+  <div class="rank">9</div>
+  <h2>Rising night</h2>
+  <div class="meta">Tier 3 · carry everywhere (UI / ambient)</div>
+  <div class="snd"><audio controls preload="none" src="r09-rising-night-night_early_loop.ogg"></audio><code>night_early_loop.ogg</code></div><div class="snd"><audio controls preload="none" src="r09-rising-night-night_mid_loop.ogg"></audio><code>night_mid_loop.ogg</code></div><div class="snd"><audio controls preload="none" src="r09-rising-night-night_late_loop.ogg"></audio><code>night_late_loop.ogg</code></div><div class="snd"><audio controls preload="none" src="r09-rising-night-night_dawn_loop.ogg"></audio><code>night_dawn_loop.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>Not in the Play page yet: there is no night clock in the game. Hear its four stages in the audio gym (rank 9, or pick a moment in the mixer).</dd>
+    <dt>Build link</dt><dd><span class="none">not in the Play page yet</span></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=9">gyms/audio.html?rank=9</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (Defelozedd94, Breviceps, Sacha.Julien, Mish7913, Sadiquecat, nmscher, jsbarrett on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="rank">10</div>
+  <h2>Churchyard night bed</h2>
+  <div class="meta">Tier 4 · carry bed everywhere; bell 80 m; horse 25 m</div>
+  <div class="snd"><audio controls preload="none" src="r10-churchyard-night-bed-wind_loop.ogg"></audio><code>wind_loop.ogg</code></div><div class="snd"><audio controls preload="none" src="r10-churchyard-night-bed-bell_toll.ogg"></audio><code>bell_toll.ogg</code></div><div class="snd"><audio controls preload="none" src="r10-churchyard-night-bed-horse_snort_1.ogg"></audio><code>horse_snort_1.ogg</code></div><div class="snd"><audio controls preload="none" src="r10-churchyard-night-bed-owl_hoot_1.ogg"></audio><code>owl_hoot_1.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>Always on in the Play page from the first click: wind and owls everywhere, the bell tolls from the church tower to the north about once a minute. The link stands you at the wagon in the gate, where the horse snorts and sighs, with the watchman left out (?nowatch): his footsteps carry 35 m and outrank the bed.</dd>
+    <dt>Build link</dt><dd><a href="../../../index.html?nowatch&amp;at=wagon">index.html?nowatch&amp;at=wagon</a></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?rank=10">gyms/audio.html?rank=10</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (NomadApe, faxfaxfax, sound368, daytripper, bruno.auzet, black_trillium, craigsmith, _stubb on Freesound). No credit required.</dd>
+  </dl>
+</section>
+<section class="card gymonly">
+  <div class="rank">—</div>
+  <h2>Crew talking (proximity voice, outside the ranking)</h2>
+  <div class="meta">Outside the ranking · carry design: talk clear to 15 m, gone by 25 m; a shout 40 m (built in #15)</div>
+  <div class="snd"><audio controls preload="none" src="voice-crew-talking-crew_talking_loop.ogg"></audio><code>crew_talking_loop.ogg</code></div>
+  <dl>
+    <dt>Where it plays</dt><dd>Gym only until proximity voice is built (#15): tick &quot;Crew talking&quot; in the audio gym's mixer. It is never ducked and ducks only the night bed.</dd>
+    <dt>Build link</dt><dd><span class="none">not in the Play page yet</span></dd>
+    <dt>Audio gym</dt><dd><a href="../../../gyms/audio.html?voice">gyms/audio.html?voice</a></dd>
+    <dt>Licence</dt><dd>CC0 1.0 (craigsmith on Freesound). No credit required.</dd>
+  </dl>
+</section>
+</div>
+</body></html>

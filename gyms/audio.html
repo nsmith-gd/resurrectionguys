@@ -356,6 +356,22 @@ $('#voice').onchange = async (e) => {
 };
 $('#master').oninput = (e) => { state.master = +e.target.value; $('#masterV').textContent = fmtDb(state.master); applyMix(); };
 
+// Links from the priorities doc and the shelf cards (#94): ?rank=N picks that cue's button, ?voice the Crew talking
+// box. Browsers only play sound after a click, so the page marks the button and the first click anywhere plays it.
+{
+  const q = new URLSearchParams(location.search), want = +q.get('rank'), voice = q.has('voice');
+  const pick = want >= 1 && want <= 10 ? document.querySelector(`#ranks button[data-rank="${want}"]`) : null;
+  if (pick || voice) {
+    const el = voice ? $('#voice').parentElement : pick;
+    el.classList.add('on'); el.scrollIntoView({ block: 'center' });
+    $('#moment').innerHTML = voice ? '<b>Click anywhere</b> to hear the crew talking (voice, gym only)' : `<b>Click anywhere</b> to hear rank ${want} · ${RANKS[want - 1].name}`;
+    addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, select, input, label')) return; // a direct click on a control does its own thing
+      if (voice) { $('#voice').checked = true; $('#voice').onchange({ target: $('#voice') }); } else solo(want);
+    }, { once: true });
+  }
+}
+
 // Hooks for the headless check (tests/audio-gym.test.cjs).
 window.gym = { ROWS, RANKS, CH, state, dist, nodes, duckFactors, playRow, solo, stopAll, applyMix, distGain, buffers, get ctx() { return ctx; }, get master() { return masterNode; } };
 </script>

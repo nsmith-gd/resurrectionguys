@@ -13,6 +13,8 @@
   On Windows, build.cmd runs this script without needing to change the execution policy.
 .PARAMETER Config
   Shipping (release export, default) or Development (debug export: console + error output).
+  Web: only copy the browser game (index.html + web/) into builds\ and stop: no Godot, a few seconds.
+  tools/smoke.cjs uses it.
 .PARAMETER Release
   Also upload the zip as a GitHub release asset (needs the gh CLI, logged in).
 .EXAMPLE
@@ -20,7 +22,7 @@
   .\build.ps1 -Config Development
 #>
 param(
-  [ValidateSet('Shipping', 'Development')][string]$Config = 'Shipping',
+  [ValidateSet('Shipping', 'Development', 'Web')][string]$Config = 'Shipping',
   [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
@@ -123,6 +125,7 @@ try {
     if (-not (Test-Path (Join-Path $Builds "assets\audio\$f"))) { Fail "sound missing from builds: assets/audio/$f (listed in web\game\nightMix.js or web\audio.js)" }
   }
 } catch { Fail "Could not copy the browser game into builds: $($_.Exception.Message)" }
+if ($Config -eq 'Web') { Write-Host 'BUILD OK: builds/index.html (browser game only)' -ForegroundColor Green; exit 0 }
 
 # --- Godot editor + export templates (pinned, downloaded once) ----------------
 $BinDir = Join-Path $Root '.godot-bin'
