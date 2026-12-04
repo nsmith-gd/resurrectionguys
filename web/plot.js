@@ -660,7 +660,10 @@ if (params.has('audio') && NIGHT) {
 let nightMix = null;
 if (!NIGHT && dig && !params.has('mute')) {
   const { setupNightMix } = await import('./game/nightMix.js');
+  const { yardReflectors } = await import('./game/space.js');
   nightMix = setupNightMix({
+    // #123: the reverb send rises near stone: the yard's walls and the church round the bell tower, north past the wall
+    reflectors: yardReflectors({ w: PLOT.w, d: PLOT.d }, { x0: -4, x1: 4, z0: -PLOT.d / 2 - 14, z1: -PLOT.d / 2 - 2 }),
     camera, panel: document.getElementById('mixer'),
     pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz], gate: [0, 1.6, PLOT.d / 2] },
     game: () => ({ digging: haul.isDigging(), strokes: dig.state.strokes, auto: dig.held.size > 0, prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
