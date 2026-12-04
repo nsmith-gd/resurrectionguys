@@ -110,7 +110,7 @@ try {
   $built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   [IO.File]::WriteAllText((Join-Path $Builds 'build-info.js'),
     "window.RG_BUILD = { version: '$Version', sha: '$Sha', built: '$built' };`n", (New-Object Text.UTF8Encoding $false))
-  foreach ($f in 'index.html', 'build-info.js', 'web\plot.js', 'web\vendor\three.module.min.js', 'web\vendor\rapier.es.js', 'gyms\audio.html') {
+  foreach ($f in 'index.html', 'build-info.js', 'web\plot.js', 'web\vendor\three.module.min.js', 'web\vendor\rapier.es.js', 'gyms\audio.html', 'gyms\lookdev.html') {
     if (-not (Test-Path (Join-Path $Builds $f))) { Fail "browser game file missing from builds: $f" }
   }
   # Every sound the game loads (web\game\nightMix.js FILES, web\audio.js FILES and HORSE) must be in the build, by name.
