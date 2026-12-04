@@ -1,0 +1,9 @@
+== building (./build.sh Web)
+== Building ResurrectionGuys-0.1.0-f79f23b (Web)
+== Copying the browser game (index.html) into builds
+BUILD OK: builds/index.html (browser game only)
+  index.html: ready in 0.6 s, started, drawing
+  index.html?night: ready in 0.7 s, started, drawing
+  index.html?dig=fast: ready in 0.5 s, started, drawing
+
+SMOKE PASS: the build loads, starts and draws
