@@ -183,6 +183,8 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       if (st.watch && !st.watch.steps) st.watch.steps = play('watch', buf.footsteps[0], { loop: true, gain: 1 });
       if (st.chaser && !st.chaser.loop) st.chaser.loop = play('hunting', buf.hunting[0], { loop: true, gain: 1 });
       for (const d of st.downed.values()) if (!d.loop) d.loop = play('down', buf.groan[0], { loop: true, gain: 0.8 });
+      if (st.pendingSpot && performance.now() - st.pendingSpot.at < 4000) handlers['watchman:spotted']({ local: st.pendingSpot.local });
+      st.pendingSpot = null;
     }
   }
 
@@ -208,7 +210,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       st.watch = { getPos, steps: live() ? play('watch', buf.footsteps[0], { loop: true, gain: 1 }) : null };
     },
     'watchman:spotted': ({ local = true }) => {
-      if (!live()) return;
+      if (!live()) { if (ctx) st.pendingSpot = { local, at: performance.now() }; return; } // still loading: play it once ready
       play('alarm', buf.alarm[0], { gain: 1 });
       if (local) play('alarm', buf.whistle[0], { gain: 0.45, flat: true });
     },
