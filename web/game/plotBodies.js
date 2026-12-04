@@ -72,7 +72,9 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
   const sack = system.add(new Ragdoll(world, { id: 'loot1', kind: 'loot', parts: SACK_PARTS, joints: [], position: sackSpawn.pos, params: { mass: 25 } }));
   const sackView = new RagdollView(scene, { parts: SACK_PARTS, material: new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.6, metalness: 0.3 }) });
   const showSack = (v) => { for (const m of sackView.meshes) m.visible = v; };
-  const stowSack = () => { sack.reset(sackSpawn.pos, sackSpawn.rot); sack.lock(); showSack(false); };
+  // Stowed (not this coffin's prize): parked well under the plot, so the hidden, fixed sack never blocks the body or a grab ray.
+  const sackParked = new THREE.Vector3(PIT.cx, -40, PIT.cz);
+  const stowSack = () => { sack.reset(sackParked, sackSpawn.rot); sack.lock(); showSack(false); };
   stowSack();
   // Still buried: frozen and hidden in the closed coffin until the lid comes off.
   let buried = !!(dig && dig.state.lidOn);
