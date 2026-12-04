@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 107, change: 'No voice when a body comes out of the coffin: the old lid clatter, which rang like someone saying "twenty-six", is gone for good. Cracking the lid now plays only the nail squeal and then a heavy wooden thunk, and the build checks that sound for anything voice-like.',
+    note: 'Remove the voice-like "26" sound when a body comes out of the coffin.' },
   { ticket: 69, change: 'Each kind of grave digs differently. An old grave (headstone) has the roulette wheel. A fresh grave (flowers) has Sweet spot: click while the marker is in the gold patch, which jumps after every hit. A pauper\'s grave (no stone) has Layers: stop the marker in the gold on topsoil, clay, then gravel. Minigame graves end with a quick wheel spin for what\'s in the coffin. Dig again moves on to the next kind of grave.',
     note: 'Dig minigames that vary from grave to grave.' },
   { ticket: 113, change: 'The browser night plot has the look-dev art: painted pixel-art turf, dirt, stone, wall, wood and linen; a gravedigger with a hat instead of a capsule; a church with a spire past the west edge; yews and a far skyline; and the moon is in the sky (look west, or press 4). The whole night was also rendering too dark, which is fixed.',
