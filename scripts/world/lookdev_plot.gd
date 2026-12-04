@@ -32,6 +32,9 @@ func spawn_point() -> Vector3:
 
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args(): # --style=pixel|cues: which texture set to start with
+		if a.begins_with("--style="):
+			NightPalette.set_style(a.trim_prefix("--style="))
 	_env()
 	_build()
 	player = FirstPersonPlayer.new()
@@ -49,13 +52,17 @@ func _ready() -> void:
 	hud.player = player
 	add_child(hud)
 	var tag := Label.new()
-	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  jump at the grave side to climb out  ·  Backspace: main menu"
+	tag.text = "Look-dev: night plot  ·  V: over-the-shoulder / first person  ·  1–4: camera stills  ·  F12: screenshot  ·  F2: greyscale value check  ·  F5: textures, pixel art / plain L0  ·  jump at the grave side to climb out  ·  Backspace: main menu"
 	tag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	tag.position = Vector2(16, -36)
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--stills"):
+	if OS.get_cmdline_user_args().has("--swatches"):
+		_auto_swatches.call_deferred()
+	elif OS.get_cmdline_user_args().has("--views"):
+		_auto_views.call_deferred()
+	elif OS.get_cmdline_user_args().has("--stills"):
 		_auto_stills.call_deferred()
 	elif OS.get_cmdline_user_args().has("--boot-check"):
 		_boot_check.call_deferred()
@@ -74,6 +81,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_ots(not is_ots())
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
 		set_greyscale(not is_greyscale())
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		NightPalette.set_style("cues" if NightPalette.style == "pixel" else "pixel")
+		_say("Textures: %s" % ("painterly pixel art (#81)" if NightPalette.style == "pixel" else "plain L0 surface cues (#56)"))
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_BACKSPACE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
@@ -123,11 +133,19 @@ func _boot_check() -> void:
 ## Lighting (#57): one cool moon, a blue-black sky and ambient, and the one warm lantern pool
 ## (added in _build). Nothing else lights the plot: the crew's hand lantern is off here.
 const MOON_ENERGY := 0.75
+const MOON_DIR := Vector3(0.55, 0.62, -0.75) # toward the moon: north-east, ~35 degrees up
 const AMBIENT := Color("#1d2852")   # blue-black fill: shadows stay readable on a dark screen
-const AMBIENT_ENERGY := 0.9
+const AMBIENT_ENERGY := 1.15         # (#86: a touch more fill now the moon backlights the stills)
 const LANTERN_ENERGY := 4.0
 const LANTERN_RANGE := 3.0          # from 1.6 m up: a pool about 4.8 m across on the ground
 const LANTERN_ATTENUATION := 0.45   # flat-ish pool with a clear edge, not a long fade
+const FLAME_EMISSION := 6.0
+const FLICKER := 0.06               # the flame's energy wobbles this much (light, flame, haze); nothing moves
+
+var _lantern_light: OmniLight3D
+var _flame_mat: StandardMaterial3D
+var _haze: MeshInstance3D
+var _flicker_t := 0.0
 
 func _env() -> void:
 	var we := WorldEnvironment.new()
@@ -144,14 +162,19 @@ func _env() -> void:
 	add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
-	moon.rotation_degrees = Vector3(-50, 35, 0)
+	# (#86) The moon hangs behind the wall to the north-east, so its disc is in frame over the
+	# wall and its shadows fall toward the viewer.
+	moon.basis = Basis.looking_at(-MOON_DIR.normalized(), Vector3.UP)
 	moon.light_color = NightPalette.MOON
 	moon.light_energy = MOON_ENERGY
 	moon.shadow_enabled = true
 	add_child(moon)
+	# Render pass (#86): sky with moon and stars, Filmic + glow, cold ground mist, soft shadows.
+	NightRender.dress_environment(e, moon)
+	NightRender.soften_moon(moon)
 
 
-func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO) -> Node3D:
+func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3D, solid := true, rot := Vector3.ZERO, show := true) -> Node3D:
 	var n: Node3D = StaticBody3D.new() if solid else Node3D.new()
 	n.position = center
 	n.rotation = rot
@@ -161,14 +184,42 @@ func _box(parent: Node3D, center: Vector3, size: Vector3, mat: StandardMaterial3
 		shape.size = size
 		col.shape = shape
 		n.add_child(col)
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	n.add_child(mi)
+	if show: # (#88: a prop's old box can stay as its collision while a shaped mesh is drawn)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = mat
+		n.add_child(mi)
 	parent.add_child(n)
 	return n
+
+
+## A drawn-only mesh (no collision).
+func _mesh(parent: Node3D, mesh: Mesh, at: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = at
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+## A low-poly cylinder (or cone, top 0) along Y.
+func _cylinder(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+## A w x h rectangle outline centred on the origin (for LowPoly.extrude).
+func _rect(w: float, h: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(-w * 0.5, -h * 0.5), Vector2(w * 0.5, -h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(-w * 0.5, h * 0.5)])
 
 
 func _group(n: String) -> Node3D:
@@ -205,35 +256,102 @@ func _build() -> void:
 	for side in [-1, 1]:
 		_box(grave, Vector3(side * (gx + 0.005), -GRAVE_DEPTH * 0.5, 0), Vector3(0.01, GRAVE_DEPTH, GRAVE_LEN), dirt, false)
 		_box(grave, Vector3(0, -GRAVE_DEPTH * 0.5, side * (gz + 0.005)), Vector3(GRAVE_WIDTH, GRAVE_DEPTH, 0.01), dirt, false)
+	# (#88) An uneven top lip: clumps of earth crumbling over the edge all round the hole
+	# (drawn only, a few cm into the hole, so you still fit), and a low rim of spilled dirt
+	# on the turf around it.
+	var seed := 100
+	for side in [-1, 1]:
+		for k in 5: # long sides
+			var z := -gz + (k + 0.5) * GRAVE_LEN / 5.0
+			seed += 1
+			_mesh(grave, LowPoly.lump(Vector3(0.11, 0.09, 0.2), 6, 4, 0.25, seed), Vector3(side * (gx + 0.07), -0.045, z), dirt)
+			seed += 1
+			_mesh(grave, LowPoly.lump(Vector3(0.22, 0.12, 0.24), 6, 4, 0.25, seed), Vector3(side * (gx + 0.34), -0.07, z + 0.1 * side), dirt)
+		for k in 3: # ends
+			var x := -gx + (k + 0.5) * GRAVE_WIDTH / 3.0
+			seed += 1
+			_mesh(grave, LowPoly.lump(Vector3(0.16, 0.09, 0.1), 6, 4, 0.25, seed), Vector3(x, -0.045, side * (gz + 0.07)), dirt)
+	for k in 2: # the spill is heaviest on the foot end, where the digging came out
+		seed += 1
+		_mesh(grave, LowPoly.lump(Vector3(0.26, 0.12, 0.2), 6, 4, 0.25, seed), Vector3(-0.2 + k * 0.4, -0.07, gz + 0.36), dirt)
 
-	# Dirt pile beside the grave (east), stepped so it reads as a heap; the shovel stuck in it.
+	# Dirt pile beside the grave (east): one lumpy heap, two shoulders and loose clods. The
+	# stepped boxes it replaces stay as its (undrawn) collision, so it walks the same.
 	var pile := _group("DirtPile")
-	_box(pile, Vector3(gx + 0.95, 0.22, 0), Vector3(1.2, 0.44, 2.0), dirt)
-	_box(pile, Vector3(gx + 0.95, 0.55, 0.05), Vector3(0.8, 0.3, 1.3), dirt)
-	_box(pile, Vector3(gx + 0.95, 0.78, 0.1), Vector3(0.45, 0.2, 0.7), dirt)
+	_box(pile, Vector3(gx + 0.95, 0.22, 0), Vector3(1.2, 0.44, 2.0), dirt, true, Vector3.ZERO, false)
+	_box(pile, Vector3(gx + 0.95, 0.55, 0.05), Vector3(0.8, 0.3, 1.3), dirt, true, Vector3.ZERO, false)
+	_box(pile, Vector3(gx + 0.95, 0.78, 0.1), Vector3(0.45, 0.2, 0.7), dirt, true, Vector3.ZERO, false)
+	_mesh(pile, LowPoly.lump(Vector3(0.62, 0.84, 1.0), 11, 6, 0.16, 7), Vector3(gx + 0.98, -0.06, 0.05), dirt)
+	for k in 5: # lumps and slumps on its flanks, so it reads as shovelled earth, not a rock
+		var a := TAU * k / 5.0 + 0.4
+		_mesh(pile, LowPoly.lump(Vector3(0.24, 0.2, 0.26), 6, 4, 0.3, 60 + k), Vector3(gx + 0.98 + cos(a) * 0.45, 0.3 + 0.08 * (k % 2), 0.05 + sin(a) * 0.7), dirt)
+	_mesh(pile, LowPoly.lump(Vector3(0.45, 0.42, 0.5), 7, 4, 0.18, 8), Vector3(gx + 1.1, -0.04, -0.75), dirt)
+	_mesh(pile, LowPoly.lump(Vector3(0.5, 0.36, 0.45), 7, 4, 0.18, 9), Vector3(gx + 0.85, -0.04, 0.85), dirt)
+	var clods := [Vector3(gx + 1.75, 0.04, -0.4), Vector3(gx + 1.6, 0.03, 0.9), Vector3(gx + 0.25, 0.03, -0.9),
+		Vector3(gx + 1.9, 0.03, 0.3), Vector3(gx + 0.3, 0.04, 1.15), Vector3(gx + 1.3, 0.04, -1.25)]
+	for k in clods.size():
+		var r := 0.06 + 0.03 * (k % 3)
+		_mesh(pile, LowPoly.lump(Vector3(r, r * 0.8, r * 1.1), 5, 3, 0.3, 20 + k), clods[k], dirt)
+	# The shovel stuck in the heap: turned shaft, D-grip, iron collar and a shaped blade.
 	var shovel := _group("Shovel")
 	shovel.position = Vector3(gx + 1.0, 0.75, 0.25)
 	shovel.rotation = Vector3(deg_to_rad(12), 0, deg_to_rad(-18))
-	_box(shovel, Vector3(0, 0.55, 0), Vector3(0.04, 1.1, 0.04), wood, false)       # shaft
-	_box(shovel, Vector3(0, 1.12, 0), Vector3(0.16, 0.04, 0.04), wood, false)      # D-grip
-	_box(shovel, Vector3(0, -0.12, 0), Vector3(0.22, 0.28, 0.02), iron, false)     # blade, half buried
+	_mesh(shovel, _cylinder(0.022, 0.02, 1.0, 6), Vector3(0, 0.52, 0), wood)                              # shaft
+	for sx in [-1, 1]: # D-grip: two cheeks and a crossbar
+		_mesh(shovel, _cylinder(0.012, 0.012, 0.14, 5), Vector3(sx * 0.045, 1.08, 0), wood, Vector3(0, 0, sx * deg_to_rad(18)))
+	_mesh(shovel, _cylinder(0.016, 0.016, 0.14, 6), Vector3(0, 1.15, 0), wood, Vector3(0, 0, PI * 0.5))
+	_mesh(shovel, _cylinder(0.028, 0.032, 0.09, 6), Vector3(0, 0.03, 0), iron)                           # collar
+	var blade := PackedVector2Array([Vector2(-0.11, 0), Vector2(0.11, 0), Vector2(0.11, -0.2), Vector2(0.06, -0.27),
+		Vector2(0, -0.3), Vector2(-0.06, -0.27), Vector2(-0.11, -0.2)])
+	_mesh(shovel, LowPoly.extrude(blade, 0.018, 0.006), Vector3(0, -0.01, 0), iron)                       # half buried
 
-	# Four headstones: the open grave's own, and three on filled graves along the plot.
+	# Four headstones (#88: three silhouettes, chamfered, sunk into the turf and settling at an
+	# angle): the open grave's round-top, then a cross, a slab and another round-top on the filled
+	# graves. Their old boxes stay as undrawn collision; the filled graves get low lumpy mounds.
 	var stones := _group("Headstones")
-	_box(stones, Vector3(0, 0.5, -gz - 0.15), Vector3(0.7, 1.0, 0.16), stone)
+	_box(stones, Vector3(0, 0.5, -gz - 0.15), Vector3(0.7, 1.0, 0.16), stone, true, Vector3.ZERO, false)
+	_mesh(stones, LowPoly.extrude(LowPoly.round_top(0.7, 1.06), 0.16, 0.03), Vector3(0, -0.06, -gz - 0.15), stone, Vector3(deg_to_rad(-2.5), 0, deg_to_rad(1.0)))
 	var lean := [3.0, -4.0, 2.0]
 	var spots := [Vector3(-2.2, 0, 0.0), Vector3(-4.4, 0, 0.2), Vector3(2.9, 0, -0.1)]
+	var shapes := [LowPoly.cross(0.56, 0.92, 0.16, 0.6), LowPoly.slab(0.6, 0.9, 0.12), LowPoly.round_top(0.6, 0.9)]
+	var back := [-3.0, 4.0, -1.5]
 	for k in spots.size():
 		var spot: Vector3 = spots[k]
-		_box(stones, spot + Vector3(0, 0.42, -gz - 0.15), Vector3(0.6, 0.84, 0.15), stone, true, Vector3(0, 0, deg_to_rad(lean[k])))
-		_box(stones, spot + Vector3(0, 0.08, 0), Vector3(0.8, 0.16, GRAVE_LEN), dirt) # filled grave mound
+		_box(stones, spot + Vector3(0, 0.42, -gz - 0.15), Vector3(0.6, 0.84, 0.15), stone, true, Vector3(0, 0, deg_to_rad(lean[k])), false)
+		_mesh(stones, LowPoly.extrude(shapes[k], 0.15, 0.028), spot + Vector3(0, -0.07, -gz - 0.15), stone,
+			Vector3(deg_to_rad(back[k]), 0, deg_to_rad(lean[k])))
+		_box(stones, spot + Vector3(0, 0.08, 0), Vector3(0.8, 0.16, GRAVE_LEN), dirt, true, Vector3.ZERO, false) # filled grave mound
+		_mesh(stones, LowPoly.lump(Vector3(0.44, 0.2, GRAVE_LEN * 0.52), 8, 4, 0.1, 40 + k), spot + Vector3(0, -0.03, 0), dirt)
 
-	# Lantern on a post at the grave's head corner.
+	# Lantern on a post at the grave's head corner (#88: chamfered post with a finial, a braced
+	# arm, a hook and ring, and a framed housing with a cap around the glowing glass).
 	var lant := _group("Lantern")
 	lant.position = Vector3(-gx - 0.45, 0, -gz + 0.2)
-	_box(lant, Vector3(0, 0.9, 0), Vector3(0.08, 1.8, 0.08), wood)
-	_box(lant, Vector3(0.18, 1.78, 0), Vector3(0.36, 0.05, 0.05), wood, false)
-	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.16, 0.24, 0.16), NightPalette.flat("glass", NightPalette.LANTERN, 2.0), false)
+	_box(lant, Vector3(0, 0.9, 0), Vector3(0.08, 1.8, 0.08), wood, true, Vector3.ZERO, false)
+	_mesh(lant, LowPoly.block(Vector3(0.08, 2.0, 0.08), 0.015), Vector3(0, 0.95, 0), wood)
+	_mesh(lant, _cylinder(0.0, 0.05, 0.08, 4), Vector3(0, 2.0, 0), wood, Vector3(0, PI * 0.25, 0))      # finial
+	_mesh(lant, LowPoly.block(Vector3(0.42, 0.045, 0.045), 0.01), Vector3(0.2, 1.9, 0), wood)          # arm
+	_mesh(lant, LowPoly.block(Vector3(0.3, 0.035, 0.035), 0.008), Vector3(0.1, 1.79, 0), wood, Vector3(0, 0, deg_to_rad(38))) # brace
+	_mesh(lant, _cylinder(0.006, 0.006, 0.06, 4), Vector3(0.32, 1.86, 0), iron)                        # hook
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.015
+	torus.outer_radius = 0.025
+	torus.rings = 6
+	torus.ring_segments = 4
+	_mesh(lant, torus, Vector3(0.32, 1.815, 0), iron, Vector3(PI * 0.5, 0, 0))                          # ring
+	_mesh(lant, _cylinder(0.0, 0.12, 0.08, 4), Vector3(0.32, 1.765, 0), iron, Vector3(0, PI * 0.25, 0))  # cap
+	for y in [1.72, 1.48]:
+		_mesh(lant, LowPoly.block(Vector3(0.17, 0.02, 0.17), 0.005), Vector3(0.32, y, 0), iron)        # top/bottom plates
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			_mesh(lant, LowPoly.block(Vector3(0.018, 0.24, 0.018), 0.004), Vector3(0.32 + cx * 0.075, 1.6, cz * 0.075), iron)
+	# Glass (#86): see-through, glowing, with a bright flame inside; both bloom.
+	var glass := NightPalette.flat("glass", NightPalette.LANTERN, 1.6)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color.a = 0.55
+	_box(lant, Vector3(0.32, 1.6, 0), Vector3(0.13, 0.22, 0.13), glass, false)
+	_flame_mat = NightPalette.flat("flame", Color("#ffd27a"), FLAME_EMISSION)
+	_box(lant, Vector3(0.32, 1.57, 0), Vector3(0.04, 0.08, 0.04), _flame_mat, false)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.32, 1.6, 0)
 	light.light_color = NightPalette.LANTERN
@@ -243,55 +361,159 @@ func _build() -> void:
 	light.omni_attenuation = LANTERN_ATTENUATION
 	light.shadow_enabled = true
 	lant.add_child(light)
+	_lantern_light = light
+	# (#86) The lantern head's iron (plates, frame, cap) mustn't shadow its own light: the bottom
+	# plate sits right under the flame and would black out the pool on the grave.
+	for mi in lant.find_children("*", "MeshInstance3D", true, false):
+		if (mi as Node3D).position.y > 1.4 and absf((mi as Node3D).position.x - 0.32) < 0.15:
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_haze = NightRender.lantern_haze(light, 1.9)
 
-	# An 11 m stretch of churchyard wall behind the graves (north), with a coping course.
+	# An 11 m stretch of churchyard wall behind the graves (north), with a gate gap near its east
+	# end (#89): the path runs from the gap to the wagon. Each run is courses of offset dressed
+	# stones (#88), each a little proud or shy of the face, under an uneven coping; the plain wall
+	# boxes stay as collision. The gate piers are chamfered blocks under a cap.
 	var wall := _group("Wall")
-	_box(wall, Vector3(0, 0.7, WALL_Z), Vector3(WALL_LEN, 1.4, 0.45), wallm)
-	_box(wall, Vector3(0, 1.45, WALL_Z), Vector3(WALL_LEN + 0.1, 0.1, 0.6), stone, false)
+	var w0 := -WALL_LEN * 0.5
+	var w1 := WALL_LEN * 0.5
+	var g0 := LookdevBackdrop.GATE_X - LookdevBackdrop.GATE_HALF
+	var g1 := LookdevBackdrop.GATE_X + LookdevBackdrop.GATE_HALF
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 88
+	var courses := 4
+	var ch := 1.4 / courses
+	for seg in [[w0, g0], [g1, w1]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		_box(wall, Vector3((a + b) * 0.5, 0.7, WALL_Z), Vector3(b - a, 1.4, 0.45), wallm, true, Vector3.ZERO, false)
+		for c in courses:
+			var x := a
+			if c % 2 == 1:
+				x -= 0.35 # offset the joints course to course
+			while x < b:
+				var len := rng.randf_range(0.55, 0.95)
+				var x0 := maxf(x, a)
+				var x1 := minf(x + len, b)
+				if x1 - x0 > 0.12:
+					var proud := rng.randf_range(-0.02, 0.025)
+					_mesh(wall, LowPoly.block(Vector3(x1 - x0 - 0.025, ch - 0.025, 0.45 + proud * 2.0), 0.03),
+						Vector3((x0 + x1) * 0.5, ch * (c + 0.5), WALL_Z), wallm, Vector3(0, 0, rng.randf_range(-0.01, 0.01)))
+				x += len
+		var cx2 := a - 0.025
+		while cx2 < b + 0.025:
+			var len := rng.randf_range(0.6, 1.1)
+			var x1 := minf(cx2 + len, b + 0.025)
+			_mesh(wall, LowPoly.block(Vector3(x1 - cx2 - 0.02, rng.randf_range(0.08, 0.13), 0.6), 0.03),
+				Vector3((cx2 + x1) * 0.5, 1.45 + rng.randf_range(-0.015, 0.02), WALL_Z), stone,
+				Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.025, 0.025)))
+			cx2 = x1
+	for gx2 in [g0 - 0.2, g1 + 0.2]: # gate piers
+		_box(wall, Vector3(gx2, 0.85, WALL_Z), Vector3(0.45, 1.7, 0.55), wallm, true, Vector3.ZERO, false)
+		_mesh(wall, LowPoly.block(Vector3(0.45, 1.7, 0.55), 0.035), Vector3(gx2, 0.85, WALL_Z), wallm)
+		_mesh(wall, LowPoly.block(Vector3(0.58, 0.11, 0.68), 0.03), Vector3(gx2, 1.75, WALL_Z), stone)
+		_mesh(wall, _cylinder(0.0, 0.2, 0.14, 4), Vector3(gx2, 1.87, WALL_Z), stone, Vector3(0, PI * 0.25, 0))
+	LookdevBackdrop.build(self)
 
-	# The wagon at the plot edge: bed, side boards, four wheels, shafts.
+	# The wagon at the plot edge (#88): a bed of planks, plank side boards on stakes, a chassis
+	# with two axles and four spoked wheels, and tapered shafts. Its bed box stays as collision.
 	var wagon := _group("Wagon")
 	wagon.position = wagon_centre()
 	var wsz := WAGON_SIZE
-	_box(wagon, Vector3(0, 0.55, 0), Vector3(wsz.x - 0.2, 0.7, wsz.z - 0.4), wood)                    # body under the bed
-	_box(wagon, Vector3(0, wsz.y, 0), Vector3(wsz.x, 0.12, wsz.z), wood, false)                      # bed
+	_box(wagon, Vector3(0, 0.55, 0), Vector3(wsz.x - 0.2, 0.7, wsz.z - 0.4), wood, true, Vector3.ZERO, false) # (collision only)
+	var planks := 6
+	var pw := wsz.x / planks
+	for k in planks: # bed boards along the length
+		_mesh(wagon, LowPoly.block(Vector3(pw - 0.02, 0.12 + rng.randf_range(-0.01, 0.01), wsz.z - rng.randf_range(0.0, 0.06)), 0.015),
+			Vector3(-wsz.x * 0.5 + pw * (k + 0.5), wsz.y + rng.randf_range(-0.008, 0.008), 0), wood)
 	for sx in [-1, 1]:
-		_box(wagon, Vector3(sx * (wsz.x * 0.5 - 0.04), wsz.y + 0.25, 0), Vector3(0.08, 0.45, wsz.z), wood, false)
+		for k in 2: # side boards: two planks each, on three stakes
+			_mesh(wagon, LowPoly.extrude(_rect(wsz.z, 0.2), 0.06, 0.012), Vector3(sx * (wsz.x * 0.5 - 0.04), wsz.y + 0.16 + k * 0.22, 0), wood, Vector3(0, PI * 0.5, 0))
+		for sz in [-1, 0, 1]:
+			_mesh(wagon, LowPoly.block(Vector3(0.07, 0.6, 0.07), 0.012), Vector3(sx * (wsz.x * 0.5 + 0.0), wsz.y + 0.22, sz * (wsz.z * 0.5 - 0.15)), wood)
+		_mesh(wagon, LowPoly.extrude(_rect(wsz.z - 0.3, 0.18), 0.12, 0.02), Vector3(sx * 0.45, 0.82, 0), wood, Vector3(0, PI * 0.5, 0)) # chassis rail
 		for sz in [-1, 1]:
-			var wh := MeshInstance3D.new()
-			var cy := CylinderMesh.new()
-			cy.top_radius = 0.55
-			cy.bottom_radius = 0.55
-			cy.height = 0.08
-			cy.material = iron
-			wh.mesh = cy
-			wh.rotation.z = PI * 0.5
-			wh.position = Vector3(sx * (wsz.x * 0.5 + 0.06), 0.55, sz * 1.1)
-			wagon.add_child(wh)
+			var hub := Vector3(sx * (wsz.x * 0.5 + 0.06), 0.55, sz * 1.1)
+			var wheel := Node3D.new()
+			wheel.position = hub
+			wheel.rotation = Vector3(0, PI * 0.5, rng.randf_range(0.0, 1.0))
+			wagon.add_child(wheel)
+			_mesh(wheel, LowPoly.ring(0.55, 0.48, 0.07, 14), Vector3.ZERO, iron)                            # iron tyre
+			_mesh(wheel, LowPoly.ring(0.48, 0.42, 0.06, 14), Vector3.ZERO, wood)                            # felloe
+			_mesh(wheel, _cylinder(0.08, 0.08, 0.14, 8), Vector3.ZERO, wood, Vector3(PI * 0.5, 0, 0))       # hub
+			for k in 8:
+				var a := TAU * k / 8.0
+				_mesh(wheel, LowPoly.block(Vector3(0.035, 0.36, 0.035), 0.006), Vector3(cos(a), sin(a), 0) * 0.25, wood, Vector3(0, 0, a - PI * 0.5))
+	for sz in [-1, 1]: # axles
+		_mesh(wagon, _cylinder(0.04, 0.04, wsz.x + 0.16, 6), Vector3(0, 0.55, sz * 1.1), iron, Vector3(0, 0, PI * 0.5))
+		_mesh(wagon, LowPoly.block(Vector3(wsz.x - 0.1, 0.12, 0.14), 0.02), Vector3(0, 0.66, sz * 1.1), wood)          # bolster
 	for sx in [-0.45, 0.45]:
-		_box(wagon, Vector3(sx, 0.4, wsz.z * 0.5 + 1.2), Vector3(0.07, 0.07, 2.6), wood, false, Vector3(deg_to_rad(12), 0, 0))
+		_mesh(wagon, _cylinder(0.025, 0.04, 2.6, 6), Vector3(sx, 0.4, wsz.z * 0.5 + 1.2), wood, Vector3(PI * 0.5 + deg_to_rad(12), 0, 0))
+	_mesh(wagon, LowPoly.block(Vector3(0.95, 0.06, 0.06), 0.01), Vector3(0, 0.27, wsz.z * 0.5 + 1.82), wood)     # swingletree bar
 
 	_swatch_board()
+	_contact_shadows()
 
 
-## Material swatch board at the plot's west edge, along the wall: the four material cubes
-## (dirt, stone, wood, cloth) twice, one set out in the moonlight and one set in the lantern's
-## pool, on a dirt plinth. Labels name each half.
+## Contact shadows (#86; stand-in for SSAO, which the Compatibility renderer lacks): soft dark
+## strips where boxes meet the ground, up the wall's foot, and round the grave floor's edges.
+func _contact_shadows() -> void:
+	var cs := _group("ContactShadows")
+	var pit := Rect2(-GRAVE_WIDTH * 0.5, -GRAVE_LEN * 0.5, GRAVE_WIDTH, GRAVE_LEN) # open: nothing hangs over it
+	NightRender.pit_contact(cs, Vector3(0, -GRAVE_DEPTH, 0), GRAVE_WIDTH, GRAVE_LEN, 0.8)
+	for gname in ["Headstones", "DirtPile", "Lantern", "Wall", "SwatchBoard", "Wagon"]:
+		for n in get_node(gname).get_children():
+			if not n is StaticBody3D:
+				continue
+			for col in n.get_children(): # the collision box (drawn mesh may be a shaped #88 prop)
+				if not (col is CollisionShape3D and col.shape is BoxShape3D):
+					continue
+				var size: Vector3 = col.shape.size
+				var bottom: float = n.global_position.y - size.y * 0.5
+				if absf(bottom) > 0.08 and gname != "Wagon":
+					continue
+				var at: Vector3 = n.global_position
+				at.y = 0.0
+				if gname == "Wagon": # the body under the bed: a broad soft shadow under the whole cart
+					NightRender.ground_contact(cs, at, size.x + 0.4, size.z + 0.6, n.global_rotation.y, 0.45)
+					continue
+				NightRender.ground_contact(cs, at, size.x, size.z, n.global_rotation.y, NightRender.CONTACT, pit)
+				if gname == "Wall":
+					for nz in [-1.0, 1.0]:
+						NightRender.wall_foot(cs, at + Vector3(0, 0, nz * size.z * 0.5), size.x, Vector3(0, 0, nz))
+
+
+## Material swatch board at the plot's west edge, along the wall: one cube of each plot material
+## in its painterly pixel-art texture (#81, #90): grave dirt, turf, the wall's coursed stone,
+## headstone, wood, linen. Twice: one set out in the moonlight and one set in the lantern's pool,
+## on a dirt plinth. Labels name each half and each cube.
 const BOARD_Z := -2.4
 const BOARD_LANTERN_X := -1.0 # centre of the set in the lantern pool
 const BOARD_MOON_X := -8.0    # centre of the set out in the moonlight
+const BOARD_STEP := 0.7
+## [label, material cache key, kind, base] — the same keys the plot's own surfaces use.
+const BOARD_KINDS := [["dirt", "dirt", "dirt", NightPalette.DIRT], ["turf", "turf", "turf", NightPalette.TURF],
+	["wall", "wall", "stone", NightPalette.STONE], ["stone", "stone", "stone", NightPalette.STONE],
+	["wood", "wood", "wood", NightPalette.WOOD], ["cloth", "cloth", "cloth", NightPalette.CLOTH]]
+
+## World position of board cube `k` in the moon (false) or lantern (true) set.
+func board_cube(k: int, lantern: bool) -> Vector3:
+	var cx := BOARD_LANTERN_X if lantern else BOARD_MOON_X
+	return Vector3(cx + (k - (BOARD_KINDS.size() - 1) * 0.5) * BOARD_STEP, 0.37, BOARD_Z)
+
 
 func _swatch_board() -> void:
 	var P := NightPalette
 	var board := _group("SwatchBoard")
-	var kinds := [["dirt", P.DIRT], ["stone", P.STONE], ["wood", P.WOOD], ["cloth", P.CLOTH]]
-	for half in [["UNDER MOONLIGHT", BOARD_MOON_X], ["UNDER THE LANTERN", BOARD_LANTERN_X]]:
-		var cx: float = half[1]
-		_box(board, Vector3(cx, 0.06, BOARD_Z), Vector3(3.0, 0.12, 0.8), P.material("dirt", "dirt", P.DIRT))
-		for k in kinds.size():
-			var x := cx + (k - 1.5) * 0.7
-			_box(board, Vector3(x, 0.12 + 0.25, BOARD_Z), Vector3(0.5, 0.5, 0.5), P.material(kinds[k][0], kinds[k][0], kinds[k][1]))
-			_board_label(board, Vector3(x, 0.03, BOARD_Z + 0.55), String(kinds[k][0]).to_upper(), 0.004)
+	var n := BOARD_KINDS.size()
+	for half in [["UNDER MOONLIGHT", false], ["UNDER THE LANTERN", true]]:
+		var cx: float = BOARD_LANTERN_X if half[1] else BOARD_MOON_X
+		_box(board, Vector3(cx, 0.06, BOARD_Z), Vector3(n * BOARD_STEP + 0.2, 0.12, 0.8), P.material("dirt", "dirt", P.DIRT))
+		for k in n:
+			var spec: Array = BOARD_KINDS[k]
+			var mat := P.material(spec[1], spec[2], P.shade(P.STONE, 0.72) if spec[1] == "wall" else spec[3])
+			var at := board_cube(k, half[1])
+			_box(board, at, Vector3(0.5, 0.5, 0.5), mat)
+			_board_label(board, Vector3(at.x, 0.03, BOARD_Z + 0.55), String(spec[0]).to_upper(), 0.004)
 		_board_label(board, Vector3(cx, 1.2, BOARD_Z - 0.5), half[0], 0.005)
 
 
@@ -347,43 +569,144 @@ func is_greyscale() -> bool:
 	return _grey.visible
 
 
-## Placeholder crew body (#58): a 1.8 m figure in shroud linen, a capsule with a head block and a
-## nose that points where the crew faces. Drawn on layer 2 like the player's own body, so the
-## first-person camera doesn't see it; the over-the-shoulder camera does.
+## Placeholder crew body (#58, reshaped #87): a 1.8 m low-poly man built from primitives: boots,
+## trousers, a dark cloth coat over a light shirt collar, arms with hands, a head under a flat
+## cap with a short peak, and a sack slung on a rope over his left shoulder. Every part is a
+## palette colour. Drawn on layer 2 like the player's own body, so the first-person camera
+## doesn't see it; the over-the-shoulder camera does. Faces -Z (the crew's facing).
+## No rig: legs and arms hang from hip and shoulder pivots and swing with the crew's speed
+## (walk / sprint bob), and on the grave floor he stands braced, feet apart, leaning in.
 const BODY_LAYER := 2
 var crew_body: Node3D
+var _rig := {} # pivot name -> Node3D
+var _gait := 0.0 # stride phase (radians)
+var _swing := 0.0 # smoothed swing amount 0..1.3
+var _brace := 0.0 # smoothed 0..1: standing braced on the grave floor
 
 func _crew_body() -> void:
 	player.body_mesh.visible = false # replaced by the figure below
-	var cloth := NightPalette.material("cloth", "cloth", NightPalette.CLOTH)
-	var dark := NightPalette.material("cloth_dark", "cloth", NightPalette.shade(NightPalette.CLOTH, 0.62))
+	var P := NightPalette
+	var coat := _body_mat("coat", "cloth", P.shade(P.CLOTH, 0.4))       # dark cloth: the coat
+	var trousers := _body_mat("trousers", "cloth", P.shade(P.CLOTH, 0.56))
+	var shirt := _body_mat("shirt", "cloth", P.CLOTH)                   # collar and cuffs
+	var cap := _body_mat("cap", "cloth", P.shade(P.CLOTH, 0.24))
+	var skin := _body_mat("skin", "cloth", P.shade(P.CLOTH, 0.82))      # pale night skin
+	var boot := _body_mat("boot", "wood", P.shade(P.WOOD, 0.32))        # worn black leather
+	var sack := _body_mat("sack", "cloth", P.shade(P.WOOD, 0.95))        # hessian sack
+	var rope := _body_mat("rope", "wood", P.shade(P.WOOD, 0.9))
 	crew_body = Node3D.new()
 	crew_body.name = "CrewBody"
 	player.add_child(crew_body)
-	var torso := CapsuleMesh.new() # feet to neck: 1.52 m
-	torso.radius = 0.3
-	torso.height = 1.52
-	_body_part(torso, Vector3(0, 0.76, 0), cloth)
-	var head := BoxMesh.new() # neck to crown: the figure tops out at 1.8 m
-	head.size = Vector3(0.26, 0.28, 0.26)
-	_body_part(head, Vector3(0, 1.66, 0), cloth)
-	var nose := BoxMesh.new() # on the face, pointing the way the crew faces (-Z)
-	nose.size = Vector3(0.08, 0.08, 0.16)
-	_body_part(nose, Vector3(0, 1.64, -0.2), dark)
-	var belt := CylinderMesh.new() # a darker band so the figure's height reads at a glance
-	belt.top_radius = 0.31
-	belt.bottom_radius = 0.31
-	belt.height = 0.08
-	_body_part(belt, Vector3(0, 0.95, 0), dark)
+	var root := _pivot("Root", crew_body, Vector3.ZERO)       # whole figure: bob and crouch
+	var hips := _pivot("Hips", root, Vector3(0, 0.92, 0))     # upper body leans from here
+
+	# Legs: hip pivots; trouser leg, then the boot (toe forward) at the bottom.
+	for side in [-1, 1]:
+		var leg := _pivot("Leg%s" % ("L" if side < 0 else "R"), root, Vector3(side * 0.1, 0.92, 0))
+		_part(leg, _cyl(0.085, 0.07, 0.8, 6), Vector3(0, -0.42, 0), trousers)
+		_part(leg, _bbox(Vector3(0.13, 0.12, 0.27)), Vector3(0, -0.86, -0.04), boot)
+
+	# Coat: skirt flaring to mid-thigh, chest, a shirt collar at the neck, coat buttons line.
+	_part(hips, _cyl(0.24, 0.27, 0.32, 8), Vector3(0, -0.1, 0), coat, Vector3(1, 1, 0.74))
+	_part(hips, _cyl(0.25, 0.23, 0.5, 8), Vector3(0, 0.32, 0), coat, Vector3(1, 1, 0.72))
+	_part(hips, _cyl(0.17, 0.25, 0.08, 8), Vector3(0, 0.6, 0), coat, Vector3(1, 1, 0.75))      # shoulders
+	_part(hips, _cyl(0.075, 0.1, 0.1, 6), Vector3(0, 0.64, 0), shirt)                          # collar
+	_part(hips, _bbox(Vector3(0.05, 0.46, 0.02)), Vector3(0, 0.3, -0.185), shirt)                # shirt front
+	# Head: neck, low-poly head, nose (the facing), flat cap with a short peak.
+	var head := _pivot("Head", hips, Vector3(0, 0.7, 0))
+	_part(head, _cyl(0.06, 0.06, 0.08, 6), Vector3(0, 0.02, 0), skin)
+	_part(head, _sphere(0.115, 7, 4), Vector3(0, 0.15, 0), skin, Vector3(1, 1.1, 1))
+	_part(head, _bbox(Vector3(0.04, 0.05, 0.05)), Vector3(0, 0.13, -0.12), skin)
+	_part(head, _cyl(0.14, 0.125, 0.07, 8), Vector3(0, 0.235, 0.01), cap, Vector3(1, 1, 1.08)) # top 1.80
+	_part(head, _bbox(Vector3(0.2, 0.02, 0.1)), Vector3(0, 0.21, -0.15), cap, Vector3.ONE, Vector3(deg_to_rad(-12), 0, 0))
+	# Arms: shoulder pivots; sleeve, light cuff, hand.
+	for side in [-1, 1]:
+		var arm := _pivot("Arm%s" % ("L" if side < 0 else "R"), hips, Vector3(side * 0.255, 0.56, 0))
+		_part(arm, _cyl(0.07, 0.055, 0.56, 6), Vector3(0, -0.28, 0), coat, Vector3.ONE, Vector3(0, 0, side * deg_to_rad(4)))
+		_part(arm, _cyl(0.058, 0.058, 0.04, 6), Vector3(side * 0.02, -0.57, 0), shirt)
+		_part(arm, _bbox(Vector3(0.07, 0.11, 0.09)), Vector3(side * 0.022, -0.65, 0), skin)
+	# Sack over the left shoulder on a rope that crosses the chest to the right hip.
+	_part(hips, _sphere(0.16, 7, 4), Vector3(-0.14, 0.34, 0.21), sack, Vector3(0.9, 1.3, 0.7), Vector3(deg_to_rad(8), 0, deg_to_rad(-18)))
+	_part(hips, _cyl(0.05, 0.03, 0.12, 6), Vector3(-0.08, 0.56, 0.2), rope, Vector3.ONE, Vector3(0, 0, deg_to_rad(-25)))  # tied neck
+	_part(hips, _bbox(Vector3(0.035, 0.7, 0.025)), Vector3(0.02, 0.3, -0.19), rope, Vector3.ONE, Vector3(0, 0, deg_to_rad(36)))
+	_part(hips, _bbox(Vector3(0.035, 0.66, 0.025)), Vector3(0.02, 0.3, 0.2), rope, Vector3.ONE, Vector3(0, 0, deg_to_rad(36)))
+	_part(hips, _cyl(0.29, 0.29, 0.05, 8), Vector3(0, 0.0, 0), rope, Vector3(1, 1, 0.78))       # belt
 
 
-func _body_part(mesh: Mesh, at: Vector3, mat: Material) -> void:
+## Palette material with texture coordinates on the body (not the world), so the cloth cue
+## doesn't swim as he walks.
+func _body_mat(key: String, kind: String, base: Color) -> StandardMaterial3D:
+	return NightPalette.material("body_" + key, kind, base, false)
+
+
+func _pivot(n: String, parent: Node3D, at: Vector3) -> Node3D:
+	var p := Node3D.new()
+	p.name = n
+	p.position = at
+	parent.add_child(p)
+	_rig[n] = p
+	return p
+
+
+func _cyl(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+func _sphere(r: float, seg: int, rings: int) -> SphereMesh:
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = seg
+	sm.rings = rings
+	return sm
+
+
+func _bbox(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+func _part(parent: Node3D, mesh: Mesh, at: Vector3, mat: Material, scl := Vector3.ONE, rot := Vector3.ZERO) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = at
+	mi.rotation = rot
+	mi.scale = scl
 	mi.layers = BODY_LAYER
-	crew_body.add_child(mi)
+	parent.add_child(mi)
+
+
+## Each frame: stride with the crew's ground speed (bigger, faster, leaning in when sprinting),
+## a bob on each step, and a braced stance when standing on the grave floor.
+func _animate_body(delta: float) -> void:
+	if crew_body == null:
+		return
+	var v := Vector3(player.velocity.x, 0, player.velocity.z)
+	var speed := v.length() if player.is_on_floor() else 0.0
+	var sprint := speed > player.walk_speed + 0.4
+	var want := clampf(speed / player.walk_speed, 0.0, 1.0) * (1.3 if sprint else 1.0)
+	_swing = lerpf(_swing, want, minf(1.0, delta * 10.0))
+	_gait = fmod(_gait + delta * speed * (2.6 if sprint else 2.9), TAU)
+	var in_grave: bool = player.is_on_floor() and player.global_position.y < -GRAVE_DEPTH * 0.6
+	_brace = lerpf(_brace, 1.0 if (in_grave and speed < 0.5) else 0.0, minf(1.0, delta * 6.0))
+	var s := sin(_gait)
+	var leg := s * 0.55 * _swing
+	_rig["LegL"].rotation = Vector3(leg, 0, -0.1 * _brace)
+	_rig["LegR"].rotation = Vector3(-leg, 0, 0.1 * _brace)
+	_rig["ArmL"].rotation = Vector3(-s * 0.5 * _swing - 0.6 * _brace, 0, -0.06 - 0.12 * _brace)
+	_rig["ArmR"].rotation = Vector3(s * 0.5 * _swing - 0.6 * _brace, 0, 0.06 + 0.12 * _brace)
+	var lean := 0.05 * _swing + (0.12 if sprint else 0.0) + 0.16 * _brace
+	_rig["Hips"].rotation = Vector3(-lean, s * 0.06 * _swing, 0)
+	_rig["Head"].rotation = Vector3(lean * 0.6, 0, 0) # eyes stay up
+	_rig["Root"].position.y = absf(cos(_gait)) * 0.045 * _swing - 0.03 * _brace
 
 
 ## Over-the-shoulder camera (#58), toggled with V: 2.5 m behind and 0.6 m right of the head,
@@ -418,9 +741,24 @@ func is_ots() -> bool:
 	return _ots_cam != null and _ots_cam.current
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_animate_body(delta)
+	_flicker(delta)
 	if is_ots():
 		_place_ots()
+
+
+## Lantern flicker (#86): energy only, never position. Layered slow and quick wobbles.
+func _flicker(delta: float) -> void:
+	if _lantern_light == null:
+		return
+	_flicker_t += delta
+	var t := _flicker_t
+	var w := 0.5 * sin(t * 7.1) + 0.3 * sin(t * 12.7 + 1.3) + 0.2 * sin(t * 23.3 + 0.4)
+	var k := 1.0 + FLICKER * w
+	_lantern_light.light_energy = LANTERN_ENERGY * k
+	_flame_mat.emission_energy_multiplier = FLAME_EMISSION * (1.0 + FLICKER * 2.0 * w)
+	(_haze.mesh.material as StandardMaterial3D).albedo_color.a = 0.3 * k
 
 
 func _place_ots() -> void:
@@ -448,14 +786,14 @@ func _cast(from: Vector3, to: Vector3) -> Vector3:
 ##   3 lantern close-up: the warm pool fading into moonlight · 4 the wagon with the body beside it
 ## F12 saves what's on screen (without the HUD text) to the user folder's screenshots/.
 ## --stills [--stills-dir=PATH] takes all four in colour and greyscale, saves them, and quits.
-const STILLS := [
+const STILLS := [ # re-framed for the cycle 3 scene (#90): church, trees, gate and path in shot
 	{"name": "wide", "feet": Vector3(-1.2, 0, 1.3), "yaw": -35.0, "pitch": 0.0,
-		"cam": Vector3(-6.0, 4.2, 11.5), "at": Vector3(0.0, 0.0, 1.0), "fov": 60.0},
-	{"name": "grave-over-the-shoulder", "feet": Vector3(0, -1.45, 0.2), "yaw": 0.0, "pitch": -22.0, "ots": true},
+		"cam": Vector3(-5.8, 3.1, 7.4), "at": Vector3(-0.2, 1.1, -5.0), "fov": 62.0},
+	{"name": "grave-over-the-shoulder", "feet": Vector3(0, -1.45, 0.2), "yaw": 0.0, "pitch": -9.0, "ots": true},
 	{"name": "lantern", "feet": Vector3(4.0, 0, 6.0), "yaw": 0.0, "pitch": 0.0,
-		"cam": Vector3(-2.9, 1.25, 2.2), "at": Vector3(-0.6, 0.45, -0.7), "fov": 55.0},
+		"cam": Vector3(-3.1, 1.35, 2.3), "at": Vector3(-0.5, 0.6, -1.0), "fov": 55.0},
 	{"name": "wagon", "feet": Vector3(2.0, 0, 6.4), "yaw": -120.0, "pitch": 0.0,
-		"cam": Vector3(5.2, 2.0, 9.4), "at": Vector3(0.7, 0.8, 6.3), "fov": 55.0},
+		"cam": Vector3(5.4, 1.8, 10.6), "at": Vector3(1.4, 1.1, 2.0), "fov": 58.0},
 ]
 var _still_cam: Camera3D
 var _toast: Label
@@ -550,3 +888,69 @@ func _auto_stills() -> void:
 	print("LOOKDEV STILLS SAVED %s (%s, %s)" % [dir, RenderingServer.get_video_adapter_name(), OS.get_name()])
 	get_tree().quit(0)
 
+
+
+## --views [--stills-dir=PATH] (#89): the two frame-filling checks, from the spawn point and from
+## the wagon looking back at the grave and the wall, in colour and greyscale; then quits.
+const VIEWS := [
+	{"name": "spawn", "feet": Vector3(-3.2, 0, 3.0), "yaw": -38.0, "pitch": -6.0},
+	{"name": "from-the-wagon", "feet": Vector3(1.6, 0, 9.6), "yaw": 8.0, "pitch": -6.0},
+]
+
+func _auto_views() -> void:
+	var dir := OS.get_user_data_dir().path_join("views")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.0).timeout
+	for v in VIEWS:
+		player.global_position = v["feet"]
+		player.velocity = Vector3.ZERO
+		player.set_look(deg_to_rad(v["yaw"]), deg_to_rad(v["pitch"]))
+		player.camera.make_current()
+		for grey in [false, true]:
+			set_greyscale(grey)
+			await get_tree().create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(dir.path_join("view-%s-%s.png" % [v["name"], "greyscale" if grey else "colour"]))
+	set_greyscale(false)
+	print("LOOKDEV VIEWS SAVED " + dir)
+	get_tree().quit(0)
+
+
+## --swatches [--stills-dir=PATH] (#90): for the swatch sheet, saves each board material's pixel
+## texture (tex-<kind>.png) and a close-up of its cube in the moonlit set and in the lantern
+## set (cube-<kind>-moon.png / cube-<kind>-lantern.png), then quits.
+func _auto_swatches() -> void:
+	var dir := OS.get_user_data_dir().path_join("swatches")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	player.global_position = Vector3(6, 0, 10) # out of shot
+	for spec in BOARD_KINDS:
+		var pk := NightPalette.pixel_kind(spec[1], spec[2])
+		var base: Color = NightPalette.shade(NightPalette.STONE, 0.72) if spec[1] == "wall" else spec[3]
+		NightPalette.pixel_image(pk, base).save_png(dir.path_join("tex-%s.png" % spec[0]))
+	await get_tree().create_timer(1.0).timeout
+	_still_cam.fov = 30.0
+	_still_cam.make_current()
+	for k in BOARD_KINDS.size():
+		for lantern in [false, true]:
+			var c := board_cube(k, lantern)
+			_still_cam.look_at_from_position(c + Vector3(0.6, 1.3, 1.25), c + Vector3(0, -0.04, 0)) # above the headstones by the board
+			await get_tree().create_timer(0.3).timeout
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			var s := mini(img.get_width(), img.get_height())
+			img = img.get_region(Rect2i((img.get_width() - s) / 2, (img.get_height() - s) / 2, s, s))
+			img.save_png(dir.path_join("cube-%s-%s.png" % [BOARD_KINDS[k][0], "lantern" if lantern else "moon"]))
+	print("LOOKDEV SWATCHES SAVED " + dir)
+	get_tree().quit(0)

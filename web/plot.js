@@ -2,8 +2,8 @@
 // grey box headstones, a fence with the wagon at the gate and one marked grave (orange post) as an
 // undug mound. ?dug opens the marked grave with the body in it.
 // ?night: the look-dev night plot (one open grave, lantern, moon); ?still, ?grey and ?audio imply it,
-// and gyms/lighting.html sets window.RG_SCENE = 'night'. ?audio&restless keeps the churchyard, with the threat
-// cues placed in it and the boss's grave holding a creature (#84, see web/audio.js).
+// and gyms/lighting.html sets window.RG_SCENE = 'night'. ?audio&restless keeps the churchyard: since #93 the threat
+// cues play there by default (web/game/nightMix.js + web/game/threats.js), so it is the plain churchyard.
 // WASD walk, Shift sprint, Space jump, mouse look, V toggles first person / over-the-shoulder.
 // ?cam=ots starts in the over-the-shoulder view.
 // Photo mode: P saves a PNG of the gameplay camera (debug text hidden); 1-4 jump to the look-dev
@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
+import { DigTiming } from './game/digTiming.js';
 
 const params = new URLSearchParams(location.search);
 export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
@@ -384,28 +385,39 @@ const haul = await setupBodies({
   scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
-  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG },
+  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast' },
   canDig: (eye) => canDig(eye),
   canPry: () => canPry(),
 });
 const dig = haul.dig; // host sim of the marked grave (yard only)
+// The shovel timing meter (#67): at the grave each click is a stroke, judged by where the marker is on the track.
+const digTiming = dig ? new DigTiming(dig.p.timing) : null;
+/** One click at the grave: judge it on the meter and send the stroke to the dig sim. Returns the judgement or null. */
+function digClick() {
+  if (!dig || dig.done || haul.isDragging() || !canDig(eyeRay())) return null;
+  const q = digTiming.click();
+  if (q) digTiming.last.add = dig.stroke('local', q);
+  return q;
+}
 const digView = dig ? makeDigView(dig) : null;
 
 // ---------- dig: who can dig, and the view of the sim's state ----------
-// In reach: standing within 1.3 m of the grave's edge (or in it) and the crosshair on the grave or its rim.
+// In reach (#73): by where you stand, not where the crosshair points.
+//  - standing on/over the grave (or down in it): digs whichever way you face;
+//  - within DIG_REACH m of its edge (rim, either end, the spoil-heap side): digs when roughly facing the grave;
+//  - never while looking up at the sky.
+const DIG_REACH = 1.7, DIG_FACING = Math.cos(THREE.MathUtils.degToRad(80));
 function canDig(eye) {
   if (!dig || dig.done) return false;
   const p = player.pos, ddx = Math.max(Math.abs(p.x - PIT.cx) - PIT.hx, 0), ddz = Math.max(Math.abs(p.z - PIT.cz) - PIT.hz, 0);
-  if (Math.hypot(ddx, ddz) > 1.3) return false;
-  if (eye.dir.y > -0.05) return false;
-  // Aim: the view ray crosses the grave's footprint at the turf line or at the current dirt level.
-  const over = (y) => {
-    const t = (y - eye.origin.y) / eye.dir.y;
-    if (t < 0 || t > 4.5) return false;
-    const hx = eye.origin.x + eye.dir.x * t, hz = eye.origin.z + eye.dir.z * t;
-    return Math.abs(hx - PIT.cx) < PIT.hx + 0.6 && Math.abs(hz - PIT.cz) < PIT.hz + 0.6;
-  };
-  return over(dig.moundH() * 0.5) || over(dig.fillTop() ?? 0);
+  const dist = Math.hypot(ddx, ddz);
+  if (dist > DIG_REACH || eye.dir.y > 0.45) return false;
+  if (dist < 0.05) return true; // over the grave
+  // Facing: the flat look direction within 80° of the nearest point of the grave's edge.
+  const nx = THREE.MathUtils.clamp(p.x, PIT.cx - PIT.hx, PIT.cx + PIT.hx) - p.x, nz = THREE.MathUtils.clamp(p.z, PIT.cz - PIT.hz, PIT.cz + PIT.hz) - p.z;
+  const lx = eye.dir.x, lz = eye.dir.z, ll = Math.hypot(lx, lz);
+  if (ll < 1e-3) return true; // looking straight down
+  return (lx * nx + lz * nz) / (ll * dist) >= DIG_FACING;
 }
 // Crack the lid (#63): hold E standing at the rim (within 1 m of the hole) or down in the pit.
 function canPry() {
@@ -514,9 +526,9 @@ function collide(p) {
   p.z = THREE.MathUtils.clamp(p.z, -HZ + BODY.radius, HZ - BODY.radius);
 }
 
-// ---------- night audio (?audio): positional cues from docs/audio/priorities.md, starts on the first click ----------
+// ---------- look-dev night plot audio (?audio): positional cues from docs/audio/priorities.md, first click ----------
 let audio = null;
-if (params.has('audio')) {
+if (params.has('audio') && NIGHT) {
   const { setupAudio } = await import('./audio.js');
   const el = document.createElement('span'); el.id = 'audio';
   document.getElementById('hud').append(document.createElement('br'), el);
@@ -537,18 +549,46 @@ if (params.has('audio')) {
   audio = setupAudio({ camera, layout: { PIT, WAGON, PLOT, GRAVE: { cx: GRAVE.cx, cz: GRAVE.cz, depth: GRAVE.depth } }, hudEl: el, night: NIGHT, player, markers });
 }
 
-// ---------- the first night's own sounds (#83): dig, pry, crack and the night bed, on by default in the churchyard ----------
-// Starts on the first click; M shows who's winning the mix. ?mute turns it off. With ?audio (threat cues and stand-ins)
-// web/audio.js plays the night bed, so this layer plays only the dig and lid cues.
+// ---------- every sound of the churchyard night (#83, threats #93): one mix, on by default, starts on the first click ----------
+// M (or the Audio debug button) shows who's winning the mix. ?mute turns it off.
 let nightMix = null;
 if (!NIGHT && dig && !params.has('mute')) {
   const { setupNightMix } = await import('./game/nightMix.js');
   nightMix = setupNightMix({
-    camera, panel: document.getElementById('mixer'), bed: !params.has('audio'),
+    camera, panel: document.getElementById('mixer'),
     pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz] },
-    game: () => ({ digging: haul.isDigging(), prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
+    game: () => ({ digging: haul.isDigging(), strokes: dig.state.strokes, auto: dig.held.size > 0, prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
   });
 }
+// ---------- the churchyard's stand-in threats (#93): the watchman on his patrol, the chaser out of a restless grave ----------
+// (after the mix, so it hears the watchman arrive)
+// ?nowatch leaves the watchman out; ?calm makes the boss's grave a plain body grave (no knocking, no chaser).
+let threats = null;
+if (!NIGHT && dig) {
+  const { setupThreats } = await import('./game/threats.js');
+  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch') });
+}
+// The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
+// file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the
+// who's-winning table, and ?audiodebug to open the table on load.
+const audioLine = document.getElementById('audioline');
+const audioBtn = document.getElementById('audiodebug');
+if (nightMix) {
+  audioBtn.hidden = false;
+  audioBtn.addEventListener('click', (e) => { e.stopPropagation(); nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); });
+  if (params.has('audiodebug')) { nightMix.toggle(true); audioBtn.classList.add('on'); }
+}
+let lastAudioLine = 0;
+function updateAudioLine(force) {
+  if (!audioLine) return;
+  const t = performance.now(); if (!force && t - lastAudioLine < 250) return; lastAudioLine = t;
+  const s = nightMix ? nightMix.status() : params.has('mute') ? { text: 'Audio: off (?mute in the address)', bad: false } : null;
+  audioLine.hidden = !s;
+  if (!s) return;
+  audioLine.textContent = s.text;
+  audioLine.classList.toggle('bad', s.bad);
+}
+updateAudioLine(true);
 
 // ---------- input ----------
 const keys = new Set();
@@ -557,18 +597,21 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
   if (e.code === 'KeyR' && !e.repeat) digAgain();
-  if (e.code === 'KeyM' && !e.repeat) nightMix?.toggle();
+  if (e.code === 'KeyM' && !e.repeat && nightMix) { nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); }
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
-    // ?audio: 1-3 (yard: 1-4) fire cues. In the yard, key 1 on a dug-out grave is a shortcut for holding E on the lid.
-    if (audio && n === 1 && dig && dig.state.progress >= 1 && dig.state.lidOn) dig.removeLid();
-    else if (audio && (n <= 3 || !NIGHT)) audio.trigger(n); else goStill(n);
+    // Churchyard: 1-4 are debug triggers only while the audio debug table is open (1 lid off, 2 spotted, 3 go down,
+    // 4 dig past halfway). Night plot: ?audio 1-3 fire cues, otherwise the still presets.
+    if (threats && nightMix?.shown) threats.trigger(n);
+    else if (audio && n <= 3) audio.trigger(n); else goStill(n);
   }
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-renderer.domElement.addEventListener('click', () => { renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
+renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) digClick(); });
+let playing = false; // the night (and its stand-in threats) starts on the first click into the game
+renderer.domElement.addEventListener('click', () => { playing = true; renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   player.yaw -= e.movementX * 0.0022;
@@ -586,6 +629,11 @@ if (!NIGHT) document.getElementById('stillHint')?.remove(); // the still presets
 const tmp = new THREE.Vector3();
 function step(dt) {
   const p = player.pos, v = player.vel;
+  if (player.downed) { // caught (#93): flat on the ground until you get back up
+    v.x = 0; v.z = 0; v.y -= MOVE.gravity * dt; p.y += v.y * dt;
+    const gh = groundHeight(p.x, p.z); if (p.y <= gh) { p.y = gh; v.y = 0; player.grounded = true; }
+    return;
+  }
   if (player.mantle) { // short scripted climb out of the pit
     const m = player.mantle; m.t += dt / 0.3;
     const k = Math.min(1, m.t);
@@ -747,13 +795,20 @@ digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); 
 function digAgain() {
   haul.resetPass();
   digView?.reset();
+  digTiming?.reset();
   dispatchEvent(new CustomEvent('rg:reset-grave'));
 }
 const digBarEl = document.getElementById('dig'), digFillEl = document.getElementById('digfill'), digLabelEl = document.getElementById('diglabel');
+const digMeterEl = document.getElementById('digmeter'), digMarkEl = document.getElementById('digmark'), digJudgeEl = document.getElementById('digjudge');
+if (digMeterEl && digTiming) { // the gold zone and the perfect strip, sized from the tuning
+  const t = digTiming.t, z = digMeterEl.querySelector('.zone'), pf = digMeterEl.querySelector('.perf');
+  z.style.left = `${(50 - t.zone * 50).toFixed(1)}%`; z.style.width = `${(t.zone * 100).toFixed(1)}%`;
+  pf.style.left = `${(50 - t.perfect * 50).toFixed(1)}%`; pf.style.width = `${(t.perfect * 100).toFixed(1)}%`;
+}
 function updateHaulHud() {
   if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
   if (digAgainEl) digAgainEl.hidden = !haul.body.delivered;
-  const eye = eyeRay(), digNow = !!dig && !dig.done && (haul.isDigging() || canDig(eye));
+  const eye = eyeRay(), digNow = !!dig && !dig.done && canDig(eye);
   if (crossEl) crossEl.className = haul.isDragging() || haul.isDigging() ? 'hold' : haul.canGrab(eye) || digNow ? 'can' : '';
   const pryNow = !!dig && dig.canPry && canPry();
   if (digBarEl) {
@@ -763,17 +818,28 @@ function updateHaulHud() {
       digLabelEl.textContent = haul.isPrying() ? `Prying the lid ${Math.floor(dig.state.lid * 100)}%` : 'Hold E: crack the lid';
     } else if (digNow) {
       digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
-      digLabelEl.textContent = haul.isDigging() ? `Digging ${Math.floor(dig.state.progress * 100)}%` : dig.state.progress > 0 ? `Hold left mouse: keep digging (${Math.floor(dig.state.progress * 100)}%)` : 'Hold left mouse: dig';
+      const pct = Math.floor(dig.state.progress * 100), T = digTiming, last = T.last, age = last ? (performance.now() - last.at) / 1000 : 9;
+      digLabelEl.textContent = T.locked ? `The shovel glanced off! (${pct}%)` : T.combo > 1 ? `Digging ${pct}% · ${T.combo} in a row: faster!` :
+        dig.state.progress > 0 ? `Click in the gold to dig (${pct}%)` : 'Click when the marker is in the gold: dig';
+      digMarkEl.style.left = `${(T.x * 100).toFixed(1)}%`;
+      digMeterEl.className = T.locked ? 'stumble' : T.judge() === 'miss' ? '' : 'hot';
+      if (age < 0.7) {
+        digJudgeEl.hidden = false; digJudgeEl.className = last.q;
+        digJudgeEl.textContent = last.q === 'perfect' ? `PERFECT! +${(last.add * 100).toFixed(0)}%` : last.q === 'good' ? `Good +${(last.add * 100).toFixed(0)}%` : `Miss +${(last.add * 100).toFixed(1)}%`;
+        digJudgeEl.style.transform = `translate(-50%, ${(-age * 30).toFixed(0)}px)`; digJudgeEl.style.opacity = (1 - age / 0.7).toFixed(2);
+      } else digJudgeEl.hidden = true;
     }
+    digMeterEl.hidden = !digNow || pryNow;
+    if (!digNow || pryNow) digJudgeEl.hidden = true;
   }
 }
 // The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
-// creature grave (?restless), Creature rising when its lid comes off.
+// creature grave (restless by default, ?calm for a body), Creature rising when its lid comes off.
 let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false;
 function digEvents() {
   if (!dig) return;
   const s = dig.state;
-  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress }); }
+  if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature: graveOutcome('boss', 'body') === 'creature' }); }
   if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', outcome: graveOutcome('boss', 'body') });
   lastLid = s.lidOn;
 }
@@ -784,11 +850,13 @@ function frame(now) {
   if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
-  haul.setPry(keys.has('KeyE'));
-  haul.tick(frameDt, eyeRay()); digView?.update(frameDt); updateHaulHud();
+  haul.setPry(keys.has('KeyE') && !player.downed);
+  haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digTiming?.update(frameDt); updateHaulHud();
   digEvents();
+  if (playing) threats?.tick(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
+  updateAudioLine();
   render();
   requestAnimationFrame(frame);
 }
@@ -803,5 +871,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { dig, digAgain, digView, canDig, canPry, audio, nightMix, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

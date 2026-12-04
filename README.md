@@ -2,6 +2,24 @@
 
 Co-op 1820s body snatching for 1–6 players. Engine: **Godot 4.3** (GDScript, GL Compatibility renderer).
 
+## Before you mark a task done: `node tools/smoke.cjs`
+
+**Every agent runs this one command before finishing a task, and does not report DONE unless it ends `SMOKE PASS`:**
+
+```bash
+node tools/smoke.cjs
+```
+
+It builds the browser game the way Ballast does (`./build.sh Web`, or `build.cmd Web` on Windows: the same copy
+step as `build.cmd Development`, without the slow Godot zip), loads `builds/index.html` in headless Chromium, and
+fails loudly (`SMOKE FAIL` plus every reason, exit code 1) if the build errors, the page shows the "could not start"
+error panel, the page throws, any file it asks for is missing from `builds/` (sounds included), clicking
+"Click to start" doesn't start the game, or nothing is drawn. It checks `index.html`, `?night` and `?dig=fast`.
+`--full` runs the whole `build.cmd Development` package build first; `--no-build` checks what's already in
+`builds/`; `--shots <dir>` saves a screenshot of each. Needs Node and Playwright's Chromium (preinstalled in agent
+sessions; elsewhere `npm install --no-save playwright@1.49.1 && npx playwright install chromium`). CI runs it on
+Linux and Windows for every PR.
+
 ## Play the latest good build (no building needed)
 
 **Download:** https://github.com/nsmith-gd/resurrectionguys/releases/download/latest-good/ResurrectionGuys-latest-windows.zip
@@ -45,8 +63,11 @@ tools/export.sh                  # -> build/linux/ResurrectionGuys.x86_64, build
 ## Ballast build: index.html (what Ballast's Play button opens)
 
 **The Ballast build is `index.html`, the three.js + Rapier browser game** (churchyard greybox, dig, drag the body,
-deliver it to the wagon). Ballast runs `build.cmd Development`, which first copies `index.html`, `web/` and a
-`build-info.js` (version + commit) into `builds/`, then builds the Godot zip. Play opens `builds/index.html`;
+deliver it to the wagon). Ballast runs `build.cmd Development`, which first copies `index.html`, `web/`, `gyms/`,
+the sounds (`assets/audio/**/*.ogg`, without Godot's `.import` files) and a `build-info.js` (version + commit) into
+`builds/`, then builds the Godot zip. Every sound listed in `web/game/nightMix.js` and `web/audio.js` must be in
+`builds/assets/audio/`, or the build stops with `BUILD FAILED: sound missing from builds: <file>`. Play opens
+`builds/index.html` (the audio gym is `builds/gyms/audio.html`);
 the root `index.html` works the same when the repo root is served (`python3 -m http.server`, then open
 `http://localhost:8000/`). All paths are relative and every library is in `web/vendor/`, so nothing is fetched online.
 

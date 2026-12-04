@@ -35,7 +35,8 @@ const server = http.createServer((req, res) => {
       window.T = {
         atRim() { P.pos.set(L.cx, 0, L.cz + L.hz + 0.7); P.vel.set(0, 0, 0); P.yaw = 0; P.pitch = -0.75; P.mantle = null; rg.updateCamera(); },
         run(secs) { for (let i = 0; i < Math.round(secs * 60); i++) { rg.step(1 / 120); rg.step(1 / 120); rg.updateCamera(); rg.haul.tick(1 / 60, rg.eyeRay()); rg.digView.update(1 / 60); } },
-        dig() { T.atRim(); rg.haul.setGrab(true); for (let i = 0; i < 40 && !rg.dig.done; i++) T.run(0.25); rg.haul.setGrab(false); T.run(0.2); },
+        // Dig it out with timed clicks (#67): click whenever the marker is in the gold.
+        dig() { T.atRim(); for (let i = 0; i < 1200 && !rg.dig.done; i++) { T.run(1 / 60); rg.digTiming.update(1 / 60); if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); } T.run(0.2); },
         body() { let lo = 1e9, hi = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
           for (const p of rg.haul.body.parts) { const t = p.rb.translation(); lo = Math.min(lo, t.y); hi = Math.max(hi, t.y); x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
           return { lo, hi, x0, x1, z0, z1 }; },
@@ -45,7 +46,7 @@ const server = http.createServer((req, res) => {
   };
 
   {
-    const { page, errors } = await open('?dig=fast');
+    const { page, errors } = await open('?dig=fast&calm&nowatch');
     const early = await page.evaluate(() => { T.atRim(); rg.haul.setPry(true); T.run(2); rg.haul.setPry(false); return { lid: rg.dig.state.lid, on: rg.dig.state.lidOn, buried: rg.haul.buried }; });
     check(early.lid === 0 && early.on && early.buried, 'holding E before the dig is finished does nothing');
     await page.evaluate(() => T.dig());
@@ -89,7 +90,7 @@ const server = http.createServer((req, res) => {
     await page.close();
   }
   { // from down in the pit, standing on the lid
-    const { page, errors } = await open('?dig=fast');
+    const { page, errors } = await open('?dig=fast&calm&nowatch');
     const r = await page.evaluate(() => {
       T.dig(); const P = rg.player, L = rg.layout.PIT; P.pos.set(L.cx - 0.5, 0, L.cz); T.run(1);
       const y0 = P.pos.y; rg.haul.setPry(true); T.run(1.7); rg.haul.setPry(false); T.run(1.5);
@@ -100,7 +101,7 @@ const server = http.createServer((req, res) => {
     await page.close();
   }
   if (shots) { // real-time clip: hold E at the rim
-    const { page } = await open('?dig=fast', { recordVideo: { dir: shots, size: { width: 960, height: 540 } } });
+    const { page } = await open('?dig=fast&calm&nowatch', { recordVideo: { dir: shots, size: { width: 960, height: 540 } } });
     await page.evaluate(() => { T.dig(); T.atRim(); const P = rg.player; P.pos.x += 0.5; P.pos.z += 0.6; P.pitch = -0.85; });
     await page.waitForTimeout(800);
     await page.keyboard.down('KeyE'); await page.waitForTimeout(2200); await page.keyboard.up('KeyE');

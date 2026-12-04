@@ -7,7 +7,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0b1026; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
-  #hud { position: fixed; left: 12px; top: 10px; color: #dcd2ba; font: 13px/1.4 monospace;
+  #hud { position: fixed; left: 12px; top: 10px; z-index: 11; color: #dcd2ba; font: 13px/1.4 monospace;
          text-shadow: 1px 1px 0 #000; pointer-events: none; opacity: .85; }
   #hud b { color: #f2a144; }
   #delivered { font-size: 15px; }
@@ -15,7 +15,7 @@
               font: bold 18px system-ui, sans-serif; color: #0b1026; background: #f2a144; border: 0; border-radius: 4px; cursor: pointer; }
   #digagain[hidden] { display: none; }
   /* Who's winning (key M): every sound playing, its rank and live level (#83). */
-  #mixer { position: fixed; right: 12px; top: 96px; z-index: 4; width: min(520px, calc(100vw - 24px)); background: rgba(11,16,38,.86);
+  #mixer { position: fixed; right: 12px; top: 96px; z-index: 11; width: min(520px, calc(100vw - 24px)); background: rgba(11,16,38,.86);
            color: #e2d9c2; font: 12px/1.4 system-ui, sans-serif; border: 1px solid #9fb4e844; border-radius: 6px; padding: 8px 10px; pointer-events: none; }
   #mixer[hidden] { display: none; }
   #mixer .mh { font-size: 13px; margin-bottom: 4px; } #mixer .mh b { color: #f2a144; } #mixer .mh span { float: right; color: #9a937f; }
@@ -27,6 +27,15 @@
   #mixer tr.idle { opacity: .45; }
   #mixer i { font-style: normal; font-size: 10px; color: #f2a144; border: 1px solid #f2a144; border-radius: 3px; padding: 0 4px; margin-left: 4px; }
   #mixer i.ru { color: #9fb4e8; border-color: #9fb4e8; }
+  #mixer i.si { color: #e06c5a; border-color: #e06c5a; }
+  /* Always-on audio line (#92): green-ish when running with every file, red with the problem named. */
+  #audioline { display: inline-block; margin-top: 3px; padding: 1px 6px; background: rgba(0,0,0,.45); color: #b9d6a4; }
+  #audioline.bad { color: #fff; background: #b8402f; }
+  #audioline[hidden] { display: none; }
+  #audiodebug { position: fixed; right: 12px; top: 56px; z-index: 12; padding: 6px 12px; font: 13px system-ui, sans-serif;
+                color: #e2d9c2; background: rgba(11,16,38,.86); border: 1px solid #9fb4e866; border-radius: 4px; cursor: pointer; }
+  #audiodebug.on { color: #0b1026; background: #f2a144; border-color: #f2a144; }
+  #audiodebug[hidden] { display: none; }
   #mixer .m { width: 70px; height: 7px; background: #ffffff14; border-radius: 3px; overflow: hidden; }
   #mixer .m i { display: block; height: 100%; background: #f2a144; border: 0; margin: 0; padding: 0; border-radius: 0; }
   #mixer .mn { color: #9a937f; font-size: 11px; margin-top: 4px; white-space: normal; }
@@ -37,6 +46,17 @@
   #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10;
           background: rgba(11, 16, 38, .82); color: #e2d9c2; font: 15px/1.5 system-ui, sans-serif; cursor: pointer; }
   #boot[hidden] { display: none; }
+  #boot { flex-wrap: wrap; gap: 16px; overflow-y: auto; padding: 16px; box-sizing: border-box; }
+  /* What's new this build (#85): beside the start / pause card. */
+  #whatsnew { max-width: 420px; padding: 16px 20px; border: 1px solid #f2a14466; background: #0b1026ee; text-align: left; font-size: 14px; }
+  #whatsnew h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: #f2a144; }
+  #whatsnew ul { margin: 0; padding: 0; list-style: none; }
+  #whatsnew li { padding: 6px 0; border-top: 1px solid #9fb4e822; }
+  #whatsnew li:first-child { border-top: 0; }
+  #whatsnew .t { display: inline-block; min-width: 34px; margin-right: 6px; padding: 0 5px; border-radius: 3px; background: #f2a144; color: #0b1026; font: bold 12px/18px monospace; text-align: center; }
+  #whatsnew .n { display: block; margin: 2px 0 0 46px; font-size: 12px; color: #9fb4e8; font-style: italic; }
+  #whatsnew .foot { margin-top: 8px; font-size: 11px; opacity: .6; }
+  #boot.error #whatsnew { display: none; }
   #boot .card { max-width: 520px; padding: 22px 28px; border: 1px solid #9fb4e855; background: #0b1026ee; text-align: center; }
   #boot h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .08em; color: #f2a144; }
   #boot .go { font-size: 20px; margin: 14px 0 12px; color: #fff; }
@@ -48,12 +68,24 @@
   #version { position: fixed; right: 8px; bottom: 6px; z-index: 11; color: #dcd2ba; opacity: .55;
              font: 11px monospace; pointer-events: none; text-shadow: 1px 1px 0 #000; }
   /* dig progress bar under the crosshair */
-  #dig { position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); width: 220px; text-align: center;
+  #dig { position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); width: 280px; text-align: center;
          font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #f2ece0; text-shadow: 0 1px 2px #000; pointer-events: none; }
   #dig .bar { height: 8px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.5); margin-bottom: 4px; }
   #digfill { height: 100%; width: 0; background: #f2a144; }
   #diglabel { background: rgba(0,0,0,.5); padding: 1px 6px; }
   #dig[hidden] { display: none; }
+  /* Shovel timing meter (#67): click while the marker is in the gold. */
+  #digmeter { position: relative; height: 16px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.5); margin: 2px 0 5px; }
+  #digmeter[hidden] { display: none; }
+  #digmeter i { position: absolute; top: 0; bottom: 0; display: block; }
+  #digmeter .zone { background: rgba(242,161,68,.45); }
+  #digmeter .perf { background: #f2a144; }
+  #digmark { width: 4px; margin-left: -2px; top: -4px !important; bottom: -4px !important; background: #e2d9c2; box-shadow: 0 0 0 1px #000; }
+  #digmeter.hot #digmark { background: #fff; box-shadow: 0 0 6px #f2a144; }
+  #digmeter.stumble { opacity: .45; } #digmeter.stumble #digmark { background: #c0504a; }
+  #digjudge { position: absolute; left: 50%; top: -48px; font: bold 16px monospace; white-space: nowrap; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+  #digjudge[hidden] { display: none; }
+  #digjudge.perfect { color: #ffd27a; } #digjudge.good { color: #f2a144; } #digjudge.miss { color: #c0504a; }
 </style>
 <script>
 // Boot screen + error panel. Plain (non-module) script, so it still runs when the game's
@@ -68,13 +100,14 @@
     ready: function () {
       if (state === 'error') return;
       state = 'ready';
-      el('<h1>RESURRECTION GUYS</h1><div>Churchyard greybox</div><div class="go">Click to start</div>' +
+      el('<h1>RESURRECTION GUYS</h1><div>Churchyard greybox</div><div class="go">Sound on: click to start</div>' +
         '<table><tr><td>Mouse</td><td>look</td></tr><tr><td>W A S D</td><td>walk</td></tr>' +
         '<tr><td>Shift</td><td>sprint</td></tr><tr><td>Space</td><td>jump</td></tr>' +
-        '<tr><td>Hold left mouse</td><td>dig at the marked grave, or grab and drag a body</td></tr>' +
+        '<tr><td>Click (in time)</td><td>dig at the marked grave: click while the marker is in the gold</td></tr>' +
+        '<tr><td>Hold left mouse</td><td>grab and drag a body</td></tr>' +
         '<tr><td>Hold E</td><td>crack the coffin lid</td></tr>' +
         '<tr><td>R</td><td>dig again (after a delivery)</td></tr>' +
-        '<tr><td>M</td><td>sound readout: who\'s winning the mix</td></tr>' +
+        '<tr><td>M</td><td>audio debug: who\'s winning the mix (also the button, top right)</td></tr>' +
         '<tr><td>V</td><td>first person / over the shoulder</td></tr>' +
         '<tr><td>Esc</td><td>free the mouse (pause)</td></tr></table>');
     },
@@ -89,6 +122,18 @@
     },
     get state() { return state; },
   };
+  // What's new this build (#85): one line per merged ticket, from web/whatsnew.js.
+  function renderWhatsNew() {
+    var box = document.getElementById('whatsnew'), list = window.RG_WHATSNEW || [];
+    if (!box) return;
+    var items = list.map(function (w) {
+      return '<li><span class="t">#' + esc(w.ticket) + '</span>' + esc(w.change) +
+        (w.note ? '<span class="n">Answers: \u201c' + esc(w.note) + '\u201d</span>' : '') + '</li>';
+    }).join('');
+    box.innerHTML = '<h2>What\'s new this build</h2>' +
+      (items ? '<ul>' + items + '</ul>' : '<div style="opacity:.7">Nothing new is listed for this build.</div>') +
+      '<div class="foot">A change not listed here is not in this build yet. Esc in play shows this again.</div>';
+  }
   function start() {
     if (state !== 'ready') return;
     var c = document.querySelector('canvas');
@@ -98,6 +143,7 @@
   }
   document.addEventListener('DOMContentLoaded', function () {
     boot = document.getElementById('boot'); card = boot.querySelector('.card');
+    renderWhatsNew();
     boot.addEventListener('click', start);
     document.addEventListener('pointerlockchange', function () {
       if (state !== 'ready' || !started) return;
@@ -140,15 +186,17 @@
 })();
 </script>
 <script src="./build-info.js" onerror="void 0"></script>
+<script src="./web/whatsnew.js" onerror="void 0"></script>
 <script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js", "rapier": "./web/vendor/rapier.es.js" } }</script>
 </head>
 <body>
 <div id="cross"></div>
 <button id="digagain" hidden>Dig again (R)</button>
 <div id="mixer" hidden></div>
-<div id="dig" hidden><div class="bar"><div id="digfill"></div></div><span id="diglabel"></span></div>
-<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; hold <b>left mouse</b> at the marked grave to dig, on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span></div>
-<div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div></div>
+<div id="dig" hidden><div class="bar"><div id="digfill"></div></div><div id="digmeter" hidden><i class="zone"></i><i class="perf"></i><i id="digmark"></i></div><span id="diglabel"></span><div id="digjudge" hidden></div></div>
+<div id="hud"><b id="delivered">Bodies delivered: 0</b><br>Click to look &middot; <b>WASD</b> walk &middot; <b>Shift</b> sprint &middot; <b>Space</b> jump &middot; <b>V</b> camera: <span id="cam">first person</span> &middot; <b>click</b> in time at the marked grave to dig, hold <b>left mouse</b> on the body to drag it &middot; hold <b>E</b> at the coffin to open it &middot; <b>M</b> sound readout &middot; <b>P</b> photo<span id="stillHint"> &middot; <b>1-4</b> still presets</span><br><span id="readout"></span><br><span id="audioline" hidden></span></div>
+<button id="audiodebug" hidden>Audio debug (M)</button>
+<div id="boot"><div class="card"><h1>RESURRECTION GUYS</h1><div>Loading…</div></div><div id="whatsnew"></div></div>
 <div id="version"></div>
 <script type="module">
 // Load the game through a dynamic import, so a missing file or a failed module is caught and shown.

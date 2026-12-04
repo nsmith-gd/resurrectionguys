@@ -55,7 +55,7 @@ const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); 
     await page.waitForFunction(() => window.RGBoot.state !== 'loading', null, { timeout: 40000 }).catch(() => {});
     const secs = (Date.now() - t0) / 1000;
     const txt = await bootText(page);
-    check(/Click to start/.test(txt) && /W A S D/.test(txt) && /Mouse/.test(txt), `"Click to start" overlay with the controls after ${secs.toFixed(1)} s`);
+    check(/[Cc]lick to start/.test(txt) && /W A S D/.test(txt) && /Mouse/.test(txt), `"Click to start" overlay with the controls after ${secs.toFixed(1)} s`);
     if (shots) await page.screenshot({ path: path.join(shots, 'start_overlay.png') });
     const ver = await page.$eval('#version', (e) => e.textContent);
     check(ver.length > 0, `version label in the corner ("${ver}")`);

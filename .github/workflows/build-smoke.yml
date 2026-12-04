@@ -110,6 +110,13 @@ jobs:
           if not "%RC%"=="0" (echo SMOKE FAIL: Ballast's Web export exited %RC% & exit /b 1)
           echo SMOKE PASS: Ballast's Web export command works with no Godot installed
         timeout-minutes: 25
+      - name: Smoke check every agent runs before finishing (node tools/smoke.cjs, build.cmd Web)
+        shell: cmd
+        run: |
+          call npm install --no-save --silent playwright@1.49.1 || exit /b 1
+          call npx playwright install chromium > nul || exit /b 1
+          node tools/smoke.cjs
+        timeout-minutes: 10
       - name: Build log
         if: always()
         shell: powershell
@@ -152,6 +159,8 @@ jobs:
           node tests/web-build.test.cjs
       - name: Ballast build (builds/index.html) boots to "Click to start" and shows errors on screen
         run: node tests/web-boot.test.cjs --dir builds
+      - name: Smoke check every agent runs before finishing (node tools/smoke.cjs)
+        run: node tools/smoke.cjs
       - name: Greybox churchyard (index.html) layout, spawn, fence and headstone collisions
         run: node tests/yard-layout.test.cjs
       - name: Dig the marked grave (index.html) in steps down to the coffin
@@ -164,6 +173,14 @@ jobs:
           node tests/haul-passes.test.cjs
       - name: First night sounds (index.html) - dig and lid cues, night bed, who's winning at 1:30 and 4:45
         run: node tests/night-mix.test.cjs
+      - name: Audio line (index.html) - sound on by default, running with every file, red when something fails, debug toggle
+        run: node tests/audio-line.test.cjs
+      - name: Threat cues (index.html) - knocking, rising, hunting, man down and back up, lantern alarm, one M table, ?calm
+        run: node tests/threats.test.cjs
+      - name: What's new this build panel (index.html) on the start and Esc pause screens
+        run: node tests/whatsnew.test.cjs
+      - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
+        run: node tests/cue-links.test.cjs
       - name: Summary
         if: always()
         run: |

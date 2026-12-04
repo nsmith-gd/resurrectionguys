@@ -1,0 +1,11 @@
+== building (./build.sh Web)
+== Building ResurrectionGuys-0.1.0-65cf688-dirty (Web)
+== Copying the browser game (index.html) into builds
+BUILD OK: builds/index.html (browser game only)
+  index.html: ready in 0.5 s, started, drawing
+  index.html?night: ready in 0.7 s, started, drawing
+  index.html?dig=fast: ready in 0.5 s, started, drawing
+
+SMOKE FAIL
+  - index.html: files missing from builds/ (HTTP 404): /assets/audio/tier3/dig_stroke_1.ogg, /assets/audio/tier3/dig_stroke_2.ogg, /assets/audio/tier3/dig_stroke_3.ogg, /assets/audio/tier3/dig_breathing_loop.ogg, /assets/audio/tier3/lid_pry_squeal.ogg, /assets/audio/tier3/lid_crack_pop_clatter.ogg, /assets/audio/tier4/wind_loop.ogg, /assets/audio/tier4/owl_hoot_1.ogg, /assets/audio/tier4/owl_hoot_2.ogg, /assets/audio/tier4/owl_hoot_3.ogg, /assets/audio/tier4/owl_hoot_4.ogg, /assets/audio/tier4/bell_toll.ogg, /assets/audio/tier4/horse_snort_1.ogg, /assets/audio/tier4/horse_snort_2.ogg, /assets/audio/tier4/horse_snort_3.ogg, /assets/audio/tier4/horse_harness_1.ogg, /assets/audio/tier4/horse_harness_2.ogg, /assets/audio/tier4/horse_sigh.ogg, /assets/audio/tier4/horse_hoof_shift.ogg
+  - index.html?dig=fast: files missing from builds/ (HTTP 404): /assets/audio/tier3/dig_stroke_1.ogg, /assets/audio/tier3/dig_stroke_2.ogg, /assets/audio/tier3/dig_stroke_3.ogg, /assets/audio/tier3/dig_breathing_loop.ogg, /assets/audio/tier3/lid_pry_squeal.ogg, /assets/audio/tier3/lid_crack_pop_clatter.ogg, /assets/audio/tier4/wind_loop.ogg, /assets/audio/tier4/owl_hoot_1.ogg, /assets/audio/tier4/owl_hoot_2.ogg, /assets/audio/tier4/owl_hoot_3.ogg, /assets/audio/tier4/owl_hoot_4.ogg, /assets/audio/tier4/bell_toll.ogg, /assets/audio/tier4/horse_snort_1.ogg, /assets/audio/tier4/horse_snort_2.ogg, /assets/audio/tier4/horse_snort_3.ogg, /assets/audio/tier4/horse_harness_1.ogg, /assets/audio/tier4/horse_harness_2.ogg, /assets/audio/tier4/horse_sigh.ogg, /assets/audio/tier4/horse_hoof_shift.ogg
