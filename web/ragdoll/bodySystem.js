@@ -20,10 +20,14 @@ export const DEFAULT_GRAB_PARAMS = {
 export const CARRY_PARAMS = {
   ahead: 0.9,            // m in front of the player's feet, along the flat facing direction
   up: 1.1,               // m above the player's feet
+  heave: 0.85,           // m: look up while carrying to heave it this much higher (over the wagon's side boards)
+  heavePitch: [0.12, 0.5], // view pitch (radians up) where the heave starts and where it's full; level or down: no effect
   engage: 1.4,           // m: a grab switches to carrying once its anchor is this close to the carry point
   anchor: 'torso',       // the part the body hangs from while carried
   anchorUp: 0.1,         // m above that part's centre (upper chest)
   lift: 0.55,            // share of the body's weight lifted straight up at the anchor, so the chest doesn't sag
+  wallGap: 0.4,          // m: the carry point stops this far short of a wall or fence in front of you (never pushed into it)
+  turnRate: 5.0,         // rad/s: when you turn, the carry point swings round your side at most this fast (never through you)
   breakDistance: 5.0,    // m: a carried body only drops if stretched this far (turning or sprinting never drops it)
   playerRadius: 0.45,    // m: carried parts are kept out of this circle around the player (no clipping into them)
   playerHeight: 1.9,     // m: ...from the feet up to this height
@@ -87,16 +91,29 @@ export class BodySystem {
    * the player's feet, along their flat facing; it stays carried until released.
    * @param feet {x,y,z} the player's feet   @param yaw facing (0 = -z)   @param radius the player's own radius
    */
-  setCarry(playerId, origin, dir, handVel, feet, yaw) {
+  setCarry(playerId, origin, dir, handVel, feet, yaw, dt = 1 / 60) {
     const g = this.grabs.get(playerId);
     if (!g) return;
     const C = this.carry;
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    _v.set(feet.x + fx * C.ahead, feet.y + C.up, feet.z + fz * C.ahead);
+    const at = (y) => _v.set(feet.x - Math.sin(y) * C.ahead, feet.y + C.up, feet.z - Math.cos(y) * C.ahead);
     g.player = { x: feet.x, y: feet.y, z: feet.z };
-    if (!g.carrying && this.anchorWorld(g, _p).distanceTo(_v) < C.engage) this.startCarry(g);
-    if (g.carrying) { g.target.copy(_v); if (handVel) g.handVel.set(handVel.x, handVel.y, handVel.z); }
-    else this.setHand(playerId, origin, dir, handVel);
+    if (!g.carrying && this.anchorWorld(g, _p).distanceTo(at(yaw)) < C.engage) {
+      this.startCarry(g);
+      const a = this.anchorWorld(g, _p); g.carryYaw = Math.atan2(-(a.x - feet.x), -(a.z - feet.z)); // start from where it is
+    }
+    if (!g.carrying) { this.setHand(playerId, origin, dir, handVel); return; }
+    // Swing the carry point toward the facing at turnRate, the short way round.
+    let d = yaw - g.carryYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    g.carryYaw += Math.sign(d) * Math.min(Math.abs(d), C.turnRate * dt);
+    // Never push it into a wall: cast from the player's chest toward the carry point and stop short of anything fixed.
+    const pitch = Math.asin(Math.max(-1, Math.min(1, dir.y))), [h0, h1] = C.heavePitch;
+    const heave = C.heave * Math.max(0, Math.min(1, (pitch - h0) / (h1 - h0)));
+    const fx = -Math.sin(g.carryYaw), fz = -Math.cos(g.carryYaw), oy = feet.y + C.up + heave;
+    const hit = this.world.castRay(new RAPIER.Ray({ x: feet.x, y: oy, z: feet.z }, { x: fx, y: 0, z: fz }), C.ahead + C.wallGap, true,
+      RAPIER.QueryFilterFlags.ONLY_FIXED);
+    const reach = hit ? Math.max(0.15, Math.min(C.ahead, hit.timeOfImpact - C.wallGap)) : C.ahead;
+    g.target.set(feet.x + fx * reach, oy, feet.z + fz * reach);
+    if (handVel) g.handVel.set(handVel.x, handVel.y, handVel.z);
   }
 
   /** Switch a grab to carrying: re-anchor at the chest. */
@@ -220,7 +237,12 @@ export class BodySystem {
       if (d >= min) continue;
       // Out the shortest way (or straight ahead of the player if right on top of them).
       const nx = d > 1e-4 ? dx / d : 0, nz = d > 1e-4 ? dz / d : 1;
-      p.rb.setTranslation({ x: P.x + nx * min, y: t.y, z: P.z + nz * min }, true);
+      // ...but never through a wall or fence: stop the push at anything fixed (squeezed against a wall, it stays put).
+      let push = min - d;
+      const hit = this.world.castRay(new RAPIER.Ray(t, { x: nx, y: 0, z: nz }), push + p.radius, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+      if (hit) push = Math.max(0, hit.timeOfImpact - p.radius);
+      if (push <= 1e-4) continue;
+      p.rb.setTranslation({ x: t.x + nx * push, y: t.y, z: t.z + nz * push }, true);
       const v = p.rb.linvel(), vn = v.x * nx + v.z * nz;
       if (vn < 0) p.rb.setLinvel({ x: v.x - vn * nx, y: v.y, z: v.z - vn * nz }, true);
       this.stats.keptOff = (this.stats.keptOff || 0) + 1;
