@@ -7,6 +7,8 @@ extends Node3D
 ##   --yard            jump straight into the solo physics test yard
 ##   --lookdev         open the solo look-dev night plot (with --boot-check: check it loads, then quit)
 ##   --lookdev-ots     the same, starting in the over-the-shoulder camera (V switches)
+##   --gym-perf        open the night-plot performance gym (VR budget readout, stereo sim, toggles)
+##                     (+ --perf-report=DIR: measure in stereo sim, save a table + screenshots, quit)
 ##   --view=plot       captures: hold a high three-quarter camera over the test plot
 ##   --map=plot|churchyard  where Host / Play solo put the crew (default: plot; --bot/--smoke default to churchyard)
 ##   --bot             drive your own player automatically (walk to a grave, dig)
@@ -328,6 +330,11 @@ func _build_menu() -> void:
 	lookdev_btn.pressed.connect(_open_lookdev)
 	_menu.add_child(lookdev_btn)
 
+	var perf_btn := Button.new()
+	perf_btn.text = "Gym: night plot performance"
+	perf_btn.pressed.connect(_open_perf_gym)
+	_menu.add_child(perf_btn)
+
 	var yard_btn := Button.new()
 	yard_btn.text = "Physics test yard (solo)"
 	yard_btn.pressed.connect(_open_test_yard)
@@ -493,6 +500,11 @@ func _open_lookdev() -> void:
 	get_tree().change_scene_to_file("res://scenes/lookdev_plot.tscn")
 
 
+## The night-plot performance gym (#102): the look-dev plot with the VR budget readout.
+func _open_perf_gym() -> void:
+	get_tree().change_scene_to_file("res://scenes/perf_gym.tscn")
+
+
 func _open_test_yard() -> void:
 	get_tree().change_scene_to_file("res://scenes/test_yard.tscn")
 
@@ -537,6 +549,9 @@ func _handle_cmdline() -> void:
 		if a.begins_with("--capture-code="):
 			var code := a.get_slice("=", 1)
 			Net.session_started.connect(func(_h): Net.join_code = code; _refresh_code_panel.call_deferred(), CONNECT_DEFERRED)
+	if args.has("--gym-perf"):
+		_open_perf_gym.call_deferred()
+		return
 	if args.has("--lookdev") or args.has("--lookdev-ots"): # the look-dev plot runs its own --boot-check
 		_open_lookdev.call_deferred()
 		return
@@ -716,15 +731,15 @@ func _update_man_down(me: Node3D) -> void:
 	var who: String = mate.display_name()
 	var torso: Vector3 = mate.ragdoll_torso()
 	if me.dragging and best < 3.0:
-		_goal.text = "Keep holding E: drag %s to the wagon by the gate (%d m)" % [who, flat.call(torso, ChurchyardMap.WAGON)]
+		_goal.text = "Keep holding E: carry %s to the wagon by the gate (%d m)" % [who, flat.call(torso, ChurchyardMap.WAGON)]
 	elif best <= Churchyard.DRAG_REACH:
 		_goal.text = "%s is down! Hold E to grab them" % who
 	else:
-		_goal.text = "%s is down! Get to them (%d m) and drag them to the wagon" % [who, flat.call(torso, me.global_position)]
+		_goal.text = "%s is down! Get to them (%d m) and carry them to the wagon" % [who, flat.call(torso, me.global_position)]
 
 
 ## First night prompts, worked out from replicated state (so they're right for every player):
-## walk to the boss's grave -> dig -> pry the lid -> grab the body -> drag it to the wagon.
+## walk to the boss's grave -> dig -> pry the lid -> grab the body -> carry it to the wagon.
 func _update_first_night(me: Node3D, delta: float) -> void:
 	var on_yard := absf(me.global_position.x) < 100.0 and absf(me.global_position.z) < 75.0 # inside the churchyard walls
 	var banked: int = _yard.banked_count()
@@ -749,7 +764,7 @@ func _update_first_night(me: Node3D, delta: float) -> void:
 	elif me.dragging:
 		var held: int = _yard.body_near(me.global_position, 3.0)
 		var bp: Vector3 = _yard.body_position(held) if held >= 0 else me.global_position
-		_goal.text = "Keep holding E and drag it to the wagon by the gate (%d m)" % roundi(flat.call(bp, wagon))
+		_goal.text = "Keep holding E and carry it to the wagon by the gate (%d m)" % roundi(flat.call(bp, wagon))
 	elif _yard.bodies.size() > 0:
 		var near: int = _yard.body_near(me.global_position)
 		var any: int = near if near >= 0 else int(_yard.bodies.keys()[0])

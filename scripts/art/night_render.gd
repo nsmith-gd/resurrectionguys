@@ -110,6 +110,68 @@ static func soften_moon(moon: DirectionalLight3D) -> void:
 	moon.directional_shadow_max_distance = 45.0
 
 
+## Quality presets (#104). "high" is the look-dev pass above. "vr" keeps the look (the 8-colour
+## palette and pixel textures, cold moon against the warm lantern pool, every material) and only
+## drops or swaps what costs most when the plot is drawn twice, once per eye:
+##   glow            off: a full-screen blur chain per eye. The lantern's haze billboard is a
+##                   little stronger instead, so the glass still reads as glowing.
+##   lantern shadow  off: an omni light's shadow is six extra depth renders per frame (per eye
+##                   pass on the Compatibility renderer). The pool keeps its shape from the
+##                   light's own range and falloff; the contact strips stay baked in.
+##   moon shadow     one 2048 map over 30 m instead of two 4096 splits over 45 m, cheapest
+##                   soft filter, no blur.
+##   fog             plain depth fog: no height-fog term, a touch denser to keep the mist.
+## Nothing here adds or removes a light: the plot's lights stay the Moon and the LanternLight.
+const PRESETS := ["high", "vr"]
+const PRESET_NAMES := {"high": "High", "vr": "VR"}
+const HAZE_ALPHA := {"high": 0.3, "vr": 0.42}
+static var preset := "high"
+const VR_BRIGHTNESS := 1.03
+const VR_CONTRAST := 1.04
+const VR_SATURATION := 1.05
+
+
+## The preset after `p` (wraps): what Q cycles to.
+static func next_preset(p: String) -> String:
+	return PRESETS[(PRESETS.find(p) + 1) % PRESETS.size()]
+
+
+## Applies preset `p` to the plot's render pass. `viewports` are those that draw the plot (the
+## root window, and the stereo-sim eyes), whose positional shadow atlas follows the lantern.
+static func apply_preset(p: String, e: Environment, moon: DirectionalLight3D, lantern: OmniLight3D, viewports: Array = []) -> void:
+	if not PRESETS.has(p):
+		push_warning("[NightRender] unknown preset '%s', using high" % p)
+		p = "high"
+	preset = p
+	var vr := p == "vr"
+	if e:
+		e.glow_enabled = not vr
+		e.fog_density = 0.026 if vr else 0.02
+		e.fog_height_density = 0.0 if vr else 0.25
+		# Soft-light glow also deepens the darks and lifts the lights a little; without it the
+		# frame goes flat. A colour adjustment (folded into the tonemap pass) puts that back.
+		e.adjustment_enabled = vr
+		e.adjustment_brightness = VR_BRIGHTNESS
+		e.adjustment_contrast = VR_CONTRAST
+		e.adjustment_saturation = VR_SATURATION
+	if moon:
+		soften_moon(moon)
+		if vr:
+			moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			moon.directional_shadow_max_distance = 30.0
+			moon.shadow_blur = 1.0
+	RenderingServer.directional_shadow_atlas_set_size(2048 if vr else 4096, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if vr else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.positional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if vr else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	if lantern:
+		lantern.shadow_enabled = not vr
+	for v in viewports:
+		if v is Viewport:
+			(v as Viewport).positional_shadow_atlas_size = 1024 if vr else 4096
+
+
 ## A warm haze billboard round the lantern glass (child of `at`).
 static func lantern_haze(at: Node3D, radius: float) -> MeshInstance3D:
 	var g := Gradient.new()

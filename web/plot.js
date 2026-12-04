@@ -568,6 +568,43 @@ if (!NIGHT && dig) {
   const { setupThreats } = await import('./game/threats.js');
   threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch') });
 }
+// ---------- fight back (#98): right-click or F swings the shovel at whatever's in front of you ----------
+// A greybox shovel held at the hip; a swing sweeps it right-to-left across the view in 0.35 s. Drawn in the world at
+// your eye, so it shows in first person and over the shoulder alike. The hit itself is host-side (threats.swing).
+const SWING_TIME = 0.35;
+const shovelRig = new THREE.Group(), shovelArm = new THREE.Group();
+{
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 1.0), M.wood); shaft.position.z = -0.5;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.3), M.iron); blade.position.z = -1.12;
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), M.wood); grip.position.z = 0.02;
+  for (const m of [shaft, blade, grip]) { m.castShadow = true; shovelArm.add(m); }
+  shovelArm.position.set(0.28, -0.42, 0); // from the hip
+  shovelRig.add(shovelArm); shovelRig.visible = false; scene.add(shovelRig);
+}
+let swingT = -1;
+const swingPromptEl = document.getElementById('swingprompt');
+function swingShovel() {
+  if (!threats || !playing || player.downed) return;
+  const r = threats.swing(player);
+  if (r) swingT = 0;
+}
+function updateShovel(dt) {
+  if (swingPromptEl) {
+    const up = !!threats && threats.monsterUp && !player.downed;
+    swingPromptEl.hidden = !up;
+    if (up) swingPromptEl.classList.toggle('cool', !threats.swingReady);
+  }
+  if (swingT < 0) { shovelRig.visible = false; return; }
+  swingT += dt;
+  const k = Math.min(1, swingT / SWING_TIME);
+  shovelRig.visible = true;
+  shovelRig.position.set(player.pos.x, player.pos.y + BODY.eye, player.pos.z);
+  shovelRig.rotation.set(0, player.yaw, 0);
+  // sweep: from the right (-45°) across to the left (+45°), blade tipped down a little
+  shovelArm.rotation.set(-0.2, -0.8 + 1.6 * (1 - (1 - k) * (1 - k)), 0, 'YXZ');
+  if (swingT > SWING_TIME + 0.12) swingT = -1;
+}
+
 // The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
 // file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the
 // who's-winning table, and ?audiodebug to open the table on load.
@@ -597,6 +634,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && !e.repeat) setCam(camMode === 'fp' ? 'ots' : 'fp');
   if (e.code === 'KeyP' && !e.repeat) photo();
   if (e.code === 'KeyR' && !e.repeat) digAgain();
+  if (e.code === 'KeyF' && !e.repeat) swingShovel();
   if (e.code === 'KeyM' && !e.repeat && nightMix) { nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); }
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
@@ -609,7 +647,12 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === renderer.domElement) digClick(); });
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  if (e.button === 0) digClick();
+  else if (e.button === 2) swingShovel();
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 let playing = false; // the night (and its stand-in threats) starts on the first click into the game
 renderer.domElement.addEventListener('click', () => { playing = true; renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
@@ -854,6 +897,7 @@ function frame(now) {
   haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digTiming?.update(frameDt); updateHaulHud();
   digEvents();
   if (playing) threats?.tick(frameDt);
+  updateShovel(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
   updateAudioLine();
@@ -871,5 +915,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
