@@ -82,8 +82,7 @@ const serve = () => new Promise((res) => {
   }
   // Space with no direction is still a plain jump (no climb out).
   await page.evaluate((P) => { rg.player.mantle = null; rg.player.pos.set(P.cx, -P.depth, P.cz); rg.player.vel.set(0, 0, 0); rg.player.grounded = true; }, P);
-  // Hold Space until the jump starts (up to 2 s), as a player does: a short tap can fall between two frames on a slow
-  // software-rendered CI run, where one frame can take longer than 150 ms.
+  // Hold Space until it leaves the floor (a quick press can fall between two frames on a slow runner), then let go.
   await page.waitForTimeout(100); await page.keyboard.down('Space');
   const rose = await page.waitForFunction((P) => rg.player.pos.y > -P.depth + 0.1, P, { timeout: 2000, polling: 16 }).then(() => true, () => false);
   await page.keyboard.up('Space');
