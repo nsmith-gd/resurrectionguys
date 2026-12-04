@@ -784,7 +784,7 @@ function eyeRay() {
   const dir = new THREE.Vector3(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
   const head = new THREE.Vector3(p.x, p.y + BODY.eye, p.z);
   const origin = camera.position.clone().addScaledVector(dir, Math.max(0, head.sub(camera.position).dot(dir)));
-  return { origin, dir, vel: player.vel };
+  return { origin, dir, vel: player.vel, feet: player.pos, yaw: player.yaw };
 }
 const deliveredEl = document.getElementById('delivered'), crossEl = document.getElementById('cross');
 // R or the "Dig again" button (shown once the body is in the wagon): put the grave, lid and body

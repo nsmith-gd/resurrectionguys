@@ -95,6 +95,7 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
     get buried() { return buried && body.locked && !body.delivered; },
     get state() { return delivery.state; },
     isDragging: () => system.isDragging(ME),
+    isCarrying: () => system.isCarrying(ME),
     isDigging: () => !!dig?.state.digging,
     get wantGrab() { return wantGrab; },
     setGrab(v) { wantGrab = v; },
@@ -115,7 +116,12 @@ export async function setupBodies({ scene, layout, blockers, materials, dom, dig
       if (atGrave) { /* the mouse is for the shovel here */ }
       else if (wantGrab && !dragging) system.tryGrab(ME, eye.origin, eye.dir);
       else if (!wantGrab && dragging) system.release(ME);
-      if (system.isDragging(ME)) system.setHand(ME, eye.origin, eye.dir, eye.vel);
+      // Carry (#71): with the player's feet and facing, a body that's up and near hangs from its chest in front of
+      // them (CARRY_PARAMS in bodySystem.js); until then (in the grave, hauling it up the wall) it's the eye-ray drag.
+      if (system.isDragging(ME)) {
+        if (eye.feet) system.setCarry(ME, eye.origin, eye.dir, eye.vel, eye.feet, eye.yaw);
+        else system.setHand(ME, eye.origin, eye.dir, eye.vel);
+      }
       system.preStep(DT);
       world.step();
       system.postStep(DT);
