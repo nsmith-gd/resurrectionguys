@@ -16,9 +16,18 @@ else SHA="${RG_BUILD_SHA:-nogit}"; SHA="${SHA:0:7}"; echo "Note: no git checkout
 NAME="ResurrectionGuys-$VERSION-$SHA"; [ "$CONFIG" = Development ] && NAME="$NAME-dev"
 step "Building $NAME ($CONFIG)"
 step "Copying the browser game (index.html) into builds"
-rm -rf builds/web && cp index.html swatches.html builds/ && cp -r web builds/web
+rm -rf builds/web builds/assets builds/gyms && cp index.html swatches.html builds/ && cp -r web builds/web && cp -r gyms builds/gyms
+# The sounds: only the .ogg files under assets/audio (not Godot's .import sidecars), same folders.
+: > builds/.gdignore  # keep Godot's import step out of builds/ (it would add .import files beside the copies)
+mkdir -p builds/assets/audio && (cd assets/audio && find . -name '*.ogg' | tar -cf - -T -) | (cd builds/assets/audio && tar -xf -)
 printf "window.RG_BUILD = { version: '%s', sha: '%s', built: '%s' };\n" "$VERSION" "$SHA" "$(date -u +%FT%TZ)" > builds/build-info.js
-for f in index.html build-info.js web/plot.js web/vendor/three.module.min.js web/vendor/rapier.es.js; do [ -f "builds/$f" ] || fail "browser game file missing from builds: $f"; done
+for f in index.html build-info.js web/plot.js web/vendor/three.module.min.js web/vendor/rapier.es.js gyms/audio.html; do [ -f "builds/$f" ] || fail "browser game file missing from builds: $f"; done
+# Every sound the game loads (web/game/nightMix.js FILES, web/audio.js FILES and HORSE) must be in the build, by name.
+HORSE_DIR="$(grep -oE 'assets/audio/tier[0-9]+/\$\{n\}' web/audio.js | head -n1 | cut -d/ -f3)"
+SOUNDS="$( { grep -ohE "tier[0-9]+/[A-Za-z0-9_]+\.ogg" web/game/nightMix.js web/audio.js
+  sed -n '/^const HORSE = \[/,/;/p' web/audio.js | grep -oE "'[A-Za-z0-9_]+'" | tr -d "'" | sed "s|^|$HORSE_DIR/|; s|\$|.ogg|"; } | sort -u)"
+[ -n "$HORSE_DIR" ] && [ "$(echo "$SOUNDS" | wc -l)" -ge 20 ] || fail "could not read the sound lists in web/game/nightMix.js and web/audio.js"
+for f in $SOUNDS; do [ -f "builds/assets/audio/$f" ] || fail "sound missing from builds: assets/audio/$f (listed in web/game/nightMix.js or web/audio.js)"; done
 tools/get_godot.sh --templates >> "$LOG" 2>&1 || fail "could not fetch Godot or its export templates"
 OUT="$ROOT/builds/$NAME"; rm -rf "$OUT"; mkdir -p "$OUT"
 trap 'rm -f "$ROOT/build_info.json"' EXIT
