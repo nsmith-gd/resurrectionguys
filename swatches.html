@@ -25,16 +25,16 @@
   table { width: 100%; border-collapse: collapse; }
   th { font-weight: normal; text-align: left; color: var(--moon); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; }
   td { padding: 6px 8px; vertical-align: middle; border-top: 1px solid #ffffff1a; }
-  td canvas { display: block; width: 150px; height: 150px; image-rendering: pixelated; }
+  td canvas, td img { display: block; width: 150px; height: 150px; } td img.px { image-rendering: pixelated; }
   td.name b { display: block; font-size: 16px; } td.name span { font-size: 12px; opacity: .75; }
   .note { font-size: 12px; opacity: .7; margin-top: 8px; }
-  @media (max-width: 760px) { td canvas { width: 72px; height: 72px; } }
+  @media (max-width: 760px) { td canvas, td img { width: 72px; height: 72px; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./web/vendor/three.module.min.js" } }</script>
 </head>
 <body>
 <h1>Resurrection Guys: night palette</h1>
-<p class="sub">L0 look dev. <span class="count" id="count"></span> &middot; values are lightness 0 (black) to 100 (white), as the colour reads when lit by moonlight only or lantern only.</p>
+<p class="sub">Swatch sheet v2 (#90): painterly pixel-art textures (#81), rendered in the look-dev plot's own moonlight and lantern pool. <span class="count" id="count"></span> &middot; values are lightness 0 (black) to 100 (white), as the colour reads when lit by moonlight only or lantern only.</p>
 <p><button id="grey">Greyscale: off (G)</button></p>
 
 <h2>Palette</h2>
@@ -42,10 +42,14 @@
 
 <h2>Materials</h2>
 <table>
-  <thead><tr><th>Material</th><th>Flat swatch</th><th>Surface cue</th><th>Moonlight only</th><th>Lantern only</th></tr></thead>
+  <thead><tr><th>Material</th><th>Pixel texture</th><th>Under moonlight</th><th>Under the lantern</th></tr></thead>
   <tbody id="mats"></tbody>
 </table>
-<p class="note">Surface cues stay inside each material's own colour (a little lighter and darker), so the sheet still uses only the 8 palette colours. The material rows run dark to light: dirt, wood, stone, cloth. Turn on greyscale to check they stay apart.</p>
+<p class="note">Each texture is 32 pixels a metre, built from its palette colour on a 5-step ramp (cool shadows, warm highlights); the cubes are the in-scene swatch board, rendered by the game (main menu &rarr; Look-dev: night plot, west end of the wall). Turn on greyscale to check they stay apart.</p>
+
+<h2>Palette changes this cycle</h2>
+<table><thead><tr><th>Colour</th><th>Old</th><th>New</th></tr></thead><tbody id="changes"></tbody></table>
+<p class="note">No values changed: the lighting pass (#86) has not landed yet, so none of the eight needed a tweak.</p>
 
 <script type="module">
 import * as THREE from 'three';
@@ -72,59 +76,20 @@ for (const k of keys) {
     <div class="vals">${v('flat', flat)}${v('moon', m)}${v('lantern', l)}</div></div></div>`);
 }
 
-// ---- surface cue textures (64px, drawn only from the material's own colour) ----
-let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const shade = (h, f) => { const c = new THREE.Color(h); const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s, THREE.MathUtils.clamp(hsl.l * f, 0, 1)); return '#' + c.getHexString(); };
-function cueTexture(k) {
-  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'); const base = PALETTE[k].hex;
-  g.fillStyle = base; g.fillRect(0, 0, S, S);
-  if (k === 'DIRT') { // coarse noise: clods of slightly lighter/darker earth, a few dark pebbles
-    for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) { const f = 0.8 + rnd() * 0.4; g.fillStyle = shade(base, f); g.fillRect(x, y, 2 + (rnd() < .3 ? 2 : 0), 2); }
-    for (let i = 0; i < 14; i++) { g.fillStyle = shade(base, 0.6); g.fillRect(rnd() * S | 0, rnd() * S | 0, 3, 2); }
-  } else if (k === 'STONE') { // flat chips: irregular facets with a darker edge
-    for (let i = 0; i < 26; i++) {
-      const cx = rnd() * S, cy = rnd() * S, r = 4 + rnd() * 9; g.beginPath();
-      for (let a = 0; a < 5; a++) { const t = a / 5 * Math.PI * 2 + rnd() * .5, rr = r * (0.6 + rnd() * .5); g.lineTo(cx + Math.cos(t) * rr, cy + Math.sin(t) * rr); }
-      g.closePath(); g.fillStyle = shade(base, 0.9 + rnd() * 0.18); g.fill(); g.strokeStyle = shade(base, 0.78); g.lineWidth = 1; g.stroke();
-    }
-  } else if (k === 'WOOD') { // grain stripes running along the plank
-    for (let y = 0; y < S; y++) { const f = 0.88 + 0.12 * Math.sin(y * 0.55 + Math.sin(y * 0.13) * 2) + (rnd() - .5) * .05; g.fillStyle = shade(base, f); g.fillRect(0, y, S, 1); }
-    for (let i = 0; i < 3; i++) { const y = rnd() * S | 0; g.fillStyle = shade(base, 0.72); g.fillRect(0, y, S, 1); }
-    g.fillStyle = shade(base, 0.7); g.fillRect(40, 20, 4, 3); // a knot
-  } else if (k === 'CLOTH') { // soft weave: over/under threads
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const over = ((x >> 1) + (y >> 1)) % 2 === 0, edge = over ? (x % 2) : (y % 2);
-      g.fillStyle = shade(base, over ? (edge ? 0.95 : 1.02) : (edge ? 0.9 : 0.96)); g.fillRect(x, y, 1, 1);
-    }
-  }
-  return cv;
-}
-
-// ---- cubes: one offscreen renderer, copied into a canvas per cell ----
-const R = 150;
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(R, R, false);
-const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); cam.position.set(2.6, 2.0, 3.4); cam.lookAt(0, -0.05, 0);
-function cubeView(k, lightKey) {
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(hex('VOID'));
-  const tex = new THREE.CanvasTexture(cueTexture(k)); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshLambertMaterial({ map: tex }));
-  scene.add(cube);
-  if (lightKey === 'MOON') { const d = new THREE.DirectionalLight(hex('MOON'), 3.0); d.position.set(-1.5, 3, 2); scene.add(d); }
-  else { const p = new THREE.PointLight(hex('LANTERN'), 9, 0, 1.4); p.position.set(1.7, 1.2, 1.4); scene.add(p); }
-  renderer.render(scene, cam);
-  const out = document.createElement('canvas'); out.width = renderer.domElement.width; out.height = renderer.domElement.height;
-  out.getContext('2d').drawImage(renderer.domElement, 0, 0); return out;
-}
+// ---- materials: the board's pixel textures and cube renders (web/swatches, from --lookdev --swatches) ----
+const MATS = [['dirt', 'Grave dirt', 'DIRT'], ['turf', 'Turf', 'TURF'], ['wall', 'Boundary wall', 'STONE'],
+  ['stone', 'Headstone', 'STONE'], ['wood', 'Coffin wood', 'WOOD'], ['cloth', 'Shroud linen', 'CLOTH']];
 const tbody = document.getElementById('mats');
-for (const k of MATERIALS) {
-  const p = PALETTE[k], tr = document.createElement('tr');
-  tr.innerHTML = `<td class="name"><b>${p.name}</b><span>${p.hex} &middot; value moon ${Math.round(lit(p.hex, PALETTE.MOON.hex))}, lantern ${Math.round(lit(p.hex, PALETTE.LANTERN.hex))}</span></td>`;
-  const cell = (el) => { const td = document.createElement('td'); td.appendChild(el); tr.appendChild(td); };
-  const flat = document.createElement('canvas'); flat.width = flat.height = 8; const fg = flat.getContext('2d'); fg.fillStyle = p.hex; fg.fillRect(0, 0, 8, 8); cell(flat);
-  cell(cueTexture(k)); cell(cubeView(k, 'MOON')); cell(cubeView(k, 'LANTERN'));
+for (const [k, name, pk] of MATS) {
+  const p = PALETTE[pk], tr = document.createElement('tr');
+  tr.innerHTML = `<td class="name"><b>${name}</b><span>${p.hex}${k === 'wall' ? ' &times; 0.72' : ''} &middot; value moon ${Math.round(lit(p.hex, PALETTE.MOON.hex))}, lantern ${Math.round(lit(p.hex, PALETTE.LANTERN.hex))}</span></td>` +
+    `<td><img class="px" src="web/swatches/tex-${k}.png" alt="${name} texture"></td>` +
+    `<td><img src="web/swatches/cube-${k}-moon.png" alt="${name} under moonlight"></td>` +
+    `<td><img src="web/swatches/cube-${k}-lantern.png" alt="${name} under the lantern"></td>`;
   tbody.appendChild(tr);
 }
+const ch = document.getElementById('changes');
+for (const k of keys) ch.insertAdjacentHTML('beforeend', `<tr><td>${PALETTE[k].name}</td><td><code>${PALETTE[k].hex}</code></td><td><code>${PALETTE[k].hex}</code> (unchanged)</td></tr>`);
 
 // ---- greyscale toggle (button, G key, or ?grey=1) ----
 const btn = document.getElementById('grey');
