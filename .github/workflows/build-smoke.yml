@@ -164,6 +164,8 @@ jobs:
           node tests/haul-passes.test.cjs
       - name: First night sounds (index.html) - dig and lid cues, night bed, who's winning at 1:30 and 4:45
         run: node tests/night-mix.test.cjs
+      - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
+        run: node tests/cue-links.test.cjs
       - name: Summary
         if: always()
         run: |

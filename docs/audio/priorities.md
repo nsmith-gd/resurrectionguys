@@ -32,21 +32,24 @@ Ranks are numbered across the whole doc, so tiers interleave: see **Ranking rule
 
 ## Rank at a glance
 
-| Rank | Cue | Tier | Carry | Overlaps voice |
-|---|---|---|---|---|
-| 1 | Creature hunting | 1 | 30 m | **Yes** |
-| 2 | Spotted alarm | 2 | 60 m | Rule only (see Proximity voice) |
-| 3 | Creature rising | 1 | 40 m | no |
-| 4 | Coffin stirring | 1 | 8 m | **Yes** |
-| 5 | Watchman approaching | 2 | 35 m | **Yes** |
-| 6 | Crewmate down | 3 | 50 m (+ UI for the whole crew) | no |
-| 7 | Lid crack | 3 | 30 m | no |
-| 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers | **Yes** |
-| 9 | Rising night | 3 | UI / ambient, everywhere | no |
-| 10 | Churchyard night bed | 4 | bed everywhere; bell 80 m, horse 25 m | ducks under voice |
+| Rank | Cue | Tier | Carry | Overlaps voice | Hear it in the build |
+|---|---|---|---|---|---|
+| 1 | Creature hunting | 1 | 30 m | **Yes** | Crack the boss's grave's lid on the restless link; the creature trots at you 2 s later |
+| 2 | Spotted alarm | 2 | 60 m | Rule only (see Proximity voice) | Stand on the watchman's path in front of the gate until his lantern cone (9 m) finds you; key 2 |
+| 3 | Creature rising | 1 | 40 m | no | Dig the boss's grave out on the restless link and hold E on the coffin; key 1 |
+| 4 | Coffin stirring | 1 | 8 m | **Yes** | Dig the boss's grave past 50% on the restless link; key 4 |
+| 5 | Watchman approaching | 2 | 35 m | **Yes** | Stand on the patrol path at the north-east corner; always on |
+| 6 | Crewmate down | 3 | 50 m (+ UI for the whole crew) | no | Press 3 on the restless link, or let the creature catch you |
+| 7 | Lid crack | 3 | 30 m | no | Dig the marked grave out and hold E on the coffin (plain Play) |
+| 8 | Dig noise | 3 | 20 m (players), more for the watch with more diggers | **Yes** | Click in time at the marked grave to dig (plain Play) |
+| 9 | Rising night | 3 | UI / ambient, everywhere | no | Not in the Play page yet: audio gym only |
+| 10 | Churchyard night bed | 4 | bed everywhere; bell 80 m, horse 25 m | ducks under voice | Always on from the first click (plain Play); horse at the wagon, bell from the tower |
 
 "Overlaps voice" means the crew will often be talking over this cue, or the cue and talking
 compete for the same listener. See **Proximity voice** below the tiers.
+
+"Hear it in the build" is the short version; **[In the build](#in-the-build)** at the end has the exact
+link for each cue, what to do once you're there, and its button in the audio gym.
 
 ---
 
@@ -347,21 +350,33 @@ Voice isn't in the table: it sits outside the ranking (see **Proximity voice**).
 
 ## In the build
 
-`index.html?audio&restless` opens the greybox churchyard with the night audio on and the boss's grave holding a creature, so every threat cue can be reached on the first grave. Click once to start the sound. A readout under the controls names the loudest cue playing right now, and how far you are from the knocking, the creature, the watchman and any downed crewman.
+Every ranked cue, the link that puts you where it plays in the Play page (`index.html`), what to do
+once you're there, and the button that plays it on its own in the audio gym (`gyms/audio.html`).
+Click once on the start screen to start the sound. **Restless link** means `&audio&restless`: the night
+threat sounds are on and the boss's grave (the marked grave, 13.5 m north of the gate) holds a creature;
+the watchman and the creature are still stand-ins there (a grey post with an orange lantern, a green post)
+until the real ones reach the Play page. `&dig=fast` makes each stroke throw out much more dirt, so the grave is dug in a few clicks and every
+cue is a short walk from the link. Digging is the timing minigame (#67): click when the sliding marker
+is in the gold zone. The same list, with each cue's sound file and licence, is on the shelf as one card
+per cue (`.ballast/media/t94/`). Checked by `tests/cue-links.test.cjs`, which opens every link, does what
+the table says and checks the cue plays.
 
-| Rank | Cue | Where it plays now | How to reach it |
-|---|---|---|---|
-| 1 | Creature hunting | On the chaser, from the boss's grave toward you | Pry the boss's grave's lid; it comes for you. Faster within 10 m |
-| 2 | Spotted alarm | On the watchman, on his patrol route; flat sting for you | Step in front of him (grey post with an orange lantern) within 9 m, or key 2 |
-| 3 | Creature rising | The boss's grave's coffin | Dig it out and hold E on the coffin to crack the lid, or key 1 |
-| 4 | Coffin stirring | Under the boss's grave | Dig it past halfway (hold left mouse), or key 4; lost 8 m away |
-| 5 | Watchman approaching | On the watchman, round his patrol route; hymn within 15 m | Always on; walk toward him |
-| 6 | Crewmate down | Thud and groan at your body; organ sting for everyone | Let the creature reach you, or key 3 |
-| 7 | Lid crack | The marked grave's coffin: squeal while you pry, crack-pop as the lid comes off | Dig the grave out, hold E on the coffin |
-| 8 | Dig noise | The marked grave: a shovel stroke every 1.3 s and breathing that builds the longer you dig, still panting for 5 s after | Hold left mouse at the marked grave |
-| 10 | Night bed | Everywhere; bell from the church tower north; horse at the wagon in the gate | Always on |
+| Rank | Cue | Build link | Hear it in the build | Audio gym |
+|---|---|---|---|---|
+| 1 | Creature hunting | `index.html?audio&restless&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | You start at the boss's grave. Dig it out (click in time with the marker; a few strokes on this link), hold E on the coffin. 2 s after the lid comes off the creature climbs out and trots at you with the wheeze-honk loop, faster within 10 m. | `gyms/audio.html?rank=1` · button **1 · Creature hunting** |
+| 2 | Spotted alarm | `index.html?audio&restless&pos=-4,6&yaw=1.5708&pitch=0` | You start on the watchman's path in front of the gate, facing west down it. Stay put: he walks east toward you and blows the whistle when his lantern cone (9 m) finds you. Key 2 fires it at once. | `gyms/audio.html?rank=2` · button **2 · Spotted alarm** |
+| 3 | Creature rising | `index.html?audio&restless&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave: dig it out (click in time with the marker), then hold E on the coffin until the lid comes off. Once dug, key 1 does the pry. | `gyms/audio.html?rank=3` · button **3 · Creature rising** |
+| 4 | Coffin stirring | `index.html?audio&restless&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave: dig past 50% (a couple of good strokes, clicking in time with the marker). The knocking comes up from under the grave until the lid is off; 8 m away it's gone. Key 4 jumps the dig past halfway. | `gyms/audio.html?rank=4` · button **4 · Coffin stirring** |
+| 5 | Watchman approaching | `index.html?audio&restless&pos=10.5,-11.5&yaw=3.1416&pitch=0` | You start on the patrol path at the north-east corner, facing south down the east side. Always on: his boots and creaking lantern grow as he comes round toward you, and his hymn starts within 15 m. | `gyms/audio.html?rank=5` · button **5 · Watchman approaching** |
+| 6 | Crewmate down | `index.html?audio&restless&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | At the boss's grave: press 3. You go down: thud and organ sting, then the groan repeats at your body for 8 s. Or crack the lid and let the creature reach you. | `gyms/audio.html?rank=6` · button **6 · Crewmate down** |
+| 7 | Lid crack | `index.html?dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35` | Plain Play page, at the marked grave: dig it out (click in time with the marker), then hold E on the coffin. The nails squeal while you pry; CRACK-POP as the lid comes off. | `gyms/audio.html?rank=7` · button **7 · Lid crack** |
+| 8 | Dig noise | `index.html?pos=1.6,-3&yaw=1.5708&pitch=-0.35` | Plain Play page, at the marked grave: click in time with the marker to dig. A shovel sound on every stroke and breathing that builds, still panting 5 s after you stop. | `gyms/audio.html?rank=8` · button **8 · Dig noise** |
+| 9 | Rising night | none yet | Not in the Play page: the game has no night clock yet. Its four stages (early, mid, late, dawn) play in the gym, alone or inside the mixer's moments. | `gyms/audio.html?rank=9` · button **9 · Rising night** |
+| 10 | Churchyard night bed | `index.html?at=wagon` | Plain Play page, always on from the first click: wind and owls everywhere, the bell tolls from the church tower (north) about once a minute. The link starts you at the wagon in the gate, where the horse snorts, shifts and sighs. | `gyms/audio.html?rank=10` · button **10 · Night bed** (wind, owls, bell, horse) |
+| — | Crew talking (voice) | none: gym only until #15 | Proximity voice isn't built yet (#15). The stand-in recording (`crew_talking_loop`) plays only in the gym. It sits outside the ranking: never ducked, ducks only the bed (see **Proximity voice**). | `gyms/audio.html?voice` · mixer box **Crew talking** |
 
-Until the real chaser, watchman, dig, lid and downed state are in `index.html`, sound-only stand-ins fire the same game events: a grey post with an orange lantern walks the patrol route, a green post is the creature, and keys 4 / 1 / 2 / 3 stand in for dig past halfway / pry the lid / spotted / go down. When the gameplay lands it fires those events itself and the stand-ins step aside. `index.html?audio` on its own is still the look-dev night plot from #50.
+The gym links mark the cue's button; browsers only start sound after a click, so the first click anywhere on
+the page plays it.
 
-**Plain `index.html` (#83):** the first night's own sounds play with no flags: Dig noise (8), Lid crack (7) and the night bed (10: wind and owls everywhere, the bell from the church tower, the horse at the wagon). They start on the first click. Each fades to silence at its carry distance and ducks by the audio gym's rules (gyms/audio.html). Key **M** opens a readout of every cue playing, with its rank, distance and live level, and highlights the winner: digging alone, Dig noise wins (the 1:30 row); prying while still out of breath from digging, Lid crack wins over Dig noise (the 4:45 row). `?mute` turns them off.
-
+`?mute` turns the Play page's sounds off. **M** in the Play page opens the "who's winning" readout: every cue
+playing, its rank, distance and live level, with the winner highlighted.
