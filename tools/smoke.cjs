@@ -35,6 +35,8 @@ if (!noBuild) {
   const win = process.platform === 'win32';
   const config = full ? 'Development' : 'Web';
   say(`== building (${win ? 'build.cmd' : './build.sh'} ${config})`);
+  // Start from an empty browser build, so files left over from an older build can't hide a missing one.
+  for (const f of ['index.html', 'build-info.js', 'web', 'assets', 'gyms']) fs.rmSync(path.join(BUILDS, f), { recursive: true, force: true });
   const r = win
     ? spawnSync('cmd', ['/c', 'build.cmd', config], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, CI: '1' } })
     : spawnSync('bash', ['build.sh', config], { cwd: ROOT, stdio: 'inherit' });
