@@ -97,6 +97,18 @@ Auditioned and not used (tier 4): 546759, 188288, 223640 (wind: too short, too q
 (church clocks: several strikes, bright), 628978, 531429 (snorts: quiet or eating noises), 400703, 400702
 (hooves and blows: farm hum behind), 475481 (harness: very quiet), 861234 (nicker: too short).
 
+## The churchyard space: outdoor reverb (#123)
+
+| File | Use | What it is | Source | Licence |
+|---|---|---|---|---|
+| none: made in code at startup (`web/churchyardSpace.js`, `makeImpulse`) | The one shared outdoor reverb every placed cue sends to (more near the church and the fence) | About 2 s of stereo noise decaying exponentially (−60 dB at 2 s), six sparse early reflections for the stone walls (11–71 ms), and the highs rolling off as it decays (7.5 kHz down to 0.7 kHz) | Synthesised in code (seeded, the same every load) | None needed: no third-party recording |
+
+A real CC0 outdoor impulse response can replace it later: load it into an AudioBuffer and pass it to the space's ConvolverNode in place of `makeImpulse`.
+
+## Old pass recordings (gym only, #123)
+
+`assets/audio/cycle4/` holds the cycle 4 versions of the 14 files the audio gym plays that the cycle 5 re-sourcing (#119, #120, #121) replaced, restored from git (`67b91b0^`), so the gym's Old pass can play them flat and dry next to the New pass. Their sources and licences are the cycle 4 rows in this file's history (all CC0). Godot skips the folder (`.gdignore`).
+
 ## Audition gym
 
 | File | Cue (rank) | What it is | Source (Freesound id, title, author) | Licence | Credit | Edit |

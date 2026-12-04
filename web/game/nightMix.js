@@ -12,7 +12,9 @@
 //   Night bed          rank 10 wind and owls everywhere, the bell from the church tower (80 m), the horse at the wagon (25 m)
 // The threat cues hang off game events (web/game/events.js), fired by the gameplay or its stand-in actors
 // (web/game/threats.js): dig:progress, lid:open, chaser:spawn/gone, watchman:spawn/spotted, crew:down/up.
-// Each cue fades to silence at its carry distance. Ducking is the audio gym's rule set (gyms/audio.html): the lowest
+// The churchyard space (#123, web/churchyardSpace.js): every placed cue pans in 3D (HRTF), falls off with the inverse
+// distance law, gets duller with distance (low-pass) and sends to one shared outdoor reverb, more near the church and
+// the fence. On top of that each cue fades to silence at its carry distance. Ducking is the audio gym's rule set (gyms/audio.html): the lowest
 // rank in earshot wins, the runner-up is pushed down to -3 dB, the rest to -6 dB (never cut; the downed groan never
 // below 0.6 so a downed mate can always be found); the night bed drops to 1/4 under tiers 1-2, 1/2 under tier 3.
 // Ducks drop in 0.08 s and come back over about 2 s.
@@ -21,6 +23,7 @@
 // "stand-in", never silence (#92); status() is the always-on audio line: running and how many files loaded.
 import { standIn } from './standIns.js';
 import { gameEvents } from './events.js';
+import { createSpace, spaceLayout } from '../churchyardSpace.js';
 
 const A = 'assets/audio/';
 export const CUES = [
@@ -86,16 +89,21 @@ export function duckFor(ranks) {
   return { of, winner, runner, bed };
 }
 
+// The space's refDistance per cue (m): big, loud sources keep their level further out.
+const SPACE_REF = { bell: 15, alarm: 6, horse: 4 };
+
 /**
  * @param camera listener (three camera)
  * @param pos { grave:[x,y,z], coffin:[x,y,z], tower:[x,y,z], wagon:[x,y,z] }
  * @param game () => { digging, strokes, auto, prying, lid (0..1), lidOn }
  * @param panel the readout element
+ * @param layout spaceLayout({ walls, church }) for the reverb send (default: a 30 x 30 m yard, the church at pos.tower)
  * @param bed false to leave the night bed to another layer
  * @param threats true: the threat cues too (creature, watchman, man down), driven by `events`
  */
-export function setupNightMix({ camera, pos, game, panel, bed = true, threats = true, events = gameEvents }) {
-  let ctx = null, started = false, master = null;
+export function setupNightMix({ camera, pos, game, panel, layout = null, bed = true, threats = true, events = gameEvents }) {
+  let ctx = null, started = false, master = null, space = null;
+  const yard = layout || spaceLayout({ walls: { hx: 15, hz: 15 }, church: pos.tower ? [pos.tower[0], pos.tower[2]] : null });
   const buf = {};
   const ch = {};
   const st = { digT: 0, digStop: -99, wasDigging: false, wasPrying: false, lidOn: true, nextStroke: 0, nextOwl: 0, nextBell: 0, nextHorse: 0, popUntil: 0, shown: false, winner: null, runner: null,
@@ -116,16 +124,18 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
   function setPos(p, [x, y, z]) { if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); }
   // at: a fixed [x,y,z], a function returning the cue's current place (or null when nobody is there), or null (everywhere).
   function channel(c, at) {
-    // sources -> [panner] -> distance gain -> duck gain -> analyser -> master;  flat sources (stings) -> duck gain
+    // sources -> [space: HRTF panner (inverse law) -> distance low-pass] -> carry fade (dist) -> duck -> analyser -> master
+    //                                                                            duck -> reverb send -> the shared reverb
+    // flat sources (stings) -> duck
     const dist = ctx.createGain(), duck = ctx.createGain(), an = ctx.createAnalyser(), flat = ctx.createGain();
     an.fftSize = 512; dist.connect(duck).connect(an).connect(master); flat.connect(duck);
     const follow = typeof at === 'function' ? at : null;
-    let input = dist, pan = null;
-    if (at) { // panning only: the distance roll-off is ours (dist), so the readout shows exactly what is applied
-      pan = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'linear', rolloffFactor: 0 });
-      setPos(pan, follow ? (follow() || [0, -99, 0]) : at); pan.connect(dist); input = pan;
-    }
-    ch[c.id] = { ...c, at: follow ? follow() : at, follow, input, pan, dist, duck, flat, an, busy: 0, loops: 0, d: 0, data: new Float32Array(an.fftSize) };
+    let input = dist, pan = null, sp = null;
+    if (at) {
+      sp = space.source({ pos: follow ? (follow() || [0, -99, 0]) : at, ref: SPACE_REF[c.id] });
+      sp.output.connect(dist); sp.tap(duck); input = sp.input; pan = sp.pan;
+    } else sp = space.flatSend(duck);
+    ch[c.id] = { ...c, at: follow ? follow() : at, follow, input, pan, sp, dist, duck, flat, an, busy: 0, loops: 0, d: 0, data: new Float32Array(an.fftSize) };
   }
   function play(id, b, { loop = false, gain = 1, rate = 1, flat = false } = {}) {
     if (!b) return null;
@@ -146,6 +156,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
     if (started) return; started = true;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    space = createSpace(ctx, { dest: master, layout: yard });
     const C = Object.fromEntries(CUES.map((c) => [c.id, c]));
     channel(C.lid, pos.coffin); channel(C.dig, pos.grave);
     if (bed) { channel(C.bed, null); channel(C.bell, pos.tower); channel(C.horse, pos.wagon); }
@@ -281,7 +292,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
     // ---- Night bed (10): owls at random around you, the bell every minute, the horse every few seconds ----
     if (bed) {
       if (now >= st.nextOwl && buf.owls.length) {
-        const a = Math.random() * Math.PI * 2; setPos(ch.bed.owlPan ||= (() => { const q = new PannerNode(ctx, { panningModel: 'equalpower', rolloffFactor: 0 }); q.connect(ch.bed.dist); return q; })(), [p.x + Math.cos(a) * 20, 8, p.z + Math.sin(a) * 20]);
+        const a = Math.random() * Math.PI * 2; setPos(ch.bed.owlPan ||= (() => { const q = space.panner({ rolloff: 0 }); q.connect(ch.bed.dist); return q; })(), [p.x + Math.cos(a) * 20, 8, p.z + Math.sin(a) * 20]);
         const b = pick(buf.owls), s = ctx.createBufferSource(), og = ctx.createGain(); og.gain.value = 0.5; s.buffer = b; s.connect(og).connect(ch.bed.owlPan); s.start();
         st.nextOwl = now + b.duration + rnd(MIX.owlGap);
       }
@@ -308,6 +319,7 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
     for (const c of Object.values(ch)) {
       c.d = c.follow && !c.at ? Infinity : c.at ? Math.hypot(p.x - c.at[0], p.y - c.at[1], p.z - c.at[2]) : 0;
       c.dist.gain.setTargetAtTime(distGain(c.d, c.carry), now, 0.03);
+      if (c.pan) c.sp.update(c.d, c.at || c.sp.pos, now);
       if (audible(c)) on.push(c.r);
     }
     const dk = duckFor(on);
@@ -332,10 +344,10 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
       c.an.getFloatTimeDomainData(c.data);
       let s = 0; for (const v of c.data) s += v * v;
       const rms = Math.sqrt(s / c.data.length);
-      const gain = c.dist.gain.value * c.duck.gain.value;
+      const gain = c.dist.gain.value * c.duck.gain.value, space = c.pan ? c.sp.level : 1, send = c.sp.sendLevel;
       const inRange = audible(c);
       const sub = (GROUPS[c.id] || []).some((g) => standIns.has(g));
-      out.push({ id: c.id, rank: c.r, name: c.name, standIn: sub, where: c.where, dist: c.at && Number.isFinite(c.d) ? c.d : c.follow ? null : c.at ? c.d : null, carry: c.carry, gain, duck: c.duck.gain.value, rms, inRange,
+      out.push({ id: c.id, rank: c.r, name: c.name, standIn: sub, where: c.where, dist: c.at && Number.isFinite(c.d) ? c.d : c.follow ? null : c.at ? c.d : null, carry: c.carry, gain, level: gain * space, space, send, cutoff: c.pan ? c.sp.cutoff : null, duck: c.duck.gain.value, rms, inRange,
         winner: inRange && c.r === st.winner, runner: inRange && c.r === st.runner });
     }
     return out.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id));
@@ -347,16 +359,17 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
     if (!ctx) { panel.innerHTML = '<div class="mh">Who\'s winning <span>M hide</span></div><div class="mn">Sound starts on your first click.</div>'; return; }
     const R = rows();
     const win = R.find((r) => r.winner);
-    let h = `<div class="mh">Who's winning: <b>${win ? `${win.name.replace(/:.*/, '')} (rank ${win.rank})` : 'nothing'}</b> <span>M hide</span></div><table>`;
-    h += '<tr><th>Rank</th><th>Cue playing</th><th>Where</th><th>Level</th><th></th></tr>';
+    let h = `<div class="mh">Who's winning: <b>${win ? `${win.name.replace(/:.*/, '')} (rank ${win.rank})` : 'nothing'}</b> <span>M hide</span></div>` +
+      `<div class="mn">Space: 3D (HRTF), farther = quieter and duller · reverb ${space.reverb ? 'on' : 'off'} (5 toggles it)</div><table>`;
+    h += '<tr><th>Rank</th><th>Cue playing</th><th>Where</th><th>Level</th><th>Muffle</th><th>Reverb</th><th></th></tr>';
     for (const r of R) {
       const meter = Math.max(0, Math.min(100, (60 + 20 * Math.log10(r.rms + 1e-9)) / 60 * 100));
       const d = r.dist === null ? (r.carry === Infinity ? 'everywhere' : 'flat (for you)') : r.inRange ? `${r.dist.toFixed(0)} m / ${r.carry} m` : `out of range (${r.carry} m)`;
       h += `<tr class="${r.winner ? 'win' : r.inRange ? '' : 'idle'}"><td>${r.rank}</td><td>${r.name}${r.standIn ? ' <i class="si">stand-in</i>' : ''}${r.winner ? ' <i>winner</i>' : r.runner && r.rank !== 10 ? ' <i class="ru">runner-up</i>' : ''}</td>` +
-        `<td>${d}</td><td class="n">${db(r.gain)}</td><td><div class="m"><i style="width:${meter.toFixed(0)}%"></i></div></td></tr>`;
+        `<td>${d}</td><td class="n">${db(r.level)}</td><td class="n">${r.cutoff ? (r.cutoff >= 10000 ? 'open' : (r.cutoff / 1000).toFixed(1) + ' kHz') : '-'}</td><td class="n">${r.send ? Math.round(r.send * 100) + '%' : 'off'}</td><td><div class="m"><i style="width:${meter.toFixed(0)}%"></i></div></td></tr>`;
     }
     panel.innerHTML = h + '</table><div class="mn">Lowest rank in earshot wins; runner-up −3 dB, the rest −6 dB; the night bed ¼ under tiers 1–2, ½ under tier 3.' +
-      (threats ? ' Debug keys while this is open: 1 lid off, 2 spotted, 3 go down, 4 dig past halfway.' : '') + '</div>';
+      (threats ? ' Debug keys while this is open: 1 lid off, 2 spotted, 3 go down, 4 dig past halfway, 5 reverb on/off.' : '') + '</div>';
   }
   function toggle(v = !st.shown) { st.shown = v; if (panel) panel.hidden = !v; draw(true); }
 
@@ -375,6 +388,9 @@ export function setupNightMix({ camera, pos, game, panel, bed = true, threats = 
 
   return {
     start, tick, toggle, rows, status, CUES, total,
+    get space() { return space; },
+    /** The shared reverb on/off (5 while the readout is open). */
+    setReverb(on) { space?.setReverb(on); draw(true); },
     dispose: () => offs.forEach((o) => o()),
     get shown() { return st.shown; },
     get state() {

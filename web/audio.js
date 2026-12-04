@@ -19,8 +19,10 @@
 //   Until the gameplay for a cue exists in index.html, sound-only stand-ins fire the same events: a stand-in
 //   watchman (grey post with an orange lantern) walks the patrol route and spots you in his cone, a stand-in
 //   chaser (green post) trots at you after the lid, and keys 1-4 do pry / spotted / go down / dig past halfway.
-// Carry distance = where a cue falls silent (linear roll-off).
+// Carry distance = where a cue falls silent (linear roll-off), on top of the churchyard space (#123,
+// web/churchyardSpace.js): HRTF panning, the inverse distance law, a distance low-pass and the shared outdoor reverb.
 import { gameEvents, graveOutcome } from './game/events.js';
+import { createSpace, spaceLayout } from './churchyardSpace.js';
 
 const FILES = {
   stirring: ['assets/audio/tier1/coffin_stirring.ogg'],
@@ -72,11 +74,26 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
   };
   const buses = {};
   const nodes = {};
+  let space = null;
+  const placed = new Set(); // every placed source: { pan, sp, fade, carry } (its carry fade and space follow the listener)
 
   function bus(name, parent) { const g = ctx.createGain(); g.connect(parent); buses[name] = g; return g; }
+  // A placed source: HRTF panner (inverse law) -> distance low-pass -> carry fade (silent at `carry`) -> wherever it is
+  // connected; the fade also sends to the shared reverb. Returns the panner, so callers connect / move / disconnect it.
   function panner(pos, carry) {
-    const p = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'linear', refDistance: 1, maxDistance: carry, rolloffFactor: 1 });
-    setPos(p, pos); return p;
+    const sp = space.source({ pos, ref: carry >= 80 ? 15 : carry >= 60 ? 6 : 3 }), fade = ctx.createGain();
+    sp.output.connect(fade); sp.tap(fade);
+    const p = sp.pan, rec = { pan: p, sp, fade, carry };
+    p.connect = (dest) => fade.connect(dest);
+    p.disconnect = () => { try { fade.disconnect(); } catch {} sp.dispose(); placed.delete(rec); };
+    placed.add(rec); return p;
+  }
+  function updatePlaced(lp, now) {
+    for (const r of placed) {
+      const q = [r.pan.positionX.value, r.pan.positionY.value, r.pan.positionZ.value], d = Math.hypot(lp.x - q[0], lp.y - q[1], lp.z - q[2]);
+      r.fade.gain.setTargetAtTime(Math.max(0, 1 - Math.max(0, d - 1) / Math.max(1e-3, r.carry - 1)), now, 0.03);
+      r.sp.update(d, q, now);
+    }
   }
   function setPos(p, [x, y, z]) {
     if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
@@ -253,6 +270,8 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     if (started) return; started = true;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination); buses.master = master;
+    // The yard's stone for the reverb send: the plot's wall rectangle and the church (west of the plot, #113).
+    space = createSpace(ctx, { dest: master, layout: layout.SPACE || spaceLayout({ walls: { hx: PLOT.w / 2, hz: PLOT.d / 2 }, church: night ? [-17, -3] : [POS.tower[0], POS.tower[2]] }) });
     for (const b of ['bed', 'stirring', 'watch', 'world', 'down', 'hunt', 'ui']) bus(b, master);
     const names = Object.keys(FILES);
     const bufs = await Promise.all(names.map(load));
@@ -299,6 +318,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = u.x; L.upY.value = u.y; L.upZ.value = u.z;
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
     tickStandIns(dt, now);
+    updatePlaced(p, now);
     const w = st.watch;
     if (night && !w.real) { // night plot: walks north->south, pauses out of earshot, then starts again from the north
       if (w.walking) {
@@ -346,7 +366,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
       const chaseTxt = !st.chasers.size ? '' : ` · creature ${nearest < CARRY.hunting ? nearest.toFixed(0) + ' m' + (nearest < CARRY.huntFast ? ', faster' : '') : 'out of earshot'}`;
       const downTxt = !st.downed.size ? '' : ` · man down ${nearDown.toFixed(0)} m`;
       const keysTxt = night ? 'keys 1 rising, 2 alarm, 3 down' : 'keys 4 dig past halfway, 1 pry the lid, 2 spotted, 3 go down';
-      hudEl.textContent = `Audio on · loudest now: ${CUE_NAME[st.winning]} (rank ${RANK[st.winning]}) · knocking ${knockTxt}${chaseTxt} · watchman ${watchTxt}${downTxt} · bell in ${Math.max(0, st.nextBell - now).toFixed(0)} s · ${keysTxt}` +
+      hudEl.textContent = `Audio on (3D, reverb ${space.reverb ? 'on' : 'off'}) · loudest now: ${CUE_NAME[st.winning]} (rank ${RANK[st.winning]}) · knocking ${knockTxt}${chaseTxt} · watchman ${watchTxt}${downTxt} · bell in ${Math.max(0, st.nextBell - now).toFixed(0)} s · ${keysTxt}` +
         (stand.length ? ` · stand-in sounds: ${stand.join(', ')}` : '') + (performance.now() < flashUntil ? ` · ▶ ${flashText}` : '');
     }
   }
@@ -355,6 +375,7 @@ export function setupAudio({ camera, layout, hudEl, night = true, events = gameE
     start, tick, events, POS, PATH, PATROL, STAND_IN,
     trigger: (n) => (started && ctx && triggers[n] ? triggers[n]() !== false : false),
     dispose: () => offs.forEach((o) => o()),
-    get state() { return { ...st, ctx: !!ctx }; }, _debug: { buses, nodes, get ctx() { return ctx; } },
+    get state() { return { ...st, ctx: !!ctx }; }, _debug: { buses, nodes, placed, get ctx() { return ctx; } },
+    get space() { return space; }, setReverb: (on) => space?.setReverb(on),
   };
 }
