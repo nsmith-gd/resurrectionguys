@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 116, change: 'Three full 20-grave churchyard layouts at night, walkable: A tight rows round the church, B an old yard on a slope with yews and bare trees, C a walled square with a lychgate and the wagon out on the lane. Open the night plot (?night) and click the layout buttons at the bottom left (Esc frees the mouse), or open ?night&layout=a, b or c. Keys 1-4 jump to the stills.',
+    note: 'More of the yard itself: three layout options to choose from.' },
   { ticket: 96, change: 'Digging is a roulette wheel: click at the marked grave to spin it, and the dirt comes out while it spins (about 7 s). Where it stops is what\'s in the coffin: Body, Loot (+1 bonus), Empty, or a punishment (Chaser, Clinger, Mimic). Click again while it spins to nudge it to a stop sooner.',
     note: 'Roulette dig wheel: the spin digs the grave and its landing decides the coffin.' },
   { ticket: 100, change: 'New monster, the Clinger: a grave can hold a small hunched thing that leaps onto your back. While it clings you walk at half speed, your steering drifts, you drop any body and it drains you (20 s and you\'re down). Mash Space, swing the shovel (right-click or F), or back hard into a headstone or wall to get it off; it comes back after 8 s unless you\'re in the wagon light. See it with ?wheel=clinger.',

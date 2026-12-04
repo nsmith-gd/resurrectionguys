@@ -13,9 +13,10 @@ import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
+import { LAYOUT, buildLayout, terrainHeight, distances } from './layouts.js';
 
 const params = new URLSearchParams(location.search);
-export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
+export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || !!LAYOUT || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
 // The yard's marked grave is dug in play (#62): hold left mouse at it. ?dug starts it dug out with the lid off,
 // ?dig=fast digs it in about 3 s. The night plot's grave is simply open.
 const DUG = !NIGHT && params.has('dug');
@@ -28,18 +29,20 @@ const BODY = { radius: 0.28, height: 1.8, eye: 1.64, shoulder: 1.45 };
 const MOVE = { walk: 3.2, sprint: 5.8, accelGround: 28, accelAir: 5, gravity: 20, jump: 5.4 };
 // Reference plot, all in metres. +X runs from the grave toward the wagon; the wall is the -Z edge.
 // Greybox yard: the gate is in the middle of the south (+Z) fence, the marked grave 13.5 m north of the spawn.
-const PLOT = NIGHT ? { w: 14, d: 10 } : { w: 30, d: 30 };
+// ?layout=a|b|c (#116): one of three full 20-grave churchyard layouts in the night look (web/layouts.js).
+const PLOT = LAYOUT ? LAYOUT.plot : NIGHT ? { w: 14, d: 10 } : { w: 30, d: 30 };
 // The marked grave: one body-length long, shoulder-deep on the crew body; lies along X, head to the west.
-const GRAVE = { length: 1.9, width: 0.8, depth: BODY.shoulder, cx: NIGHT ? -3.2 : 0, cz: NIGHT ? 0.3 : -3, rim: 0.16 };
+const GRAVE = { length: 1.9, width: 0.8, depth: BODY.shoulder, cx: LAYOUT ? LAYOUT.grave.cx : NIGHT ? -3.2 : 0, cz: LAYOUT ? LAYOUT.grave.cz : NIGHT ? 0.3 : -3, rim: 0.16 };
 // Walk from the grave's foot (east end) to the wagon's near side: about two graves' walk.
 export const WAGON_WALK = 6.0;
 const WAGON = { bedW: 1.4, bedL: 2.4, bedH: 0.95, cz: -0.5 };
 WAGON.cx = GRAVE.cx + GRAVE.length / 2 + WAGON_WALK + WAGON.bedW / 2;
 if (!NIGHT) Object.assign(WAGON, { cx: 0, cz: PLOT.d / 2 - 0.6 - WAGON.bedL / 2 }); // just inside the gate, shafts out through it
+if (LAYOUT) Object.assign(WAGON, LAYOUT.wagon); // the wagon spot, outside the gate
 const GATE = { hw: 1.1 };                     // half-width of the gate gap in the south fence (yard)
 // Closed graves in the yard (x, z of the grave's centre; headstone at the west end). Row 1 has a gap for the marked grave.
 const YARD_GRAVES = NIGHT ? [] : [[-10, GRAVE.cz], [-5, GRAVE.cz], [5, GRAVE.cz], [10, GRAVE.cz], [-7.5, GRAVE.cz - 6], [0, GRAVE.cz - 6], [7.5, GRAVE.cz - 6]];
-const SPAWN = NIGHT ? [-6.2, 2.4, -1.2] : [0, GRAVE.cz + 13.5, 0]; // x, z, yaw (0 looks -Z, at the marked grave)
+const SPAWN = LAYOUT ? LAYOUT.spawn : NIGHT ? [-6.2, 2.4, -1.2] : [0, GRAVE.cz + 13.5, 0]; // x, z, yaw (0 looks -Z, at the marked grave)
 const PIT = { cx: GRAVE.cx, cz: GRAVE.cz, hx: GRAVE.length / 2, hz: GRAVE.width / 2, depth: GRAVE.depth }; // half-extents
 // Night plot: the spoil heap beside its open grave. (In the yard the dig sim owns the mound and the heap.)
 const MOUND = { cx: GRAVE.cx, cz: GRAVE.cz + GRAVE.width / 2 + 0.95, rx: 1.25, rz: 0.75, h: 0.75 };
@@ -83,7 +86,7 @@ blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMat));
 // ---------- scene ----------
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(NIGHT ? hex('VOID') : 0xb8bcc4);
-if (NIGHT) scene.fog = new THREE.FogExp2(hex('VOID'), 0.045);
+if (NIGHT) scene.fog = new THREE.FogExp2(hex('VOID'), LAYOUT ? 0.02 : 0.045);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
 
 // Palette colours only. A material may use a lighter or darker shade of its own colour
@@ -122,7 +125,7 @@ const G = 40, T = 1;
 const HX = PLOT.w / 2, HZ = PLOT.d / 2;
 const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 function slab(x0, x1, z0, z1, m) { box(x1 - x0, T, z1 - z0, m, (x0 + x1) / 2, -T / 2, (z0 + z1) / 2, 0, { cast: false }); }
-{ // the ground, with the grave's hole cut out (the yard's hole is filled by the dig sim's dirt)
+if (!LAYOUT) { // the ground, with the grave's hole cut out (the yard's hole is filled by the dig sim's dirt)
   const m = NIGHT ? M.dirt : M.plot;
   slab(-HX, px0, -HZ, HZ, m); slab(px1, HX, -HZ, HZ, m); slab(px0, px1, -HZ, pz0, m); slab(px0, px1, pz1, HZ, m);
 }
@@ -130,7 +133,7 @@ if (!NIGHT) { // faint 2 m grid on the yard floor, for judging distance in the g
   const grid = new THREE.GridHelper(PLOT.w, PLOT.w / 2, 0x6c6c6c, 0x6c6c6c);
   grid.position.y = 0.005; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
 }
-if (NIGHT) { // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
+if (NIGHT && !LAYOUT) { // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
   const turf = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
     t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
   turf(-G / 2, G / 2, -G / 2, -HZ); turf(-G / 2, G / 2, HZ, G / 2); turf(-G / 2, -HX, -HZ, HZ); turf(HX, G / 2, -HZ, HZ);
@@ -193,7 +196,9 @@ lantern.shadow.camera.near = 0.05;
 scene.add(lantern);
 }
 
-if (NIGHT) {
+let layoutWorld = null;
+if (LAYOUT) layoutWorld = buildLayout(LAYOUT, { scene, M, mat, shade, box, cyl, add, block, PIT });
+else if (NIGHT) {
 // ---------- headstones: four, mixed shapes ----------
 function stoneGroup(x, z, ry = 0, lean = 0) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.set(0, ry, 0);
@@ -313,7 +318,7 @@ export const LIGHT_DEFAULTS = {
   moonElevation: 32,      // degrees above the horizon
   moonAzimuth: 290,       // degrees, 0 = +Z (south), 90 = +X (toward the wagon)
   ambient: 1.2,           // cold sky fill (hemisphere: moon blue above, night void below)
-  fogDensity: 0.045,
+  fogDensity: LAYOUT ? 0.02 : 0.045, // the full yard (#116) needs to see across 30 m
   lanternColor: '#f2a144', // palette LANTERN
   lanternIntensity: 22,
   lanternRadius: 4.0,     // metres to where the pool fades to nothing
@@ -327,7 +332,8 @@ if (NIGHT) {
 moon = new THREE.DirectionalLight(hex('MOON'), 1);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
-Object.assign(moon.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 80 });
+Object.assign(moon.shadow.camera, LAYOUT ? { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 } : { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 80 });
+if (LAYOUT) moon.shadow.mapSize.set(4096, 4096);
 moon.shadow.bias = -0.0015; moon.shadow.normalBias = 0.02;
 scene.add(moon); scene.add(moon.target);
 ambient = new THREE.HemisphereLight(hex('MOON'), hex('VOID'), 1);
@@ -493,7 +499,7 @@ const player = {
 // ---------- terrain & collision ----------
 const inPitXZ = (x, z, inset) => Math.abs(x - PIT.cx) < PIT.hx - inset && Math.abs(z - PIT.cz) < PIT.hz - inset;
 function groundHeight(x, z) {
-  let h = 0;
+  let h = LAYOUT && !inPitXZ(x, z, BODY.radius * 0.9) ? terrainHeight(LAYOUT, x, z) : 0; // B's slope (#116)
   if (inPitXZ(x, z, BODY.radius * 0.9)) h = dig ? dig.surfaceAt(x, z) : -PIT.depth; // the dig sim owns the yard grave's depth
   for (const m of dig ? dig.mounds() : [MOUND]) {
     const dx = (x - m.cx) / m.rx, dz = (z - m.cz) / m.rz, r2 = dx * dx + dz * dz;
@@ -764,20 +770,27 @@ if (params.has('yaw')) player.yaw = parseFloat(params.get('yaw'));
 if (params.has('pitch')) player.pitch = parseFloat(params.get('pitch'));
 let viewCam = null;
 if (VIEW === 'top') {
-  const aspect = innerWidth / innerHeight, span = NIGHT ? 16 : (PLOT.d + 2) * aspect;
-  viewCam = new THREE.OrthographicCamera(-span / 2, span / 2, span / 2 / aspect, -span / 2 / aspect, 1, 60);
-  viewCam.position.set(0, 30, 0); viewCam.up.set(0, 0, -1); viewCam.lookAt(0, 0, 0);
+  const aspect = innerWidth / innerHeight, span = LAYOUT ? LAYOUT.top.span * Math.max(1, aspect) : NIGHT ? 16 : (PLOT.d + 2) * aspect;
+  const tc = LAYOUT ? [LAYOUT.top.cx, LAYOUT.top.cz] : [0, 0];
+  viewCam = new THREE.OrthographicCamera(-span / 2, span / 2, span / 2 / aspect, -span / 2 / aspect, 1, 80);
+  viewCam.position.set(tc[0], 40, tc[1]); viewCam.up.set(0, 0, -1); viewCam.lookAt(tc[0], 0, tc[1]);
   scene.fog = null;
 } else if (VIEW === 'hero') {
   viewCam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 300);
-  viewCam.position.set(-9.5, 2.0, 6.5); viewCam.lookAt(0.5, 0.5, -0.8);
+  if (LAYOUT) { viewCam.position.set(...LAYOUT.hero.pos); viewCam.lookAt(...LAYOUT.hero.look); }
+  else { viewCam.position.set(-9.5, 2.0, 6.5); viewCam.lookAt(0.5, 0.5, -0.8); }
 }
 if (viewCam) { document.getElementById('hud').style.display = 'none'; bodyGroup.visible = true; }
 // ---------- photo mode: look-dev still presets ----------
 // Each preset places the crew body and picks a real gameplay camera (first person or over the
 // shoulder), so the director can press 1-4, look around and walk off from the same spot.
 // [x, y, z, yaw, pitch, cam]. yaw 0 looks -Z (at the wall), -PI/2 looks +X (toward the wagon).
-const STILLS = !NIGHT ? {} : {
+const STILLS = !NIGHT ? {} : LAYOUT ? { // a layout (#116): 1 inside the gate, 2-3 as on the plot, 4 at the wagon looking back
+  1: { name: 'inside the gate', at: LAYOUT.ground, cam: 'fp' },
+  2: { name: 'over the shoulder at the grave mouth', at: [PIT.cx + 0.1, -PIT.depth, PIT.cz, Math.PI / 2 + 0.25, -0.38], cam: 'ots' },
+  3: { name: 'lantern close-up at the rim', at: [LANT.x + 0.15, 0, LANT.z - 0.75, Math.PI - 0.1, -1.0], cam: 'fp' },
+  4: { name: 'at the wagon looking back', at: LAYOUT.atWagon, cam: 'ots' },
+} : {
   1: { name: 'wide from the wall corner', at: [-3.6, 0, -HZ + 0.95, -2.42, -0.12], cam: 'fp' }, // along the north wall: the NW corner itself is behind the obelisk
   2: { name: 'over the shoulder at the grave mouth', at: [PIT.cx + 0.1, -PIT.depth, PIT.cz, Math.PI / 2 + 0.25, -0.38], cam: 'ots' },
   3: { name: 'lantern close-up at the rim', at: [LANT.x + 0.15, 0, LANT.z - 0.75, Math.PI - 0.1, -1.0], cam: 'fp' },
@@ -786,7 +799,7 @@ const STILLS = !NIGHT ? {} : {
 let stillN = 0;
 function goStill(n) {
   const s = STILLS[n]; if (!s) return;
-  const [x, y, z, yaw, pitch] = s.at;
+  const [x, y0, z, yaw, pitch] = s.at, y = LAYOUT && y0 === 0 ? groundHeight(x, z) : y0;
   player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
   player.mantle = null; player.grounded = true; player.jumped = false;
   setCam(s.cam); stillN = n;
@@ -816,7 +829,7 @@ const readout = document.getElementById('readout');
 function updateReadout() {
   if (!readout) return;
   const p = player.pos;
-  const toWagon = NIGHT ? Math.max(0, (WAGON.cx - WAGON.bedW / 2) - p.x)
+  const toWagon = NIGHT && !LAYOUT ? Math.max(0, (WAGON.cx - WAGON.bedW / 2) - p.x)
     : Math.max(0, Math.hypot(Math.max(Math.abs(p.x - WAGON.cx) - WAGON.bedW / 2, 0), Math.max(Math.abs(p.z - WAGON.cz) - WAGON.bedL / 2, 0)));
   readout.textContent = `to the wagon ${toWagon.toFixed(1)} m (${(toWagon / GRAVE.length).toFixed(1)} grave-lengths) · eye ${(p.y + BODY.eye >= 0 ? '+' : '')}${(p.y + BODY.eye).toFixed(2)} m over the rim`;
 }
@@ -930,9 +943,31 @@ function render() {
     renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
   }
 }
+// Layout picker (#116): on the night plot and the three churchyard layouts, buttons to switch between them, with the
+// two measured walks. Above the pause card, so Esc frees the mouse and you can click one.
+if (NIGHT && !viewCam && !STILLS[STILL_PARAM]) {
+  const bar = document.createElement('div');
+  bar.id = 'layouts';
+  bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:13;display:flex;gap:6px;align-items:center;font:13px system-ui,sans-serif;color:#e2d9c2';
+  const cur = LAYOUT ? LAYOUT.id : 'plot';
+  for (const [k, label] of [['plot', 'Night plot'], ['a', 'A: rows round the church'], ['b', 'B: old yard on a slope'], ['c', 'C: walled square, lychgate']]) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = `padding:6px 10px;border-radius:4px;cursor:pointer;font:inherit;border:1px solid #9fb4e866;${k === cur ? 'background:#f2a144;color:#0b1026;border-color:#f2a144' : 'background:rgba(11,16,38,.86);color:#e2d9c2'}`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); location.search = k === 'plot' ? '?night' : `?night&layout=${k}`; });
+    bar.append(b);
+  }
+  if (LAYOUT) {
+    const d = distances(LAYOUT), t = document.createElement('span');
+    t.style.cssText = 'margin-left:6px;padding:4px 8px;background:rgba(11,16,38,.7);border-radius:4px';
+    t.textContent = `gate → grave ${d.gateToGrave.toFixed(1)} m · grave → wagon ${d.graveToWagon.toFixed(1)} m`;
+    bar.append(t);
+  }
+  document.body.append(bar);
+}
 requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
 window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
-  layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
+  layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
