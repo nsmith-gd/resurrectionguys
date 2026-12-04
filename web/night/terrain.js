@@ -6,11 +6,14 @@
 //     level pad blended smoothly into the slope, so they stay level and walkable. The open grave's pad and the wagon's
 //     are at height 0 (the grave keeps its body-sized depth); the others sit level at the slope's height where they are
 // heightAt(x, z) is the one ground the walker, the camera presets and the physics (a trimesh) all use.
-// The grave's own rectangle (snapped to the grid) is left out of the mesh; flat turf slabs fill it round the hole.
+// The grave's own rectangle (snapped to the grid) is left out of the mesh; flat slabs fill it round the hole.
+// With a texture (#113's pixel-art turf), the vertex colours tint it: white on the turf, toward dirt on the path and round
+// the grave. Toward the mesh's edge the height eases back to 0, to meet the flat far field beyond it.
 import * as THREE from 'three';
 
 const STEP = 0.25;           // grid spacing, metres
-const SPAN = 20;             // half-size of the terrain (the turf runs out to the fog)
+const SPAN = 20;             // half-size of the terrain; beyond it the flat far field (the turf runs out to the fog)
+const EASE = 6;              // metres inside the edge over which the height eases back to 0
 export const TERRAIN = {
   slope: 0.045,              // rise per metre toward the church (north)
   bank: 0.38, bankWidth: 1.5,// raised bank under the wall: height and how far it reaches into the plot
@@ -34,7 +37,7 @@ const lumpNoise = (x, z) => (Math.sin(x * 1.7 + z * 0.6) * Math.sin(z * 2.1 - x 
  * @param hole   [x0, x1, z0, z1] the grave's cut; the mesh leaves out the grid cells over it (plus a margin)
  * @param wallZ  the wall's line (north edge of the plot)
  */
-export function buildTerrain({ pads, hole, wallZ, colors }) {
+export function buildTerrain({ pads, hole, wallZ, colors, tex }) {
   const cfg = TERRAIN;
   const rectDist = ([x0, x1, z0, z1], x, z) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
   const pathDist = (x, z) => { let d = Infinity; const P = cfg.path.pts; for (let i = 0; i + 1 < P.length; i++) d = Math.min(d, segDist(x, z, P[i], P[i + 1])); return d; };
@@ -44,7 +47,8 @@ export function buildTerrain({ pads, hole, wallZ, colors }) {
     const bank = cfg.bank * smooth(1 - (z - wallZ) / cfg.bankWidth);       // ramps up to the wall, stays up beyond it
     const pm = pathMask(x, z);
     const lumps = cfg.lumps * lumpNoise(x, z) * (1 - 0.7 * pm);              // the path is trodden smoother
-    return slope + bank + lumps - cfg.path.sink * pm;
+    const edge = 1 - smooth((Math.max(Math.abs(x), Math.abs(z)) - (SPAN - EASE)) / EASE);  // back to 0 at the mesh's edge
+    return (slope + bank + lumps - cfg.path.sink * pm) * edge;
   }
   const smoothSlope = (x, z) => cfg.slope * (0.3 - z) + cfg.bank * smooth(1 - (z - wallZ) / cfg.bankWidth);
   for (const p of pads) if (p.level === undefined) p.level = smoothSlope((p.r[0] + p.r[1]) / 2, (p.r[2] + p.r[3]) / 2);
@@ -61,17 +65,23 @@ export function buildTerrain({ pads, hole, wallZ, colors }) {
   const snap = (v, f) => f(v / STEP) * STEP;
   const cut = [snap(hole[0] - 0.3, Math.floor), snap(hole[1] + 0.3, Math.ceil), snap(hole[2] - 0.3, Math.floor), snap(hole[3] + 0.3, Math.ceil)];
   const n = Math.round((2 * SPAN) / STEP) + 1;
-  const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
-  const turf = new THREE.Color(colors.turf), dirt = new THREE.Color(colors.dirt), worn = new THREE.Color(colors.turf).lerp(new THREE.Color(colors.dirt), 0.45);
+  const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
+  // Untextured: the palette colours themselves. Textured: tints on the turf texture (white = as painted; the dirt tint is
+  // dirt / turf per channel, so the turf's pixel pattern comes out in dirt colours).
+  const T0 = new THREE.Color(colors.turf), D0 = new THREE.Color(colors.dirt);
+  const turf = tex ? new THREE.Color(1, 1, 1) : T0, dirt = tex ? new THREE.Color(D0.r / T0.r, D0.g / T0.g, D0.b / T0.b) : D0;
+  const worn = turf.clone().lerp(dirt, 0.45);
   const c = new THREE.Color();
   const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = -SPAN + i * STEP, z = -SPAN + j * STEP, k = (j * n + i) * 3;
     pos[k] = x; pos[k + 1] = heightAt(x, z); pos[k + 2] = z;
+    if (tex) { uv[(j * n + i) * 2] = x / tex.tile; uv[(j * n + i) * 2 + 1] = z / tex.tile; }
     // Turf, a scuffed fringe round the path, bare dirt on it; a little per-vertex value jitter so the turf isn't flat.
     const pm = pathMask(x, z), fringe = 1 - smooth((pathDist(x, z) - cfg.path.width * 0.5) / 0.5);
     const trod = 1 - smooth(rectDist(hole, x, z) / 1.1);                    // scuffed turf round the open grave
-    c.copy(turf).lerp(worn, Math.min(1, Math.max(0, fringe - pm) * 0.8 + trod * 0.9)).lerp(dirt, pm).multiplyScalar(0.9 + 0.2 * hash(i, j));
+    const apron = 1 - smooth((rectDist(hole, x, z) - 0.45) / 0.5);          // and trodden dirt right round it (#113's apron)
+    c.copy(turf).lerp(worn, Math.min(1, Math.max(0, fringe - pm) * 0.8 + trod * 0.9)).lerp(dirt, Math.max(pm, apron)).multiplyScalar(0.9 + 0.2 * hash(i, j));
     col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
   }
   const idx = [];
@@ -84,9 +94,10 @@ export function buildTerrain({ pads, hole, wallZ, colors }) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (tex) { geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.userData.planar = true; } // its own UVs: add() leaves them
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...(tex ? { map: tex.map } : {}) }));
   mesh.name = 'terrain';
-  return { mesh, heightAt, levelAt, cut, worn, trimesh: { vertices: pos, indices: new Uint32Array(idx) } };
+  return { mesh, heightAt, levelAt, cut, span: SPAN, trimesh: { vertices: pos, indices: new Uint32Array(idx) } };
 }
