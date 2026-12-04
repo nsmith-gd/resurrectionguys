@@ -43,6 +43,9 @@
   .dist { display: flex; gap: 6px; align-items: center; }
   .dist input { width: 110px; }
   .note { color: var(--mut); font-size: 12px; margin-top: 10px; }
+  .pass { display: inline-flex; gap: 0; } .pass button:first-child { border-radius: 4px 0 0 4px; } .pass button:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+  #readout { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+  #readout table { min-width: 0; } #readout b { color: var(--acc); }
   @media (max-width: 640px) { body { padding: 12px 16px; } #ranks { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -61,15 +64,25 @@
   <label><input type="checkbox" id="duck" checked> Ducking</label>
   <label><input type="checkbox" id="voice"> Crew talking</label>
   <label>Master <input type="range" id="master" min="0" max="1.5" step="0.01" value="1"> <span id="masterV">0 dB</span></label>
+  <span class="pass"><button id="passOld">Old pass</button><button id="passNew" class="on">New pass</button></span>
+  <label><input type="checkbox" id="reverb" checked> Reverb</label>
+  <button id="mkey" title="M">M readout</button>
 </div>
+<div id="readout" hidden></div>
 <div id="moment"></div>
 <div class="tw"><table>
   <thead><tr><th>Rank</th><th>Cue</th><th>Distance</th><th class="n">Distance gain</th><th class="n">Duck</th><th class="n">Current gain</th><th></th></tr></thead>
   <tbody id="mix"></tbody>
 </table></div>
-<p class="note">Rules played here: the lowest rank playing wins; lower ranks are pushed down, never cut (runner-up -3 dB, the rest -6 dB). The night bed drops to about 1/4 under tiers 1–2 and about 1/2 under tier 3 (rising night doesn't duck it). Ducks recover over about 2 s. Crew talking is never ducked and ducks only the bed, to about 1/2. Each distance slider rolls its cue off to silence at its carry distance; a cue you've walked out of range no longer counts for ducking. A <span class="ph">placeholder</span> tag means that sound's file isn't in the build yet and a stand-in tone plays.</p>
+<p class="note">Rules played here: the lowest rank playing wins; lower ranks are pushed down, never cut (runner-up -3 dB, the rest -6 dB). The night bed drops to about 1/4 under tiers 1–2 and about 1/2 under tier 3 (rising night doesn't duck it). Ducks recover over about 2 s. Crew talking is never ducked and ducks only the bed, to about 1/2. Each distance slider rolls its cue off to silence at its carry distance; a cue you've walked out of range no longer counts for ducking.
+  <b>Old pass</b> plays the cycle 4 sounds flat and dry (as they were before the cycle 5 re-sourcing). <b>New pass</b> plays today's sounds in the churchyard space: placed around you in 3D (you stand in the middle of the yard facing the church; the creature is behind you, the alarm left, the watchman right, the grave ahead), quieter <i>and</i> duller the further away, and sent to one outdoor reverb, more near the fence and the church. Use headphones. M shows the pass and each cue's reverb send. A <span class="ph">placeholder</span> tag means that sound's file isn't in the build yet and a stand-in tone plays.</p>
 </main>
 
+<script type="module">
+import { createSpace, spaceLayout, inverseGain } from '../web/churchyardSpace.js';
+window.RGSpace = { createSpace, spaceLayout, inverseGain };
+window.dispatchEvent(new Event('rg-space'));
+</script>
 <script>
 'use strict';
 const A = '../assets/audio/';
@@ -96,7 +109,7 @@ const CH = [
   { id: 'r2', r: 2, label: 'Spotted alarm', carry: 60, layers: [{ f: ['tier2/spotted_alarm.ogg'], gap: [2, 4] }] },
   { id: 'r3', r: 3, label: 'Creature rising', carry: 40, layers: [{ f: ['tier1/creature_rising.ogg'], gap: [1.5, 3] }] },
   { id: 'r4', r: 4, label: 'Coffin stirring', carry: 8, layers: [{ f: ['tier1/coffin_stirring.ogg'], gap: [1.5, 3.5] }] },
-  { id: 'r5', r: 5, label: 'Watchman approaching', carry: 35, layers: [{ f: ['tier2/watchman_footsteps_loop.ogg'], loop: true }, { f: ['tier2/watchman_lantern_hiss.ogg'], loop: true }] },
+  { id: 'r5', r: 5, label: 'Watchman approaching', carry: 35, layers: [{ f: ['tier2/watchman_footsteps_loop.ogg'], loop: true }, { f: ['tier2/watchman_lantern_hiss.ogg'], old: ['cycle4/tier2/watchman_humming.ogg'], loop: true }] },
   { id: 'r6', r: 6, label: 'Crewmate down', carry: 50, layers: [{ f: ['tier3/crewmate_down_sting_ui.ogg'], once: 0 }, { f: ['tier3/crewmate_down_thud.ogg'], once: 0.05 }, { f: ['tier3/crewmate_down_groan_loop.ogg'], loop: true, at: 0.8 }] },
   { id: 'r7', r: 7, label: 'Lid crack', carry: 30, layers: [{ f: ['tier3/lid_crack_full.ogg'], gap: [2, 4] }] },
   { id: 'r8', r: 8, label: 'Dig noise', carry: 20, layers: [{ f: ['tier3/dig_stroke_1.ogg', 'tier3/dig_stroke_2.ogg', 'tier3/dig_stroke_3.ogg'], cycle: 1.3 }, { f: ['tier3/dig_breathing_loop.ogg'], loop: true }] },
@@ -107,6 +120,18 @@ const CH = [
   { id: 'voice', r: 0, label: 'Crew talking (voice)', carry: INF, layers: [{ f: ['gym/crew_talking_loop.ogg'], loop: true }] },
 ];
 const BYID = Object.fromEntries(CH.map((c) => [c.id, c]));
+// Old pass (#123): the cycle 4 files, kept in assets/audio/cycle4/ (the ones the cycle 5 re-sourcing replaced; the rest
+// didn't change and play from their usual place). A layer's `old` names a cycle 4 file that has a different name today.
+const CYCLE4 = new Set(['tier1/coffin_stirring.ogg', 'tier1/creature_hunting_loop.ogg', 'tier1/creature_rising.ogg', 'tier2/spotted_alarm.ogg',
+  'tier2/watchman_footsteps_loop.ogg', 'tier3/crewmate_down_groan_loop.ogg', 'tier3/crewmate_down_sting_ui.ogg',
+  'tier3/crewmate_down_thud.ogg', 'tier3/dig_breathing_loop.ogg', 'tier3/dig_stroke_1.ogg', 'tier3/dig_stroke_2.ogg', 'tier3/dig_stroke_3.ogg',
+  'tier3/lid_crack_full.ogg']);
+// New pass: where each cue stands round you (you're in the middle of the yard facing north, to the church).
+// bearing: radians clockwise from straight ahead; y: height. The distance is the cue's slider.
+const PLACE = { r1: { b: Math.PI }, r2: { b: -Math.PI / 2, y: 1.6 }, r3: { b: 0.25, y: -0.8 }, r4: { b: 0.12, y: -1.2 }, r5: { b: Math.PI / 2, y: 1.2 },
+  r6: { b: 2.4, y: 0.3 }, r7: { b: -0.12, y: -0.8 }, r8: { b: -0.3, y: 0 }, bell: { b: 0, y: 12 }, horse: { b: Math.PI, y: 1.2 } };
+const SPACE_REF = { bell: 15, r2: 6, horse: 4 };
+const YARD = { walls: { hx: 15, hz: 15 }, church: [0, -21] }; // the Play churchyard: a 30 x 30 m fence, the tower beyond the north side
 // "Which sound wins" table (docs/audio/priorities.md). horse: distance to the wagon (out of range unless you're near it).
 const ROWS = [
   { t: '0:30', m: 'Walking in early; nothing dug yet, only the churchyard.', ranks: [9, 10] },
@@ -126,7 +151,8 @@ const phaseOf = (t) => { const [m, s] = t.split(':').map(Number), x = m * 60 + s
 // ---------------------------------------------------------------- audio graph
 let ctx = null, masterNode = null;
 const buffers = new Map();     // path -> { buf, placeholder }
-const state = { duck: true, voice: false, master: 1, row: null, phase: 'early', diggers: 1, solo: null };
+const state = { duck: true, voice: false, master: 1, row: null, phase: 'early', diggers: 1, solo: null, pass: 'new', reverb: true, readout: false };
+let space = null;
 const nodes = {};              // id -> { dist, duck, sources: [], timers: [], dB, playing }
 const dist = {};               // id -> metres
 
@@ -134,11 +160,21 @@ function audio() {
   if (ctx) return ctx;
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   masterNode = ctx.createGain(); masterNode.gain.value = state.master; masterNode.connect(ctx.destination);
+  // The listener: the middle of the yard, ears at 1.6 m, facing north (-Z).
+  const L = ctx.listener;
+  if (L.positionX) { L.positionX.value = 0; L.positionY.value = 1.6; L.positionZ.value = 0; L.forwardX.value = 0; L.forwardY.value = 0; L.forwardZ.value = -1; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+  else { L.setPosition(0, 1.6, 0); L.setOrientation(0, 0, -1, 0, 1, 0); }
+  space = window.RGSpace.createSpace(ctx, { dest: masterNode, layout: window.RGSpace.spaceLayout(YARD) });
   for (const c of CH) {
-    const d = ctx.createGain(), k = ctx.createGain();
+    // sources -> entry -> (New: space -> ) dist -> duck -> master;  New: duck -> reverb send
+    const entry = ctx.createGain(), d = ctx.createGain(), k = ctx.createGain();
     d.connect(k); k.connect(masterNode);
-    nodes[c.id] = { dist: d, duck: k, sources: [], timers: [], playing: false };
+    const sp = PLACE[c.id] ? space.source({ pos: placeOf(c), ref: SPACE_REF[c.id] }) : null;
+    if (sp) sp.output.connect(d);
+    const send = sp ? (sp.tap(k), sp) : space.flatSend(k);
+    nodes[c.id] = { entry, dist: d, duck: k, sp, send, sources: [], timers: [], playing: false };
   }
+  routePass();
   return ctx;
 }
 
@@ -152,6 +188,41 @@ function placeholder(path, rank) {
   }
   return b;
 }
+
+/** Where a placed cue stands for the New pass: its bearing and height, at its slider's distance. */
+function placeOf(c) {
+  const q = PLACE[c.id]; if (!q) return null;
+  const d = dist[c.id] ?? Math.round(c.carry * 0.35);
+  return [Math.sin(q.b) * d, q.y ?? 1, -Math.cos(q.b) * d];
+}
+/** Old pass: every cue flat and dry. New pass: placed cues through the space; the reverb on if its box is ticked. */
+function routePass() {
+  if (!ctx) return;
+  for (const c of CH) {
+    const n = nodes[c.id];
+    n.entry.disconnect();
+    n.entry.connect(state.pass === 'new' && n.sp ? n.sp.input : n.dist);
+  }
+  space.setReverb(state.pass === 'new' && state.reverb);
+  updateSpace();
+}
+function updateSpace() {
+  if (!ctx) return;
+  for (const c of CH) { const n = nodes[c.id]; if (n.sp) { const pos = placeOf(c); n.sp.update(Math.hypot(pos[0], pos[1] - 1.6, pos[2]), pos); } }
+}
+async function setPass(p) {
+  state.pass = p === 'old' ? 'old' : 'new';
+  document.getElementById('passOld').classList.toggle('on', state.pass === 'old');
+  document.getElementById('passNew').classList.toggle('on', state.pass === 'new');
+  if (!ctx) return;
+  routePass();
+  // Swap the files: replay the moment (or solo) that's on with this pass's sounds.
+  const playing = CH.filter((c) => nodes[c.id].playing);
+  if (state.row !== null) await playRow(state.row, true);
+  else if (state.solo !== null) await solo(state.solo, true);
+  else for (const c of playing) { stopChannel(c.id); startChannel(c); }
+}
+function setReverb(on) { state.reverb = !!on; document.getElementById('reverb').checked = state.reverb; if (ctx) routePass(); }
 
 async function load(path, rank) {
   if (buffers.has(path)) return buffers.get(path);
@@ -169,11 +240,12 @@ async function load(path, rank) {
 
 function resolve(f) {
   const late = state.phase === 'late' || state.phase === 'dawn';
-  return f.replace('{phase}', state.phase).replace('{wind}', late ? 'wind_thin_loop' : 'wind_loop');
+  const p = f.replace('{phase}', state.phase).replace('{wind}', late ? 'wind_thin_loop' : 'wind_loop');
+  return state.pass === 'old' && CYCLE4.has(p) ? 'cycle4/' + p : p;
 }
 
 function playBuf(c, buf, when, loop) {
-  const s = ctx.createBufferSource(); s.buffer = buf; s.loop = loop; s.connect(nodes[c.id].dist); s.start(when);
+  const s = ctx.createBufferSource(); s.buffer = buf; s.loop = loop; s.connect(nodes[c.id].entry); s.start(when);
   nodes[c.id].sources.push(s);
   s.onended = () => { const a = nodes[c.id].sources; const i = a.indexOf(s); if (i >= 0) a.splice(i, 1); };
   return s;
@@ -184,7 +256,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 async function startChannel(c, copies = 1) {
   const n = nodes[c.id]; n.playing = true; n.placeholder = false;
   for (const L of c.layers) {
-    const files = L.f.map(resolve);
+    const files = (state.pass === 'old' && L.old ? L.old : L.f).map(resolve);
     const bufs = await Promise.all(files.map((p) => load(p, c.r || 10)));
     if (!n.playing) return;
     if (bufs.some((b) => b.placeholder)) n.placeholder = true;
@@ -266,6 +338,7 @@ function applyMix() {
     n.duck.gain.setTargetAtTime(tgt, now, tgt < cur ? 0.08 : 0.6);          // fast down, ~2 s back up
   }
   masterNode.gain.setTargetAtTime(state.master, now, 0.03);
+  updateSpace();
 }
 
 // ---------------------------------------------------------------- UI
@@ -287,11 +360,11 @@ function defaults(R) {
   dist.bell = 45; dist.horse = R && R.horse ? R.horse : 30;   // the wagon is far off unless the row is at the wagon
 }
 
-async function playRow(i) {
+async function playRow(i, keep) {
   audio(); await ctx.resume();
   for (const c of CH) stopChannel(c.id);
   const R = ROWS[i]; state.row = i; rowSel.value = String(i); state.solo = null; state.phase = phaseOf(R.t); state.diggers = R.diggers || 1;
-  defaults(R);
+  if (!keep) defaults(R);
   const ids = CH.filter((c) => R.ranks.includes(c.r)).map((c) => c.id);
   if (state.voice) ids.push('voice');
   ids.forEach((id) => startChannel(BYID[id], id === 'r8' ? state.diggers : 1));
@@ -299,12 +372,12 @@ async function playRow(i) {
   buildTable(); applyMix();
 }
 
-async function solo(r) {
+async function solo(r, keep) {
   audio(); await ctx.resume();
   for (const c of CH) stopChannel(c.id);
-  state.row = null; state.solo = r; rowSel.value = ''; state.phase = 'early'; defaults(null);
-  if (r === 10) { dist.horse = 6; dist.bell = 30; }
-  for (const c of CH) if (c.r === r) { if (c.carry !== INF && r !== 10) dist[c.id] = 3; startChannel(c); }
+  state.row = null; state.solo = r; rowSel.value = ''; state.phase = 'early';
+  if (!keep) { defaults(null); if (r === 10) { dist.horse = 6; dist.bell = 30; } }
+  for (const c of CH) if (c.r === r) { if (!keep && c.carry !== INF && r !== 10) dist[c.id] = 3; startChannel(c); }
   $('#moment').innerHTML = `<b>Solo:</b> rank ${r} · ${RANKS[r - 1].name}`;
   document.querySelectorAll('#ranks button').forEach((b) => b.classList.toggle('on', +b.dataset.rank === r));
   buildTable(); applyMix();
@@ -332,7 +405,7 @@ function render() {
   const { winner, runner } = duckFactors();
   for (const tr of document.querySelectorAll('#mix tr')) {
     const c = BYID[tr.dataset.id], n = nodes[c.id];
-    const dg = n.dist.gain.value, dk = n.duck.gain.value, g = dg * dk * masterNode.gain.value;
+    const dg = n.dist.gain.value, dk = n.duck.gain.value, sl = state.pass === 'new' && n.sp ? n.sp.level : 1, g = dg * dk * sl * masterNode.gain.value; // New pass: with the space's inverse law
     tr.querySelector('.dg').textContent = fmtDb(dg);
     tr.querySelector('.dk').textContent = fmtDb(dk);
     tr.querySelector('.cg').textContent = fmtDb(g);
@@ -343,7 +416,25 @@ function render() {
     tr.querySelector('.wt').innerHTML = isW ? '<span class="tag">winner</span>' : isR ? '<span class="tag" style="border-color:#9fb4e8;color:#9fb4e8">runner-up</span>' : '';
   }
 }
-function frame() { render(); requestAnimationFrame(frame); }
+/** The M readout: which pass is playing, the reverb, and each playing cue's space (level, muffle, reverb send). */
+let lastReadout = 0;
+function renderReadout() {
+  const el = document.getElementById('readout');
+  el.hidden = !state.readout; if (!state.readout) return;
+  const t = performance.now(); if (t - lastReadout < 150) return; lastReadout = t;
+  const newPass = state.pass === 'new';
+  let h = `<div>Pass: <b>${newPass ? 'New' : 'Old'}</b> · ${newPass ? "today's sounds in the churchyard space (3D, farther = quieter and duller)" : 'cycle 4 sounds, flat and dry'} · Reverb: <b>${newPass && state.reverb ? 'on' : 'off'}</b>${!newPass ? ' (Old pass is dry)' : ''} <span style="color:var(--mut)">· M hides</span></div>`;
+  h += '<table><tr><th>Cue</th><th>Where</th><th class="n">Space level</th><th class="n">Muffle</th><th class="n">Reverb send</th></tr>';
+  for (const c of CH) {
+    const n = nodes[c.id]; if (!n || !n.playing) continue;
+    const q = PLACE[c.id], sp = newPass ? n.sp : null;
+    const where = !q ? 'everywhere' : !newPass ? `${dist[c.id]} m (flat)` : `${dist[c.id]} m ${Math.abs(q.b) < 0.4 ? 'ahead' : Math.abs(q.b) > 2.6 ? 'behind' : q.b > 0 ? (q.b > 2 ? 'behind right' : 'right') : 'left'}`;
+    const send = n.send.sendLevel;
+    h += `<tr><td>${c.label}</td><td>${where}</td><td class="n">${sp ? fmtDb(sp.level) : '-'}</td><td class="n">${sp ? (sp.cutoff >= 10000 ? 'open' : (sp.cutoff / 1000).toFixed(1) + ' kHz') : '-'}</td><td class="n">${send ? Math.round(send * 100) + '%' : 'off'}</td></tr>`;
+  }
+  el.innerHTML = h + '</table>';
+}
+function frame() { render(); renderReadout(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 
 rowSel.onchange = () => { if (rowSel.value === '') stopAll(); else playRow(+rowSel.value); document.querySelectorAll('#ranks button').forEach((b) => b.classList.remove('on')); };
@@ -354,6 +445,13 @@ $('#voice').onchange = async (e) => {
   if (state.voice) { await startChannel(BYID.voice); } else stopChannel('voice');
   buildTable(); applyMix();
 };
+$('#passOld').onclick = () => setPass('old');
+$('#passNew').onclick = () => setPass('new');
+$('#reverb').onchange = (e) => setReverb(e.target.checked);
+const toggleReadout = () => { state.readout = !state.readout; $('#mkey').classList.toggle('on', state.readout); lastReadout = 0; renderReadout(); };
+$('#mkey').onclick = toggleReadout;
+addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.target.closest('input, select')) toggleReadout(); });
+if (new URLSearchParams(location.search).get('pass') === 'old') setPass('old');
 $('#master').oninput = (e) => { state.master = +e.target.value; $('#masterV').textContent = fmtDb(state.master); applyMix(); };
 
 // Links from the priorities doc and the shelf cards (#94): ?rank=N picks that cue's button, ?voice the Crew talking
@@ -373,7 +471,7 @@ $('#master').oninput = (e) => { state.master = +e.target.value; $('#masterV').te
 }
 
 // Hooks for the headless check (tests/audio-gym.test.cjs).
-window.gym = { ROWS, RANKS, CH, state, dist, nodes, duckFactors, playRow, solo, stopAll, applyMix, distGain, buffers, get ctx() { return ctx; }, get master() { return masterNode; } };
+window.gym = { ROWS, RANKS, CH, state, dist, nodes, duckFactors, playRow, solo, stopAll, applyMix, distGain, buffers, setPass, setReverb, toggleReadout, placeOf, get space() { return space; }, get ctx() { return ctx; }, get master() { return masterNode; } };
 </script>
 </body>
 </html>
