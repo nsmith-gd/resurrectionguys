@@ -33,14 +33,16 @@ const digOut = (page) => digTo(page, 1);
 const pry = async (page) => { await page.keyboard.down('KeyE'); const ok = await until(page, () => !rg.dig.state.lidOn, 15); await page.keyboard.up('KeyE'); return ok; }; // hold E, as the player does
 const PLAYS = {
   // Since #93 the threat cues play in the plain Play page's one mix (rg.nightMix), from the stand-in actors.
-  1: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'hunting' && r.inRange), 8),
+  // #108: on a punishment the creature bursts out the moment the wheel stops, before the lid: no pry needed.
+  1: async (p) => (await digOut(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'hunting' && r.inRange), 8),
   2: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'alarm' && r.inRange), 30),
-  3: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'rising' && r.inRange), 3),
+  3: async (p) => (await digOut(p)) && until(p, () => rg.nightMix.rows().some((r) => r.id === 'rising' && r.inRange), 3),
   4: async (p) => (await digTo(p, 0.55)) && until(p, () => rg.nightMix.state.knocking && rg.nightMix.rows().some((r) => r.id === 'stirring' && r.inRange), 3),
   5: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'watch' && r.inRange), 30),
   6: async (p) => { for (let i = 0; i < 8; i++) { await p.keyboard.press('Digit3'); if (await until(p, () => rg.nightMix.state.downed > 0, 1)) return true; } return false; },
   7: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.state.winner === 7, 3),
   8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 20); await clicker(p, false); return ok; }, // the first stroke can take a while on a slow CI runner
+  9: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.state.phase === 'mid' && rg.nightMix.state.opened === 1, 3), // #122: a grave opened moves the night on
   10: async (p) => until(p, () => rg.nightMix.state.started && rg.nightMix.state.winner === 10, 6),
 };
 
@@ -54,7 +56,7 @@ const server = http.createServer((req, res) => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   for (const c of CUES) {
     for (const f of c.files) check(fs.existsSync(path.join(ROOT, 'assets/audio', f)), `${c.cue}: file assets/audio/${f} exists`);
-    if (!c.link) { check(c.rank === 9 || c.rank === null, `${c.cue}: no build link (gym only)`); continue; }
+    if (!c.link) { check(c.rank === null, `${c.cue}: no build link (gym only)`); continue; }
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/index.html?${c.link}`);
