@@ -1047,7 +1047,8 @@ const digBarEl = document.getElementById('dig'), digFillEl = document.getElement
 // The wheel's canvas is made here, after the game's own canvas, so "the first canvas on the page" stays the game's.
 const wheelEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digwheel', width: 240, height: 250, hidden: true }) : null;
 if (wheelEl) document.body.append(wheelEl);
-const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner');
+const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner'), cursesEl = document.getElementById('curses');
+if (cursesEl) cursesEl.hidden = !dig;
 const miniEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digmini', width: 320, height: 140, hidden: true }) : null; // the timing minigames (#69)
 if (miniEl) document.body.append(miniEl);
 const miniCtx = miniEl?.getContext('2d');
@@ -1087,12 +1088,13 @@ function updateHaulHud() {
   const w = dig?.state.wheel, showWheel = !!dig && !!wheelEl && ((digNow && !pryNow && !digMini) || w.spinning || performance.now() < bannerUntil || (dig.done && dig.state.lidOn && !!dig.state.outcome && canPry()));
   if (wheelEl) {
     wheelEl.hidden = !showWheel;
-    if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.p.wheel.weights, result: dig.state.outcome, spinning: w.spinning });
+    if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.wheel.weights, result: dig.state.outcome, spinning: w.spinning, curses: w.curses });
   }
+  if (cursesEl && dig) { const n = dig.state.wheel.curseCount; if (cursesEl.dataset.n !== String(n)) { cursesEl.dataset.n = n; cursesEl.textContent = `Curses: ${n}`; cursesEl.className = n ? 'cursed' : ''; } }
 }
 // The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
 // creature grave (restless by default, ?calm for a body), Creature rising when its lid comes off.
-let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false;
+let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false, burst = null;
 function digEvents() {
   if (!dig) return;
   const s = dig.state;
@@ -1102,7 +1104,16 @@ function digEvents() {
   const creature = OUTCOME_INFO[kind]?.kind === 'creature';
   if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature }); }
   // outcome: what the listeners know (body, loot, empty, creature = something climbs out, clinger = the Clinger, #100).
-  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', kind, outcome: kind === 'chaser' ? 'creature' : kind }); // mimic: web/game/mimic.js (#101)
+  // A punishment (#108): the moment the wheel stops on Chaser or Clinger the creature bursts out, before the lid. (Not the
+  // Mimic, #101: its kind isn't 'creature', it lies in the coffin passing for a body, web/game/mimic.js.)
+  // The body is still in the coffin underneath, so the lid, when it comes off, gives a body.
+  if (!s.outcome) burst = null;
+  else if (burst === null) {
+    burst = creature && s.lidOn ? s.outcome : false;
+    if (burst) gameEvents.emit('grave:burst', { grave: 'boss', kind: s.outcome, outcome: s.outcome === 'clinger' ? 'clinger' : 'creature', pos: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz] });
+  }
+  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', burst ? { grave: 'boss', kind, outcome: 'body', burst: true }
+    : { grave: 'boss', kind, outcome: kind === 'chaser' ? 'creature' : kind });
   lastLid = s.lidOn;
 }
 function frame(now) {

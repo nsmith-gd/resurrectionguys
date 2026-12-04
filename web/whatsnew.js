@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 108, change: 'Punishments strike the moment the wheel stops: a Chaser, Clinger or Mimic bursts out before you touch the lid, and the body is still in the coffin underneath if you dare go in for it. Each punishment also curses the wheel for the rest of the night: its slice grows and gets a skull, and the HUD counts Curses: N. Empty adds a smaller curse.',
+    note: 'I got Mimic, why would I ever open the lid? Losing should hurt at once and make the rest of the run harder.' },
   { ticket: 123, change: 'The churchyard sounds like a place now: sounds come from where they are all round you (best on headphones), get duller the further off they are, and ring off the church and the walls with a soft outdoor echo. M shows the reverb at your spot. The audio gym has an Old pass / New pass switch to compare.',
     note: 'Give the churchyard a space: reverb, distance, 3D.' },
   { ticket: 122, change: 'The churchyard night now gets later as you work: every grave opened moves it on a phase. Early: a few crickets and a far owl. Then one cricket thinning out and the wind rising in the yews. Late: no crickets, wind, a far-off dog and the lychgate creaking. Dawn: the first birds and a far cockerel, your cue to leave. The bell is one deep strike, and the horse only shifts a hoof and clinks its harness. M shows the phase.',

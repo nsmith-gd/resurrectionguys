@@ -167,6 +167,8 @@ jobs:
         run: node tests/dig.test.cjs
       - name: Roulette dig wheel (index.html) - the spin digs, the landing decides the coffin, ?wheel= forces it
         run: node tests/wheel.test.cjs
+      - name: Curses (index.html?wheel=mimic) - punishments burst out as the wheel stops; each curses the wheel for the night (bigger slice, skull, HUD Curses N)
+        run: node tests/curses.test.cjs
       - name: Dig minigame per kind of grave (index.html) - wheel, sweet spot, layers; Dig again moves on
         run: node tests/dig-variants.test.cjs
       - name: Dig wheel gym (gyms/digwheel.html) - spin, nudge, live weights, tally, Spin x100, Reset grave
