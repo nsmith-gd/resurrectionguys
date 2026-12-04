@@ -1,0 +1,12 @@
+== building (./build.sh Web)
+== Building ResurrectionGuys-0.1.0-f79f23b-dirty (Web)
+== Copying the browser game (index.html) into builds
+
+BUILD FAILED: browser game file missing from builds: web/vendor/rapier.es.js
+--- last lines of builds/build.log ---
+Resurrection Guys build log Fri Dec  4 08:34:11 UTC 2026
+== Building ResurrectionGuys-0.1.0-f79f23b-dirty (Web)
+== Copying the browser game (index.html) into builds
+
+SMOKE FAIL
+  - the build failed (exit 1); see the BUILD FAILED lines above

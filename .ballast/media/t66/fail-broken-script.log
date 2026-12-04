@@ -1,0 +1,15 @@
+== building (./build.sh Web)
+== Building ResurrectionGuys-0.1.0-f79f23b-dirty (Web)
+== Copying the browser game (index.html) into builds
+BUILD OK: builds/index.html (browser game only)
+
+SMOKE FAIL
+  - index.html: did not reach "Click to start" (state error): The game could not start The game's scripts failed to load (a missing or blocked file in the build). SyntaxError: Unexpected token ';' Page: http://localhost:36885/index.html
+  - index.html: page errors: console: [boot] The game's scripts failed to load (a missing or blocked file in the build).
+SyntaxError: Unexpected token ';'
+  - index.html?night: did not reach "Click to start" (state error): The game could not start The game's scripts failed to load (a missing or blocked file in the build). SyntaxError: Unexpected token ';' Page: http://localhost:36885/index.html?night
+  - index.html?night: page errors: console: [boot] The game's scripts failed to load (a missing or blocked file in the build).
+SyntaxError: Unexpected token ';'
+  - index.html?dig=fast: did not reach "Click to start" (state error): The game could not start The game's scripts failed to load (a missing or blocked file in the build). SyntaxError: Unexpected token ';' Page: http://localhost:36885/index.html?dig=fast
+  - index.html?dig=fast: page errors: console: [boot] The game's scripts failed to load (a missing or blocked file in the build).
+SyntaxError: Unexpected token ';'
