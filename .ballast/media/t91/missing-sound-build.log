@@ -1,0 +1,8 @@
+== Building ResurrectionGuys-0.1.0-85a58e3-dirty-dev (Development)
+== Copying the browser game (index.html) into builds
+
+BUILD FAILED: sound missing from builds: assets/audio/tier4/horse_sigh.ogg (listed in web/game/nightMix.js or web/audio.js)
+--- last lines of builds/build.log ---
+Resurrection Guys build log Fri Dec  4 08:21:02 UTC 2026
+== Building ResurrectionGuys-0.1.0-85a58e3-dirty-dev (Development)
+== Copying the browser game (index.html) into builds
