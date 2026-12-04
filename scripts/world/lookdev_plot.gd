@@ -55,7 +55,9 @@ func _ready() -> void:
 	tag.modulate = Color(1, 1, 1, 0.55)
 	hud.add_child(tag)
 	_grey_view()
-	if OS.get_cmdline_user_args().has("--stills"):
+	if OS.get_cmdline_user_args().has("--views"):
+		_auto_views.call_deferred()
+	elif OS.get_cmdline_user_args().has("--stills"):
 		_auto_stills.call_deferred()
 	elif OS.get_cmdline_user_args().has("--boot-check"):
 		_boot_check.call_deferred()
@@ -333,36 +335,50 @@ func _build() -> void:
 	light.shadow_enabled = true
 	lant.add_child(light)
 
-	# An 11 m stretch of churchyard wall behind the graves (north): courses of offset dressed
-	# stones (#88), each a little proud or shy of the face, under an uneven coping. The plain
-	# wall box stays as its collision.
+	# An 11 m stretch of churchyard wall behind the graves (north), with a gate gap near its east
+	# end (#89): the path runs from the gap to the wagon. Each run is courses of offset dressed
+	# stones (#88), each a little proud or shy of the face, under an uneven coping; the plain wall
+	# boxes stay as collision. The gate piers are chamfered blocks under a cap.
 	var wall := _group("Wall")
-	_box(wall, Vector3(0, 0.7, WALL_Z), Vector3(WALL_LEN, 1.4, 0.45), wallm, true, Vector3.ZERO, false)
+	var w0 := -WALL_LEN * 0.5
+	var w1 := WALL_LEN * 0.5
+	var g0 := LookdevBackdrop.GATE_X - LookdevBackdrop.GATE_HALF
+	var g1 := LookdevBackdrop.GATE_X + LookdevBackdrop.GATE_HALF
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 88
 	var courses := 4
 	var ch := 1.4 / courses
-	for c in courses:
-		var x := -WALL_LEN * 0.5
-		if c % 2 == 1:
-			x -= 0.35 # offset the joints course to course
-		while x < WALL_LEN * 0.5:
-			var len := rng.randf_range(0.55, 0.95)
-			var x0 := maxf(x, -WALL_LEN * 0.5)
-			var x1 := minf(x + len, WALL_LEN * 0.5)
-			if x1 - x0 > 0.12:
-				var proud := rng.randf_range(-0.02, 0.025)
-				_mesh(wall, LowPoly.block(Vector3(x1 - x0 - 0.025, ch - 0.025, 0.45 + proud * 2.0), 0.03),
-					Vector3((x0 + x1) * 0.5, ch * (c + 0.5), WALL_Z), wallm, Vector3(0, 0, rng.randf_range(-0.01, 0.01)))
-			x += len
-	var cx2 := -WALL_LEN * 0.5 - 0.05
-	while cx2 < WALL_LEN * 0.5 + 0.05:
-		var len := rng.randf_range(0.6, 1.1)
-		var x1 := minf(cx2 + len, WALL_LEN * 0.5 + 0.05)
-		_mesh(wall, LowPoly.block(Vector3(x1 - cx2 - 0.02, rng.randf_range(0.08, 0.13), 0.6), 0.03),
-			Vector3((cx2 + x1) * 0.5, 1.45 + rng.randf_range(-0.015, 0.02), WALL_Z), stone,
-			Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.025, 0.025)))
-		cx2 = x1
+	for seg in [[w0, g0], [g1, w1]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		_box(wall, Vector3((a + b) * 0.5, 0.7, WALL_Z), Vector3(b - a, 1.4, 0.45), wallm, true, Vector3.ZERO, false)
+		for c in courses:
+			var x := a
+			if c % 2 == 1:
+				x -= 0.35 # offset the joints course to course
+			while x < b:
+				var len := rng.randf_range(0.55, 0.95)
+				var x0 := maxf(x, a)
+				var x1 := minf(x + len, b)
+				if x1 - x0 > 0.12:
+					var proud := rng.randf_range(-0.02, 0.025)
+					_mesh(wall, LowPoly.block(Vector3(x1 - x0 - 0.025, ch - 0.025, 0.45 + proud * 2.0), 0.03),
+						Vector3((x0 + x1) * 0.5, ch * (c + 0.5), WALL_Z), wallm, Vector3(0, 0, rng.randf_range(-0.01, 0.01)))
+				x += len
+		var cx2 := a - 0.025
+		while cx2 < b + 0.025:
+			var len := rng.randf_range(0.6, 1.1)
+			var x1 := minf(cx2 + len, b + 0.025)
+			_mesh(wall, LowPoly.block(Vector3(x1 - cx2 - 0.02, rng.randf_range(0.08, 0.13), 0.6), 0.03),
+				Vector3((cx2 + x1) * 0.5, 1.45 + rng.randf_range(-0.015, 0.02), WALL_Z), stone,
+				Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.025, 0.025)))
+			cx2 = x1
+	for gx2 in [g0 - 0.2, g1 + 0.2]: # gate piers
+		_box(wall, Vector3(gx2, 0.85, WALL_Z), Vector3(0.45, 1.7, 0.55), wallm, true, Vector3.ZERO, false)
+		_mesh(wall, LowPoly.block(Vector3(0.45, 1.7, 0.55), 0.035), Vector3(gx2, 0.85, WALL_Z), wallm)
+		_mesh(wall, LowPoly.block(Vector3(0.58, 0.11, 0.68), 0.03), Vector3(gx2, 1.75, WALL_Z), stone)
+		_mesh(wall, _cylinder(0.0, 0.2, 0.14, 4), Vector3(gx2, 1.87, WALL_Z), stone, Vector3(0, PI * 0.25, 0))
+	LookdevBackdrop.build(self)
 
 	# The wagon at the plot edge (#88): a bed of planks, plank side boards on stakes, a chassis
 	# with two axles and four spoked wheels, and tapered shafts. Its bed box stays as collision.
@@ -783,3 +799,35 @@ func _auto_stills() -> void:
 	print("LOOKDEV STILLS SAVED %s (%s, %s)" % [dir, RenderingServer.get_video_adapter_name(), OS.get_name()])
 	get_tree().quit(0)
 
+
+
+## --views [--stills-dir=PATH] (#89): the two frame-filling checks, from the spawn point and from
+## the wagon looking back at the grave and the wall, in colour and greyscale; then quits.
+const VIEWS := [
+	{"name": "spawn", "feet": Vector3(-3.2, 0, 3.0), "yaw": -38.0, "pitch": -6.0},
+	{"name": "from-the-wagon", "feet": Vector3(1.6, 0, 9.6), "yaw": 8.0, "pitch": -6.0},
+]
+
+func _auto_views() -> void:
+	var dir := OS.get_user_data_dir().path_join("views")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stills-dir="):
+			dir = a.trim_prefix("--stills-dir=")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud := _hud()
+	if hud:
+		hud.visible = false
+	await get_tree().create_timer(1.0).timeout
+	for v in VIEWS:
+		player.global_position = v["feet"]
+		player.velocity = Vector3.ZERO
+		player.set_look(deg_to_rad(v["yaw"]), deg_to_rad(v["pitch"]))
+		player.camera.make_current()
+		for grey in [false, true]:
+			set_greyscale(grey)
+			await get_tree().create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(dir.path_join("view-%s-%s.png" % [v["name"], "greyscale" if grey else "colour"]))
+	set_greyscale(false)
+	print("LOOKDEV VIEWS SAVED " + dir)
+	get_tree().quit(0)
