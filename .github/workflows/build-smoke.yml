@@ -190,6 +190,8 @@ jobs:
         run: node tests/cue-links.test.cjs
       - name: The Clinger (index.html?wheel=clinger) - leaps on, slows and drains you, Space / shovel / headstone / crewmate get it off
         run: node tests/clinger.test.cjs
+      - name: Night plot (index.html?night) - start-screen link, mouse look with pointer lock, climb out of the grave
+        run: node tests/night-plot.test.cjs
       - name: Summary
         if: always()
         run: |
