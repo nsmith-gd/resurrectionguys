@@ -42,6 +42,9 @@ const server = http.createServer((req, res) => {
     check(await page.evaluate(() => !!rg.clinger), 'the Clinger is set up in the Play page');
     await page.evaluate(() => { window.__ev = []; import('./web/game/events.js').then(({ gameEvents }) => {
       for (const n of ['chaser:spawn', 'crew:down', 'lid:open', 'grave:burst']) gameEvents.on(n, (d) => window.__ev.push({ n, kind: d.kind, outcome: d.outcome })); }); });
+    // #108: it leaps on as the wheel stops, before the lid, so it has been on your back all through the pry. Give the
+    // drain room for the first checks (it is put back to 20 s for the drain-down check below).
+    await page.evaluate(() => { rg.clinger.CLINGER.drainFor = 120; });
     await page.click('#boot .card');
     await sleep(600);
 
