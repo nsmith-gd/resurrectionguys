@@ -61,13 +61,16 @@
   <label><input type="checkbox" id="duck" checked> Ducking</label>
   <label><input type="checkbox" id="voice"> Crew talking</label>
   <label>Master <input type="range" id="master" min="0" max="1.5" step="0.01" value="1"> <span id="masterV">0 dB</span></label>
+  <label>Pass <select id="pass"><option value="new">New pass: cycle 5 sounds, in the churchyard space</option><option value="old">Old pass: cycle 4 sounds, flat</option></select></label>
+  <label><input type="checkbox" id="reverb" checked> Reverb</label>
 </div>
+<div id="passline" class="note" style="margin-top:6px"></div>
 <div id="moment"></div>
 <div class="tw"><table>
-  <thead><tr><th>Rank</th><th>Cue</th><th>Distance</th><th class="n">Distance gain</th><th class="n">Duck</th><th class="n">Current gain</th><th></th></tr></thead>
+  <thead><tr><th>Rank</th><th>Cue</th><th>Distance</th><th class="n">Distance gain</th><th class="n">Duck</th><th class="n">Current gain</th><th class="n">Reverb send</th><th></th></tr></thead>
   <tbody id="mix"></tbody>
 </table></div>
-<p class="note">Rules played here: the lowest rank playing wins; lower ranks are pushed down, never cut (runner-up -3 dB, the rest -6 dB). The night bed drops to about 1/4 under tiers 1–2 and about 1/2 under tier 3 (rising night doesn't duck it). Ducks recover over about 2 s. Crew talking is never ducked and ducks only the bed, to about 1/2. Each distance slider rolls its cue off to silence at its carry distance; a cue you've walked out of range no longer counts for ducking. A <span class="ph">placeholder</span> tag means that sound's file isn't in the build yet and a stand-in tone plays.</p>
+<p class="note">Rules played here: the lowest rank playing wins; lower ranks are pushed down, never cut (runner-up -3 dB, the rest -6 dB). The night bed drops to about 1/4 under tiers 1–2 and about 1/2 under tier 3 (rising night doesn't duck it). Ducks recover over about 2 s. Crew talking is never ducked and ducks only the bed, to about 1/2. Each distance slider rolls its cue off to silence at its carry distance; a cue you've walked out of range no longer counts for ducking. <b>Old pass / New pass</b> (#123): Old plays the cycle 4 files (assets/audio/cycle4/) the cycle 4 way: equal-power, the old roll-off, dry. New plays today's files in the churchyard space: 3D (HRTF) panning, the inverse distance model with a fade to silence over the last 30% of the carry, a low-pass that closes with distance, and one shared outdoor reverb (a CC0 impulse response), with more send for cues near the church and the walls. Reverb unticked: the New pass dry. A <span class="ph">placeholder</span> tag means that sound's file isn't in the build yet and a stand-in tone plays.</p>
 </main>
 
 <script>
@@ -103,10 +106,19 @@ const CH = [
   { id: 'r9', r: 9, label: 'Rising night', carry: INF, layers: [{ f: ['tier3/night_{phase}_loop.ogg'], loop: true }] },
   { id: 'bed', r: 10, label: 'Night bed: wind + owl', carry: INF, layers: [{ f: ['tier4/{wind}.ogg'], loop: true }, { f: ['tier4/owl_hoot_1.ogg', 'tier4/owl_hoot_2.ogg', 'tier4/owl_hoot_3.ogg', 'tier4/owl_hoot_4.ogg'], gap: [20, 60], first: 3, owl: true }] },
   { id: 'bell', r: 10, label: 'Night bed: church bell (tower)', carry: 80, layers: [{ f: ['tier4/bell_toll.ogg'], gap: [40, 50], first: 1 }] },
-  { id: 'horse', r: 10, label: 'Night bed: wagon horse', carry: 25, layers: [{ f: ['tier4/horse_snort_1.ogg', 'tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_snort_2.ogg', 'tier4/horse_sigh.ogg', 'tier4/horse_harness_2.ogg', 'tier4/horse_snort_3.ogg'], gap: [2, 6], first: 0.5 }] },
+  { id: 'horse', r: 10, label: 'Night bed: wagon horse', carry: 25, layers: [{ f: ['tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_harness_2.ogg'], gap: [6, 14], first: 0.5,
+    old: { f: ['tier4/horse_snort_1.ogg', 'tier4/horse_hoof_shift.ogg', 'tier4/horse_harness_1.ogg', 'tier4/horse_snort_2.ogg', 'tier4/horse_sigh.ogg', 'tier4/horse_harness_2.ogg', 'tier4/horse_snort_3.ogg'], gap: [2, 6] } }] },
   { id: 'voice', r: 0, label: 'Crew talking (voice)', carry: INF, layers: [{ f: ['gym/crew_talking_loop.ogg'], loop: true }] },
 ];
 const BYID = Object.fromEntries(CH.map((c) => [c.id, c]));
+// New pass (#123): where each cue is round you (azimuth, degrees clockwise from ahead; up), how far its source is from
+// the church or a wall (m: the reverb send rises near stone), and its full-level distance (big sources carry).
+const PLACE = { r1: { az: -40 }, r2: { az: 60, ref: 4, stone: 4 }, r3: { az: 20 }, r4: { az: 0, y: -1.5 }, r5: { az: 75, stone: 4 },
+  r6: { az: -100 }, r7: { az: 10 }, r8: { az: -15 }, bell: { az: 160, y: 9, ref: 12, stone: 0 }, horse: { az: -150, stone: 2 }, voice: { az: 90 } };
+const STONE_HERE = 8;           // the listener: 8 m from the nearest wall (the bed's send)
+const NO_CYCLE4 = new Set(['tier2/watchman_lantern_hiss.ogg']); // added after cycle 4: silent in the Old pass
+let SP = null;                  // web/game/space.js, loaded below
+const spaceReady = import('../web/game/space.js').then((m) => { SP = m; });
 // "Which sound wins" table (docs/audio/priorities.md). horse: distance to the wagon (out of range unless you're near it).
 const ROWS = [
   { t: '0:30', m: 'Walking in early; nothing dug yet, only the churchyard.', ranks: [9, 10] },
@@ -126,7 +138,10 @@ const phaseOf = (t) => { const [m, s] = t.split(':').map(Number), x = m * 60 + s
 // ---------------------------------------------------------------- audio graph
 let ctx = null, masterNode = null;
 const buffers = new Map();     // path -> { buf, placeholder }
-const state = { duck: true, voice: false, master: 1, row: null, phase: 'early', diggers: 1, solo: null };
+const Q0 = new URLSearchParams(location.search);
+const state = { duck: true, voice: false, master: 1, row: null, phase: 'early', diggers: 1, solo: null,
+  pass: Q0.get('pass') === 'old' ? 'old' : 'new', reverb: Q0.get('reverb') !== '0' };
+let reverb = null;
 const nodes = {};              // id -> { dist, duck, sources: [], timers: [], dB, playing }
 const dist = {};               // id -> metres
 
@@ -134,10 +149,14 @@ function audio() {
   if (ctx) return ctx;
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   masterNode = ctx.createGain(); masterNode.gain.value = state.master; masterNode.connect(ctx.destination);
+  reverb = SP.makeReverb(ctx, masterNode, '../');
   for (const c of CH) {
-    const d = ctx.createGain(), k = ctx.createGain();
-    d.connect(k); k.connect(masterNode);
-    nodes[c.id] = { dist: d, duck: k, sources: [], timers: [], playing: false };
+    // old: dist -> duck -> master.  new: dist -> duck -> HRTF panner (placed round you) -> low-pass -> master, + send -> reverb
+    const d = ctx.createGain(), k = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), send = ctx.createGain();
+    const pan = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', rolloffFactor: 0 }); // the roll-off is in dist, shown in the table
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; send.gain.value = 0;
+    d.connect(k); k.connect(dry).connect(masterNode); k.connect(pan).connect(lp).connect(wet).connect(masterNode); lp.connect(send).connect(reverb.bus);
+    nodes[c.id] = { dist: d, duck: k, dry, wet, send, pan, lp, sources: [], timers: [], playing: false };
   }
   return ctx;
 }
@@ -154,6 +173,7 @@ function placeholder(path, rank) {
 }
 
 async function load(path, rank) {
+  if (path === null) return { buf: ctx.createBuffer(1, 1, ctx.sampleRate), placeholder: false, silent: true }; // not in cycle 4
   if (buffers.has(path)) return buffers.get(path);
   let e;
   try {
@@ -168,8 +188,12 @@ async function load(path, rank) {
 }
 
 function resolve(f) {
-  const late = state.phase === 'late' || state.phase === 'dawn';
-  return f.replace('{phase}', state.phase).replace('{wind}', late ? 'wind_thin_loop' : 'wind_loop');
+  if (state.pass === 'old') { // cycle 4: the files as they were, the thin wind late and at dawn
+    const g = f.replace('{phase}', state.phase).replace('{wind}', state.phase === 'late' || state.phase === 'dawn' ? 'wind_thin_loop' : 'wind_loop');
+    return NO_CYCLE4.has(g) ? null : 'cycle4/' + g;
+  }
+  // #122: the wind picks up through the night (full loop from mid on); only the earliest night has the thin one
+  return f.replace('{phase}', state.phase).replace('{wind}', state.phase === 'early' ? 'wind_thin_loop' : 'wind_loop');
 }
 
 function playBuf(c, buf, when, loop) {
@@ -183,7 +207,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 async function startChannel(c, copies = 1) {
   const n = nodes[c.id]; n.playing = true; n.placeholder = false;
-  for (const L of c.layers) {
+  for (const L0 of c.layers) {
+    const L = state.pass === 'old' && L0.old ? { ...L0, ...L0.old } : L0;
     const files = L.f.map(resolve);
     const bufs = await Promise.all(files.map((p) => load(p, c.r || 10)));
     if (!n.playing) return;
@@ -201,7 +226,7 @@ async function startChannel(c, copies = 1) {
         let i = Math.floor(Math.random() * B.length);
         const fire = () => {
           if (!n.playing) return;
-          if (L.owl && (state.phase === 'late' || state.phase === 'dawn')) return; // owl gone late (rule 4)
+          if (L.owl && (state.pass === 'old' ? state.phase === 'late' || state.phase === 'dawn' : state.phase !== 'early')) return; // #122: the owl is the early night's only
           const b = B[i++ % B.length]; playBuf(c, b, ctx.currentTime + 0.01, false);
           const g = L.owl && state.phase === 'mid' ? [L.gap[0] * 2, L.gap[1] * 2] : L.gap; // less owl in mid
           n.timers.push(setTimeout(fire, (b.duration + rnd(g[0], g[1])) * 1000));
@@ -223,12 +248,20 @@ function stopChannel(id) {
 function stopAll() { for (const c of CH) stopChannel(c.id); state.row = null; state.solo = null; rowSel.value = ''; render(); }
 
 // ---------------------------------------------------------------- mix rules
-/** Distance roll-off: full at 1 m, silent at the cue's carry distance. */
+/** Distance roll-off. Old pass: full at 1 m, silent at the carry distance. New pass (#123): the inverse model times
+ *  the fade over the last 30% of the carry (web/game/space.js). */
 function distGain(c) {
   if (c.carry === INF) return 1;
   const d = dist[c.id] ?? 0;
+  if (state.pass === 'new' && SP) return SP.spaceGain(d, c.carry, PLACE[c.id]?.ref);
   const x = Math.max(0, Math.min(1, (d - 1) / (c.carry - 1)));
   return (1 - x) * (1 - x);
+}
+/** The reverb send for a cue (new pass, reverb on): from how near its source is to stone. */
+function sendOf(c) {
+  if (state.pass !== 'new' || !state.reverb || !SP) return 0;
+  const stone = PLACE[c.id]?.stone ?? (c.carry === INF ? STONE_HERE : 10);
+  return SP.sendFor(0, stone, [{ x0: -50, x1: 50, z0: -60, z1: 0 }]); // a wall `stone` metres away
 }
 const audible = (c) => nodes[c.id]?.playing && distGain(c) > 0.001;
 
@@ -258,14 +291,28 @@ function duckFactors() {
 function applyMix() {
   if (!ctx) return;
   const { f } = duckFactors(), now = ctx.currentTime;
+  const NEW = state.pass === 'new';
   for (const c of CH) {
     const n = nodes[c.id];
     n.dist.gain.setTargetAtTime(distGain(c), now, 0.03);
+    n.dry.gain.setTargetAtTime(NEW ? 0 : 1, now, 0.02); n.wet.gain.setTargetAtTime(NEW ? 1 : 0, now, 0.02);
+    const P = PLACE[c.id] || { az: 0 }, d = c.carry === INF ? 0 : dist[c.id] ?? 0, a = P.az * Math.PI / 180, rr = Math.max(1, d);
+    if (c.carry === INF) { n.pan.positionX.value = 0; n.pan.positionY.value = 0; n.pan.positionZ.value = -1; } // the bed: ahead, no direction
+    else { n.pan.positionX.value = Math.sin(a) * rr; n.pan.positionY.value = P.y ?? 0; n.pan.positionZ.value = -Math.cos(a) * rr; }
+    n.lp.frequency.setTargetAtTime(SP ? SP.lowpassHz(d) : 16000, now, 0.05);
+    n.send.gain.setTargetAtTime(sendOf(c), now, 0.1);
     const cur = n.duck.gain.value, tgt = f[c.id];
     n.duck.gain.cancelScheduledValues(now); n.duck.gain.setValueAtTime(cur, now);
     n.duck.gain.setTargetAtTime(tgt, now, tgt < cur ? 0.08 : 0.6);          // fast down, ~2 s back up
   }
   masterNode.gain.setTargetAtTime(state.master, now, 0.03);
+  reverb.set(state.pass === 'new' && state.reverb);
+  passLine();
+}
+function passLine() {
+  const el = document.getElementById('passline'); if (!el) return;
+  el.innerHTML = state.pass === 'old' ? '<b>Old pass</b>: cycle 4 files (assets/audio/cycle4/), equal-power, old roll-off, dry.'
+    : `<b>New pass</b>: cycle 5 files in the space: HRTF, inverse distance, low-pass${state.reverb ? `, reverb${reverb?.failed ? ' (impulse response failed to load: dry)' : ''} (your send ${(sendOf({ id: 'bed', carry: INF }) * 100).toFixed(0)}%; the bell, at the church, ${(sendOf(BYID.bell) * 100).toFixed(0)}%)` : ', reverb off (dry)'}.`;
 }
 
 // ---------------------------------------------------------------- UI
@@ -288,7 +335,7 @@ function defaults(R) {
 }
 
 async function playRow(i) {
-  audio(); await ctx.resume();
+  await spaceReady; audio(); await ctx.resume();
   for (const c of CH) stopChannel(c.id);
   const R = ROWS[i]; state.row = i; rowSel.value = String(i); state.solo = null; state.phase = phaseOf(R.t); state.diggers = R.diggers || 1;
   defaults(R);
@@ -300,7 +347,7 @@ async function playRow(i) {
 }
 
 async function solo(r) {
-  audio(); await ctx.resume();
+  await spaceReady; audio(); await ctx.resume();
   for (const c of CH) stopChannel(c.id);
   state.row = null; state.solo = r; rowSel.value = ''; state.phase = 'early'; defaults(null);
   if (r === 10) { dist.horse = 6; dist.bell = 30; }
@@ -320,7 +367,7 @@ function buildTable() {
     const tr = document.createElement('tr'); tr.dataset.id = c.id;
     const slider = c.carry === INF ? '<span class="c">everywhere</span>'
       : `<span class="dist"><input type="range" min="1" max="${c.carry}" step="0.5" value="${dist[c.id]}"><span class="dv">${dist[c.id]} m</span><span style="color:var(--mut)">/ ${c.carry} m</span></span>`;
-    tr.innerHTML = `<td>${c.r || '—'}</td><td>${c.label}<span class="pht"></span><span class="wt"></span></td><td>${slider}</td><td class="n dg"></td><td class="n dk"></td><td class="n cg"></td><td><div class="meter"><i></i></div></td>`;
+    tr.innerHTML = `<td>${c.r || '—'}</td><td>${c.label}<span class="pht"></span><span class="wt"></span></td><td>${slider}</td><td class="n dg"></td><td class="n dk"></td><td class="n cg"></td><td class="n sd"></td><td><div class="meter"><i></i></div></td>`;
     const s = tr.querySelector('input');
     if (s) s.oninput = () => { dist[c.id] = +s.value; tr.querySelector('.dv').textContent = `${s.value} m`; applyMix(); };
     tb.append(tr);
@@ -336,6 +383,7 @@ function render() {
     tr.querySelector('.dg').textContent = fmtDb(dg);
     tr.querySelector('.dk').textContent = fmtDb(dk);
     tr.querySelector('.cg').textContent = fmtDb(g);
+    tr.querySelector('.sd').textContent = state.pass === 'new' && state.reverb ? `${(sendOf(c) * 100).toFixed(0)}%` : '—';
     tr.querySelector('.meter i').style.width = `${Math.min(100, Math.max(0, (60 + 20 * Math.log10(g + 1e-9)) / 60 * 100))}%`;
     tr.querySelector('.pht').innerHTML = n.placeholder ? ' <span class="ph">placeholder</span>' : '';
     const isW = c.r === winner && audible(c), isR = c.r === runner && audible(c);
@@ -350,10 +398,16 @@ rowSel.onchange = () => { if (rowSel.value === '') stopAll(); else playRow(+rowS
 $('#stop').onclick = () => { stopAll(); document.querySelectorAll('#ranks button').forEach((b) => b.classList.remove('on')); $('#moment').textContent = ''; };
 $('#duck').onchange = (e) => { state.duck = e.target.checked; applyMix(); };
 $('#voice').onchange = async (e) => {
-  state.voice = e.target.checked; audio(); await ctx.resume();
+  state.voice = e.target.checked; await spaceReady; audio(); await ctx.resume();
   if (state.voice) { await startChannel(BYID.voice); } else stopChannel('voice');
   buildTable(); applyMix();
 };
+// #123: Old pass / New pass and reverb. Changing the pass replays what's on with the other pass's files.
+async function replay() { if (state.row !== null) await playRow(state.row); else if (state.solo) await solo(state.solo); else if (ctx) applyMix(); }
+$('#pass').value = state.pass; $('#reverb').checked = state.reverb;
+$('#pass').onchange = async (e) => { state.pass = e.target.value; await replay(); };
+$('#reverb').onchange = (e) => { state.reverb = e.target.checked; applyMix(); };
+spaceReady.then(passLine);
 $('#master').oninput = (e) => { state.master = +e.target.value; $('#masterV').textContent = fmtDb(state.master); applyMix(); };
 
 // Links from the priorities doc and the shelf cards (#94): ?rank=N picks that cue's button, ?voice the Crew talking
@@ -373,7 +427,7 @@ $('#master').oninput = (e) => { state.master = +e.target.value; $('#masterV').te
 }
 
 // Hooks for the headless check (tests/audio-gym.test.cjs).
-window.gym = { ROWS, RANKS, CH, state, dist, nodes, duckFactors, playRow, solo, stopAll, applyMix, distGain, buffers, get ctx() { return ctx; }, get master() { return masterNode; } };
+window.gym = { ROWS, RANKS, CH, state, dist, nodes, duckFactors, playRow, solo, stopAll, applyMix, distGain, sendOf, replay, get reverb() { return reverb; }, buffers, get ctx() { return ctx; }, get master() { return masterNode; } };
 </script>
 </body>
 </html>

@@ -105,6 +105,8 @@
   #charms .charm { display: inline-block; margin-right: 10px; color: #fff; }
   #charms .curse { color: #ff7a6a; }
   #wheelbanner.win { color: #ffd27a; } #wheelbanner.bust { color: #c9c3ba; } #wheelbanner.creature { color: #ff5a4a; }
+  #wheelbanner.mimic { color: #ffd27a; animation: mimicwobble .4s ease-in-out infinite alternate; } /* #101: "Body?" */
+  @keyframes mimicwobble { from { transform: translate(-50%,-50%) rotate(-7deg) scale(1); } to { transform: translate(-50%,-50%) rotate(7deg) scale(1.08); } }
 </style>
 <script>
 // Boot screen + error panel. Plain (non-module) script, so it still runs when the game's
