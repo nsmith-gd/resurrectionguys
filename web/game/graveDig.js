@@ -6,22 +6,31 @@
 // one now, clients later) only renders from it, and the walker reads its footing from surfaceAt().
 import { addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
 
+// How long a dig takes, all in one place (#68). The director asked for about a quarter of the old 20 s hold:
+// tests/dig.test.cjs measures a full dig for a sharp, an average and a careless player and prints the times.
+export const DIG_TUNING = {
+  strokes: { perfect: 4, good: 6, miss: 60 }, // strokes of one kind that would dig a whole grave on their own
+  sweep: 0.5,        // seconds for the timing marker to cross the track before any streak
+  faster: 0.12,      // each hit in a row speeds the marker up by this much (x1.12, x1.24, ...)
+  maxSpeed: 2.0,     // fastest the streak gets (x2)
+  zone: 0.32,        // width of the gold "good" zone, as a fraction of the track
+  perfect: 0.08,     // width of the bright "perfect" strip in its middle
+  stumble: 0.8,      // a miss: the shovel glances off and the meter stops for this long (seconds)
+  fast: 4,           // ?dig=fast (testing): each stroke digs this many times as much
+};
+
 export const DIG_DEFAULTS = {
-  seconds: 20,      // scale of the whole dig: a stroke's dirt is its gain below divided by this (and auto-dig's hold time)
+  seconds: 20,      // auto-dig only (tests and stand-ins): seconds of holding for the whole grave
   prySeconds: 1.5,  // hold time to crack the lid once the coffin is bare
   steps: 7,         // the dirt drops in this many visible steps
   moundH: 0.4,      // the undug grave's mound
   heapH: 0.75,      // the spoil heap beside the grave when it's all out
   coffin: { l: 1.86, h: 0.4, w: 0.72, wall: 0.04 },
-  // The shovel timing meter (#67): a marker sweeps across a track; click while it's in the gold zone.
+  // The shovel timing meter (#67), from DIG_TUNING: a marker sweeps across a track; click while it's in the gold zone.
   timing: {
-    sweep: 1.1,        // seconds for the marker to cross the track before any streak
-    faster: 0.15,      // each hit in a row speeds the marker up by this much (x1.15, x1.30, ...)
-    maxSpeed: 2.2,     // fastest the streak gets (x2.2)
-    zone: 0.26,        // width of the gold "good" zone, as a fraction of the track
-    perfect: 0.08,     // width of the bright "perfect" middle
-    stumble: 1.0,      // a miss: the shovel glances off and the meter stops for this long
-    gain: { perfect: 3.0, good: 2.0, miss: 0.2 }, // dirt per stroke, in seconds of `seconds` (so 1.0 = 1/20 of the grave)
+    sweep: DIG_TUNING.sweep, faster: DIG_TUNING.faster, maxSpeed: DIG_TUNING.maxSpeed,
+    zone: DIG_TUNING.zone, perfect: DIG_TUNING.perfect, stumble: DIG_TUNING.stumble,
+    gain: Object.fromEntries(Object.entries(DIG_TUNING.strokes).map(([k, n]) => [k, 1 / n])), // fraction of the grave per stroke
     busy: 1.0,         // the player counts as digging (sound, crosshair) for this long after a stroke
   },
 };
@@ -30,7 +39,7 @@ export class GraveDig {
   /**
    * @param world Rapier world   @param RAPIER the Rapier module
    * @param pit { cx, cz, hx, hz, depth } the hole in the ground (half-extents), floor at -depth
-   * @param opts { seconds, steps, done } done: start fully dug (lid off)
+   * @param opts { seconds, steps, done, fast } done: start fully dug (lid off); fast: ?dig=fast strokes
    */
   constructor(world, RAPIER, pit, opts = {}) {
     this.world = world; this.RAPIER = RAPIER; this.pit = pit;
@@ -63,7 +72,7 @@ export class GraveDig {
   /** A player's shovel stroke, judged on their timing meter (host only). Returns the progress it added. */
   stroke(playerId, quality) {
     if (this.done) return 0;
-    const add = (this.p.timing.gain[quality] ?? 0) / this.p.seconds;
+    const add = (this.p.timing.gain[quality] ?? 0) * (this.p.fast ? DIG_TUNING.fast : 1);
     this.state.strokes++; this.lastStroke = this.time;
     this._advance(add);
     return add;
