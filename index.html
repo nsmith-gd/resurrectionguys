@@ -62,6 +62,8 @@
   #whatsnew .n { display: block; margin: 2px 0 0 46px; font-size: 12px; color: #9fb4e8; font-style: italic; }
   #whatsnew .foot { margin-top: 8px; font-size: 11px; opacity: .6; }
   #boot.error #whatsnew { display: none; }
+  #boot a.scene { display: inline-block; margin-top: 14px; padding: 8px 16px; color: #0b1026; background: #9fb4e8; border-radius: 4px; font-weight: 600; text-decoration: none; }
+  #boot a.scene:hover { background: #f2a144; }
   #boot .card { max-width: 520px; padding: 22px 28px; border: 1px solid #9fb4e855; background: #0b1026ee; text-align: center; }
   #boot h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .08em; color: #f2a144; }
   #boot .go { font-size: 20px; margin: 14px 0 12px; color: #fff; }
@@ -102,11 +104,11 @@
     ready: function (opts) {
       if (state === 'error') return;
       state = 'ready';
-      var night = !!(opts && opts.night), page = location.pathname;
-      // Scene switch (#112): the churchyard links to the look-dev night plot, the night plot links back.
-      var link = night ? '<a class="scene" id="toChurchyard" href="' + esc(page) + '">&larr; Back to churchyard</a>'
-                       : '<a class="scene" id="toNight" href="' + esc(page) + '?night">Look-dev: night plot &rarr;</a>';
-      el('<h1>RESURRECTION GUYS</h1><div>' + (night ? 'Night plot (look-dev)' : 'Churchyard greybox') + '</div><div class="links">' + link + '</div><div class="go">Sound on: click to start</div>' +
+      var night = !!((opts && opts.night) || window.RG_NIGHT);
+      // One build: Play and the look-dev night plot are the same page (?night), each linking to the other (#112 adds the ids).
+      var other = night ? '<a class="scene" id="toChurchyard" href="./index.html">Back to Play: the churchyard</a>'
+        : '<a class="scene" id="toNight" href="./index.html?night">Look-dev: night plot (with Enter VR)</a>';
+      el('<h1>RESURRECTION GUYS</h1><div>' + (night ? 'Look-dev: night plot' : 'Churchyard greybox') + '</div><div class="links">' + other + '</div><div class="go">Sound on: click to start</div>' +
         '<table><tr><td>Mouse</td><td>look</td></tr><tr><td>W A S D</td><td>walk</td></tr>' +
         '<tr><td>Shift</td><td>sprint</td></tr><tr><td>Space</td><td>jump</td></tr>' +
         '<tr><td>Click (in time)</td><td>dig at the marked grave: click while the marker is in the gold</td></tr>' +
@@ -116,9 +118,11 @@
         '<tr><td>R</td><td>dig again (after a delivery)</td></tr>' +
         '<tr><td>M</td><td>audio debug: who\'s winning the mix (also the button, top right)</td></tr>' +
         '<tr><td>V</td><td>first person / over the shoulder</td></tr>' +
-        (night ? '<tr><td>Space + push a wall</td><td>climb out of the grave</td></tr><tr><td>1-4</td><td>look-dev still presets</td></tr>' : '') +
-        '<tr><td>Esc</td><td>free the mouse (pause)</td></tr></table>');
-      card.querySelector('a.scene').addEventListener('click', function (e) { e.stopPropagation(); });
+        '<tr><td>Esc</td><td>free the mouse (pause)</td></tr>' +
+        (night ? '<tr><td>Space + push a wall</td><td>climb out of the grave</td></tr><tr><td>1 - 4</td><td>camera stills</td></tr><tr><td>Enter VR</td><td>the button at the bottom: put the headset on. Left stick walks where you look, right stick snap-turns, fps on your left wrist</td></tr>' : '') +
+        '</table>');
+      var link = card.querySelector('a.scene');
+      if (link) link.addEventListener('click', function (e) { e.stopPropagation(); });
     },
     fail: function (what, detail) {
       if (state === 'error') return;
