@@ -2,7 +2,7 @@
 //   walking in        night bed only (wind, owls, bell, horse at the wagon)        winner: Night bed (10)
 //   1:30              you dig the marked grave alone                              winner: Dig noise (8), bed ducked to 1/2
 //   4:45              you pry the lid while the dig noise is still going (breath)  winner: Lid crack (7), runner-up Dig noise (8)
-//   lid off           the crack-pop plays at the coffin
+//   lid off           the lid thunk plays at the coffin
 //   far end           the horse is out of range at the north fence (25 m carry), the bell still carries (80 m)
 // Also: every cue loads its real file, the readout toggles with M and names the winner, and the HUD names the key.
 // Saves screenshots and a recording of the 1:30 -> 4:45 sequence for the shelf with --out <dir>.
@@ -44,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForFunction(() => window.rg.nightMix.state.loaded.wind, null, { timeout: 20000 });
   const loaded = await S(() => window.rg.nightMix.state.loaded);
   console.log('files loaded:', JSON.stringify(loaded));
-  for (const [k, n] of Object.entries({ strokes: 3, breath: 1, squeal: 1, pop: 1, wind: 1, owls: 4, bell: 1, horse: 7 })) if (loaded[k] !== n) fail(`${k}: ${loaded[k]} of ${n} files loaded`);
+  for (const [k, n] of Object.entries({ strokes: 3, breath: 1, squeal: 1, thunk: 1, wind: 1, owls: 4, bell: 1, horse: 7 })) if (loaded[k] !== n) fail(`${k}: ${loaded[k]} of ${n} files loaded`);
 
   await page.keyboard.press('KeyM');
   if (!(await S(() => window.rg.nightMix.shown && !document.getElementById('mixer').hidden))) fail('M should show the readout');
@@ -106,7 +106,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await S(() => window.rg.dig.setPry('test', false));
   await sleep(250);
   R = await rows(); show('lid off', R);
-  if (!R.some((r) => r.id === 'lid')) fail('lid off: the crack-pop should be playing at the coffin');
+  if (!R.some((r) => r.id === 'lid')) fail('lid off: the lid thunk should be playing at the coffin');
   await shot('04-lid-off-crack-pop.png');
   await sleep(2500);
   if (out) {
@@ -131,5 +131,5 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (await S(() => window.rg.nightMix.shown)) fail('M again should hide the readout');
 
   await browser.close(); server.close();
-  console.log(failed ? 'NIGHT MIX FAIL' : 'NIGHT MIX PASS: bed only walking in; 1:30 dig noise (8) wins, bed at 1/2; 4:45 lid crack (7) wins over dig noise (8); crack-pop on lid off; horse fades out by 25 m');
+  console.log(failed ? 'NIGHT MIX FAIL' : 'NIGHT MIX PASS: bed only walking in; 1:30 dig noise (8) wins, bed at 1/2; 4:45 lid crack (7) wins over dig noise (8); lid thunk on lid off; horse fades out by 25 m');
 })();

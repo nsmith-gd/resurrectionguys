@@ -8,6 +8,10 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 113, change: 'The browser night plot has the look-dev art: painted pixel-art turf, dirt, stone, wall, wood and linen; a gravedigger with a hat instead of a capsule; a church with a spire past the west edge; yews and a far skyline; and the moon is in the sky (look west, or press 4). The whole night was also rendering too dark, which is fixed.',
+    note: 'Bring the cycle-3 look into the browser; I couldn\'t see the church or the moon.' },
+  { ticket: 112, change: 'Mouse look works in the night plot (Play \u2192 "Look-dev: night plot"): click to look, Esc frees the mouse, click again carries on. Down in a grave, hold Space and push into any wall to climb out, in first person or over the shoulder.',
+    note: 'The mouse didn\'t work in look-dev; getting out of the grave.' },
   { ticket: 101, change: 'New monster, the Mimic: a grave can hold what looks like a body ("Body?"). Carry it and now and then it twitches (the body jolts, your view jerks); after 10-15 s in your arms it wakes and grabs you: mash Space to throw it down or it bites and you\'re down. Dropping it in the wagon before it\'s dead is a bust: it climbs out and chases. Two shovel swings put it down for good, and then it counts +1. See it with ?wheel=mimic.',
     note: 'A body that wakes when you carry it; watch your mate\'s load for twitches.' },
   { ticket: 105, change: 'The look-dev night plot is in this same Play build: the start screen has a "Look-dev: night plot (with Enter VR)" button (and one back to Play). In the night plot, the Enter VR button at the bottom puts you in a VR headset at the crew\'s eye height: left stick walks where you look, right stick snap-turns, and fps shows on your left wrist. No headset: the button and a message say so, and the flat plot works as usual.',

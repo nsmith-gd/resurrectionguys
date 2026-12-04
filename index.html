@@ -69,6 +69,9 @@
   #boot .go { font-size: 20px; margin: 14px 0 12px; color: #fff; }
   #boot table { margin: 0 auto; border-collapse: collapse; text-align: left; font-size: 14px; }
   #boot td { padding: 2px 10px; } #boot td:first-child { color: #f2a144; font-weight: bold; text-align: right; }
+  #boot .links { margin-top: 10px; }
+  #boot a.scene { display: inline-block; padding: 7px 16px; color: #0b1026; background: #9fb4e8; border-radius: 4px; font-weight: 600; text-decoration: none; }
+  #boot a.scene:hover { background: #f2a144; }
   #boot.error { cursor: default; } #boot.error .card { border-color: #e06c5a; text-align: left; }
   #boot.error h1 { color: #e06c5a; }
   #boot pre { white-space: pre-wrap; font: 13px/1.4 monospace; background: #00000055; padding: 8px; margin: 8px 0 0; user-select: text; }
@@ -100,14 +103,14 @@
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
   var RG = window.RGBoot = {
     // Called by web/plot.js once the yard is built and the first frame is drawn.
-    ready: function () {
+    ready: function (opts) {
       if (state === 'error') return;
       state = 'ready';
-      var night = !!window.RG_NIGHT;
-      // One build: Play and the look-dev night plot are the same page (?night), each linking to the other.
-      var other = night ? '<a class="scene" href="./index.html">Back to Play: the churchyard</a>'
-        : '<a class="scene" href="./index.html?night">Look-dev: night plot (with Enter VR)</a>';
-      el('<h1>RESURRECTION GUYS</h1><div>' + (night ? 'Look-dev: night plot' : 'Churchyard greybox') + '</div>' + other + '<div class="go">Sound on: click to start</div>' +
+      var night = !!((opts && opts.night) || window.RG_NIGHT);
+      // One build: Play and the look-dev night plot are the same page (?night), each linking to the other (#112 adds the ids).
+      var other = night ? '<a class="scene" id="toChurchyard" href="./index.html">Back to Play: the churchyard</a>'
+        : '<a class="scene" id="toNight" href="./index.html?night">Look-dev: night plot (with Enter VR)</a>';
+      el('<h1>RESURRECTION GUYS</h1><div>' + (night ? 'Look-dev: night plot' : 'Churchyard greybox') + '</div><div class="links">' + other + '</div><div class="go">Sound on: click to start</div>' +
         '<table><tr><td>Mouse</td><td>look</td></tr><tr><td>W A S D</td><td>walk</td></tr>' +
         '<tr><td>Shift</td><td>sprint</td></tr><tr><td>Space</td><td>jump</td></tr>' +
         '<tr><td>Click (in time)</td><td>dig at the marked grave: click while the marker is in the gold</td></tr>' +
@@ -118,7 +121,7 @@
         '<tr><td>M</td><td>audio debug: who\'s winning the mix (also the button, top right)</td></tr>' +
         '<tr><td>V</td><td>first person / over the shoulder</td></tr>' +
         '<tr><td>Esc</td><td>free the mouse (pause)</td></tr>' +
-        (night ? '<tr><td>1 - 4</td><td>camera stills</td></tr><tr><td>Enter VR</td><td>the button at the bottom: put the headset on. Left stick walks where you look, right stick snap-turns, fps on your left wrist</td></tr>' : '') +
+        (night ? '<tr><td>Space + push a wall</td><td>climb out of the grave</td></tr><tr><td>1 - 4</td><td>camera stills</td></tr><tr><td>Enter VR</td><td>the button at the bottom: put the headset on. Left stick walks where you look, right stick snap-turns, fps on your left wrist</td></tr>' : '') +
         '</table>');
       var link = card.querySelector('a.scene');
       if (link) link.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -162,7 +165,14 @@
       if (!document.pointerLockElement) { // Esc: show the controls again, click to carry on
         boot.hidden = false;
         boot.querySelector('.go').textContent = 'Paused. Click to carry on';
-      }
+      } else lockErrors = 0;
+    });
+    // The browser refused the mouse lock (e.g. clicked again too soon after Esc): say so once and let a click retry.
+    // A second refusal in a row leaves the game running: drag with a mouse button held to look around.
+    var lockErrors = 0;
+    document.addEventListener('pointerlockerror', function () {
+      if (state !== 'ready' || !started) return;
+      if (++lockErrors === 1) { boot.hidden = false; boot.querySelector('.go').textContent = 'Click again to look around'; }
     });
     var v = window.RG_BUILD;
     document.getElementById('version').textContent = v ? 'v' + v.version + ' · ' + v.sha : 'dev (not a build)';

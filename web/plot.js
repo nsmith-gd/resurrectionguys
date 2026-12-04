@@ -61,10 +61,10 @@ const blitScene = new THREE.Scene();
 const blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMat = new THREE.ShaderMaterial({
   uniforms: { tDiffuse: { value: rt.texture }, res: { value: new THREE.Vector2(4, 4) },
-              exposure: { value: 1 }, grey: { value: 0 } },
+              exposure: { value: 1 }, grey: { value: 0 }, encode: { value: NIGHT ? 1 : 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 res; uniform float exposure; uniform float grey; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 res; uniform float exposure; uniform float grey; uniform float encode; varying vec2 vUv;
     float bayer(vec2 p){ int x=int(mod(p.x,4.0)); int y=int(mod(p.y,4.0)); int i=x+y*4;
       float m[16]; m[0]=0.;m[1]=8.;m[2]=2.;m[3]=10.;m[4]=12.;m[5]=4.;m[6]=14.;m[7]=6.;
       m[8]=3.;m[9]=11.;m[10]=1.;m[11]=9.;m[12]=15.;m[13]=7.;m[14]=13.;m[15]=5.;
@@ -72,6 +72,8 @@ const blitMat = new THREE.ShaderMaterial({
     void main(){
       vec2 px = floor(vUv*res);
       vec3 c = texture2D(tDiffuse, (px+0.5)/res).rgb * exposure;
+      // Night plot (#113): the render target reads back linear; encode to sRGB for the screen (the yard keeps its old look).
+      c = mix(c, mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), c)), encode);
       c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), grey); // value check: greyscale
       float levels = 24.0;                       // ~5-bit colour, PS1-era banding
       c = floor(c*levels + bayer(px) + 0.5)/levels;
@@ -92,16 +94,52 @@ const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
 const shade = (k, f) => { const c = new THREE.Color(hex(k)); return f >= 1 ? c.lerp(new THREE.Color(1, 1, 1), f - 1) : c.multiplyScalar(f); };
 const mat = (k, extra = {}, f = 1) => new THREE.MeshLambertMaterial({ color: shade(k, f), flatShading: true, ...extra });
 const grey = (v) => new THREE.MeshLambertMaterial({ color: new THREE.Color(v, v, v), flatShading: true });
+// Night plot (#113): the cycle-3 look from the Godot look-dev, per docs/art/style.md. The painted pixel-art swatch
+// textures (web/swatches/tex-*.png, palette ramps) at about 32 texels per metre, nearest filtering, laid on a
+// world-aligned planar grid (planarUV) so neighbouring boxes share one pixel size. Ground textures are 64 px over 2 m,
+// props 32 px over 1 m.
+const TEX = {};
+if (NIGHT) {
+  const loader = new THREE.TextureLoader();
+  await Promise.all(['dirt', 'turf', 'stone', 'wall', 'wood', 'cloth'].map(async (k) => {
+    const t = await loader.loadAsync(new URL(`./swatches/tex-${k}.png`, import.meta.url).href).catch(() => null);
+    if (!t) return; // a missing swatch falls back to the flat palette colour
+    t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+    TEX[k] = t;
+  }));
+}
+const TILE = { dirt: 2, turf: 2, stone: 1, wall: 1, wood: 1, cloth: 1 }; // metres per texture repeat (32 texels / m)
+// UVs from object-space position, per face, on the axis plane the face is closest to: u, v in metres / tile.
+function planarUV(geo, tile) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal, uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
+    const [u, v] = ay >= ax && ay >= az ? [x, z] : ax >= az ? [z, y] : [x, y];
+    uv[i * 2] = u / tile; uv[i * 2 + 1] = v / tile;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+// A textured palette material: the swatch carries the colour ramp, f darkens or lightens it as shade() does.
+const tmat = (tex, f = 1, extra = {}) => {
+  if (!TEX[tex]) return mat({ dirt: 'DIRT', turf: 'TURF', stone: 'STONE', wall: 'STONE', wood: 'WOOD', cloth: 'CLOTH' }[tex], extra, f);
+  const m = new THREE.MeshLambertMaterial({ map: TEX[tex], color: new THREE.Color(1, 1, 1).multiplyScalar(Math.min(f, 1)), flatShading: true, ...extra });
+  m.userData.tile = TILE[tex];
+  return m;
+};
 const M = !NIGHT ? { // greybox: flat greys, one value per kind of thing, so every shape reads (no art pass)
   turf: grey(0.42), dirt: grey(0.5), pile: grey(0.6), cut: grey(0.62), graveDark: grey(0.28), coffin: grey(0.5), lid: grey(0.74), wood: grey(0.56), woodDark: grey(0.38),
   stone: grey(0.78), cloth: grey(0.3), tarp: grey(0.66), iron: grey(0.25), fence: grey(0.34), plot: grey(0.47),
   marker: new THREE.MeshLambertMaterial({ color: 0xff6a1a, flatShading: true }), flame: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-} : { turf: mat('TURF'), dirt: mat('DIRT'), pile: mat('DIRT', {}, 1.12), cut: mat('DIRT', {}, 1.32),
-            graveDark: mat('DIRT', {}, 0.3), wood: mat('WOOD'), woodDark: mat('WOOD', {}, 0.6), stone: mat('STONE'),
-            cloth: mat('CLOTH'), tarp: mat('CLOTH', {}, 0.78), iron: mat('VOID', {}, 1.25),
+} : { turf: tmat('turf'), dirt: tmat('dirt'), pile: tmat('dirt'), cut: mat('DIRT', {}, 1.1),
+            graveDark: tmat('dirt', 0.42), wood: tmat('wood'), woodDark: tmat('wood', 0.6), stone: tmat('stone'), wall: tmat('wall'),
+            cloth: tmat('cloth'), tarp: tmat('cloth', 0.7), iron: mat('VOID', {}, 1.25),
             flame: new THREE.MeshBasicMaterial({ color: hex('LANTERN') }) };
 const collidables = []; // meshes the OTS camera won't pass through
 function add(mesh, { collide = true, cast = true, receive = true } = {}, parent = scene) {
+  const tile = mesh.material?.userData?.tile;
+  if (tile && !mesh.geometry.userData.planar) { planarUV(mesh.geometry, tile); mesh.geometry.userData.planar = true; }
   mesh.castShadow = cast; mesh.receiveShadow = receive; parent.add(mesh);
   if (collide) collidables.push(mesh);
   return mesh;
@@ -119,17 +157,24 @@ const blockers = [];
 const block = (x0, x1, z0, z1, top) => blockers.push({ x0, x1, z0, z1, top });
 
 // ---------- ground: a 14 x 10 m dirt plot with a real hole, in a field of turf ----------
-const G = 40, T = 1;
+const G = NIGHT ? 240 : 40, T = 1; // night: the turf runs out to the backdrop
 const HX = PLOT.w / 2, HZ = PLOT.d / 2;
 const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 function slab(x0, x1, z0, z1, m) { box(x1 - x0, T, z1 - z0, m, (x0 + x1) / 2, -T / 2, (z0 + z1) / 2, 0, { cast: false }); }
 { // the ground, with the grave's hole cut out (the yard's hole is filled by the dig sim's dirt)
-  const m = NIGHT ? M.dirt : M.plot;
+  const m = NIGHT ? M.turf : M.plot; // night (#113): churchyard turf; the trodden dirt is laid on top below
   slab(-HX, px0, -HZ, HZ, m); slab(px1, HX, -HZ, HZ, m); slab(px0, px1, -HZ, pz0, m); slab(px0, px1, pz1, HZ, m);
 }
 if (!NIGHT) { // faint 2 m grid on the yard floor, for judging distance in the greybox
   const grid = new THREE.GridHelper(PLOT.w, PLOT.w / 2, 0x6c6c6c, 0x6c6c6c);
   grid.position.y = 0.005; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
+}
+if (NIGHT) { // trodden dirt (#113): an apron round the open grave and a worn path from its foot to the wagon (just above the turf)
+  const patch = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.dirt);
+    t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, 0.004, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
+  patch(px0 - 0.9, px0, PIT.cz - 1.2, PIT.cz + 1.9); patch(px1, px1 + 1.2, PIT.cz - 1.2, PIT.cz + 1.9);   // ends
+  patch(px0, px1, pz0 - 1.0, pz0); patch(px0, px1, pz1, PIT.cz + 1.9);                                  // sides (spoil heap side wider)
+  patch(px1 + 1.2, WAGON.cx - WAGON.bedW / 2, WAGON.cz - 0.55, WAGON.cz + 0.55);                       // the path to the wagon
 }
 if (NIGHT) { // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
   const turf = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
@@ -232,13 +277,51 @@ for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 
 
 { // churchyard wall along the north edge
   const z = -HZ + 0.25;
-  box(PLOT.w, 1.2, 0.5, M.stone, 0, 0.6, z);
+  box(PLOT.w, 1.2, 0.5, M.wall, 0, 0.6, z);
   box(PLOT.w, 0.12, 0.62, M.stone, 0, 1.26, z, 0, { collide: false });
   for (const x of [-4.5, 2.5]) {
-    box(0.6, 1.6, 0.7, M.stone, x, 0.8, z);
+    box(0.6, 1.6, 0.7, M.wall, x, 0.8, z);
     box(0.7, 0.1, 0.8, M.stone, x, 1.65, z, 0, { collide: false });
   }
   block(-HX, HX, -HZ, -HZ + 0.6, 1.7);
+}
+
+// ---------- backdrop (#113): the church past the plot's west edge, yews, and a far skyline against the haze ----------
+{ // Church: nave along Z with a pitched roof, a west tower and spire. Same coursed wall stone, darkened by distance and fog.
+  const cx = -17, cz = -3, sm = tmat('wall', 0.75), roofM = tmat('stone', 0.45);
+  box(6, 7, 12, sm, cx, 3.5, cz, 0, { collide: false });
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 12.4, 3, 1), roofM);
+  // a 3-sided prism along Z, apex up (local z becomes world up), flattened to a 4.3 m pitch
+  roof.rotation.x = -Math.PI / 2; roof.scale.set(1, 1, 0.75); roof.position.set(cx, 7 + 0.375 * 3.8, cz); add(roof, { collide: false });
+  box(3.6, 14, 3.6, sm, cx + 0.4, 7, cz + 7.6, 0, { collide: false });                 // tower at the south-west
+  box(4.0, 0.5, 4.0, roofM, cx + 0.4, 14.25, cz + 7.6, 0, { collide: false });          // parapet
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(1.9, 7, 4), roofM); spire.rotation.y = Math.PI / 4; spire.position.set(cx + 0.4, 18, cz + 7.6); add(spire, { collide: false });
+  // A pair of narrow lancet windows on the east wall (toward the plot), dark glass.
+  for (const z of [cz - 3, cz, cz + 3]) box(0.08, 2.2, 0.7, mat('VOID', {}, 1.6), cx + 3.02, 3.6, z, 0, { collide: false, cast: false });
+}
+{ // Yews round the churchyard edge: dark low-poly cones (turf green, shaded), clear of the plot and the church.
+  const yewM = tmat('turf', 0.8), trunkM = tmat('wood', 0.5);
+  const rnd = (() => { let q = 11; return () => (q = (q * 16807) % 2147483647) / 2147483647; })();
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + rnd() * 0.2, r = 21 + rnd() * 12;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.85;
+    if (x < -10 && Math.abs(z + 1) < 11) continue; // keep the church clear
+    const h = 3.2 + rnd() * 2.2;
+    const t = new THREE.Mesh(new THREE.ConeGeometry(h * 0.33, h, 6), yewM); t.position.set(x, 0.6 + h / 2, z); t.rotation.y = rnd() * 3; add(t, { collide: false });
+    box(0.35, 0.8, 0.35, trunkM, x, 0.4, z, 0, { collide: false });
+  }
+}
+{ // Far skyline: hills and treetops as a silhouette band at 110 m, unfogged, a shade darker than the horizon haze.
+  const n = 96, R = 110, pos = [], idx = [];
+  const sky = new THREE.Color(hex('VOID')).lerp(new THREE.Color(hex('MOON')), 0.13);
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, h = 4 + 3 * Math.sin(a * 3 + 1) + 2 * Math.sin(a * 7) + (i % 3 === 0 ? 2.5 : 0) * (0.5 + 0.5 * Math.sin(a * 11));
+    pos.push(Math.cos(a) * R, -2, Math.sin(a) * R, Math.cos(a) * R, h, Math.sin(a) * R);
+    if (i < n) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const band = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: sky, fog: false, side: THREE.DoubleSide }));
+  band.renderOrder = -1; scene.add(band);
 }
 
 } else buildYard();
@@ -310,14 +393,14 @@ function wheel(parent, x, y, z, r) {
 // warm pool round the grave mouth. These are the baked values; gyms/lighting.html tunes them live.
 export const LIGHT_DEFAULTS = {
   moonColor: '#9fb4e8',   // palette MOON
-  moonIntensity: 4.2,
-  moonElevation: 32,      // degrees above the horizon
+  moonIntensity: 2.2,
+  moonElevation: 19,      // degrees above the horizon (#113: low enough to sit in the westward stills' sky)
   moonAzimuth: 290,       // degrees, 0 = +Z (south), 90 = +X (toward the wagon)
-  ambient: 1.2,           // cold sky fill (hemisphere: moon blue above, night void below)
-  fogDensity: 0.045,
+  ambient: 0.9,           // cold sky fill (hemisphere: moon blue above, night void below)
+  fogDensity: 0.038,
   lanternColor: '#f2a144', // palette LANTERN
-  lanternIntensity: 22,
-  lanternRadius: 4.0,     // metres to where the pool fades to nothing
+  lanternIntensity: 6,
+  lanternRadius: 4.5,     // metres to where the pool fades to nothing
   exposure: 1.0,
   valueCheck: false,      // greyscale render
   darkScreen: false,      // exposure -30% to mimic a dim monitor
@@ -342,15 +425,20 @@ function applyLight(patch = {}) {
   const el = THREE.MathUtils.degToRad(LIGHT.moonElevation), az = THREE.MathUtils.degToRad(LIGHT.moonAzimuth);
   moon.color.set(LIGHT.moonColor); moon.intensity = LIGHT.moonIntensity;
   moon.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(30);
-  moonDisc.position.copy(moon.position).normalize().multiplyScalar(110); moonDisc.lookAt(0, 0, 0);
-  moonDisc.material.color.set(LIGHT.moonColor);
+  moonDisc.position.copy(moon.position).normalize().multiplyScalar(100); moonDisc.lookAt(0, 0, 0);
+  moonDisc.material.color.set(LIGHT.moonColor).lerp(new THREE.Color(1, 1, 1), 0.45);
   ambient.intensity = LIGHT.ambient;
   if (scene.fog) scene.fog.density = LIGHT.fogDensity;
   lantern.color.set(LIGHT.lanternColor); lantern.intensity = LIGHT.lanternIntensity; lantern.distance = LIGHT.lanternRadius;
   flame.material.color.set(LIGHT.lanternColor);
 }
 if (NIGHT) {
-moonDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshBasicMaterial({ color: hex('MOON'), fog: false }));
+// The moon (#113): a bright disc with a soft two-step halo (palette MOON), placed along the moonlight's direction.
+moonDisc = new THREE.Mesh(new THREE.CircleGeometry(4.2, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(hex('MOON')).lerp(new THREE.Color(1, 1, 1), 0.45), fog: false }));
+for (const [r, o] of [[7.5, 0.22], [12, 0.1]]) {
+  const h = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: hex('MOON'), fog: false, transparent: true, opacity: o, depthWrite: false }));
+  h.position.z = -0.05; moonDisc.add(h);
+}
 scene.add(moonDisc);
 // Sky dome: void overhead, fading to a moonlit haze at the horizon (both palette colours).
 {
@@ -468,9 +556,27 @@ function makeDigView(dig) {
   };
 }
 
-// ---------- placeholder crew body ----------
+// ---------- the crew body ----------
 const bodyGroup = new THREE.Group();
-{
+if (NIGHT) { // a low-poly gravedigger (#113): boots, trousers, linen shirt, dark waistcoat, hands, head, wide hat. Faces -Z.
+  const part = (w, h, d, m, x, y, z, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.z = rz; add(b, { collide: false }, bodyGroup); return b; };
+  const skin = mat('CLOTH', {}, 0.72), dark = tmat('wood', 0.28);
+  for (const sx of [-1, 1]) {
+    part(0.13, 0.1, 0.27, dark, sx * 0.1, 0.05, -0.03);                 // boots
+    part(0.14, 0.78, 0.16, M.woodDark, sx * 0.1, 0.49, 0);             // trouser legs
+    part(0.11, 0.56, 0.12, M.cloth, sx * 0.29, 1.13, 0, sx * 0.07);     // sleeves
+    part(0.09, 0.1, 0.1, skin, sx * 0.31, 0.8, -0.01);                  // hands
+  }
+  part(0.44, 0.58, 0.25, M.cloth, 0, 1.15, 0);                          // shirt
+  part(0.46, 0.42, 0.27, M.woodDark, 0, 1.1, 0.002);                    // waistcoat over it
+  part(0.47, 0.06, 0.28, dark, 0, 0.9, 0);                              // belt
+  part(0.56, 0.08, 0.27, M.cloth, 0, BODY.shoulder - 0.04, 0);          // shoulders: top at shoulder height (grave-depth check)
+  part(0.1, 0.07, 0.1, skin, 0, 1.48, 0);                               // neck
+  part(0.22, 0.25, 0.23, skin, 0, 1.62, 0);                             // head
+  part(0.05, 0.06, 0.06, skin, 0, 1.6, -0.13);                          // nose
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.03, 10), dark); brim.position.y = 1.76; add(brim, { collide: false }, bodyGroup);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.15, 8), dark); crown.position.y = 1.84; add(crown, { collide: false }, bodyGroup);
+} else {
   const capsuleH = 1.5;
   const cap = new THREE.Mesh(new THREE.CapsuleGeometry(BODY.radius, capsuleH - BODY.radius * 2, 4, 8), M.cloth);
   cap.position.y = capsuleH / 2; cap.castShadow = true; bodyGroup.add(cap);
@@ -667,11 +773,23 @@ renderer.domElement.addEventListener('mousedown', (e) => {
 });
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 let playing = false; // the night (and its stand-in threats) starts on the first click into the game
-renderer.domElement.addEventListener('click', () => { playing = true; renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
+// Mouse look (#112). Click locks the pointer (Esc frees it, click again resumes). The first move after a lock is
+// dropped and big jumps are capped: some browsers report the whole cursor travel there, which spun the view.
+// If the browser won't lock the pointer (an embedding page that doesn't allow it, or a re-click too soon after
+// Esc), dragging with a mouse button held still turns the view.
+const lockMouse = () => {
+  try { const r = renderer.domElement.requestPointerLock?.(); r?.catch?.(() => {}); } catch { /* pointerlockerror reports it */ }
+};
+let skipMoves = 0;
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === renderer.domElement) skipMoves = 1; });
+renderer.domElement.addEventListener('click', () => { playing = true; lockMouse(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== renderer.domElement) return;
-  player.yaw -= e.movementX * 0.0022;
-  player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0022, -1.45, 1.35);
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (!locked && !(playing && e.buttons && e.target === renderer.domElement)) return;
+  if (locked && skipMoves > 0) { skipMoves--; return; }
+  const cap = (n) => THREE.MathUtils.clamp(n || 0, -250, 250);
+  player.yaw -= cap(e.movementX) * 0.0022;
+  player.pitch = THREE.MathUtils.clamp(player.pitch - cap(e.movementY) * 0.0022, -1.45, 1.35);
 });
 function setCam(m) {
   camMode = m;
@@ -683,6 +801,30 @@ if (!NIGHT) document.getElementById('stillHint')?.remove(); // the still presets
 
 // ---------- simulation ----------
 const tmp = new THREE.Vector3();
+// Where a climb out of the pit lands: just over the wall you push into (the nearer one when pushing into a
+// corner). If that spot is in a headstone, the nearest clear spot along the rim. null if not pushing into a wall.
+function climbTarget(p, wish) {
+  const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius, d = wish.clone().normalize();
+  const nx = p.x + d.x * 0.35 - PIT.cx, nz = p.z + d.z * 0.35 - PIT.cz;
+  const outX = Math.abs(nx) > lx && Math.abs(d.x) > 0.2, outZ = Math.abs(nz) > lz && Math.abs(d.z) > 0.2;
+  if (!outX && !outZ) return null;
+  const gapX = lx - Math.abs(p.x - PIT.cx), gapZ = lz - Math.abs(p.z - PIT.cz);
+  const overX = outX && (!outZ || gapX <= gapZ); // over the end wall, else the long side
+  const out = BODY.radius + 0.15, base = new THREE.Vector3(p.x, 0, p.z);
+  if (overX) base.x = PIT.cx + Math.sign(nx) * (PIT.hx + out); else base.z = PIT.cz + Math.sign(nz) * (PIT.hz + out);
+  const clear = (x, z) => Math.abs(x) < HX - BODY.radius && Math.abs(z) < HZ - BODY.radius &&
+    blockers.every((b) => b.top <= 0.3 || Math.hypot(x - THREE.MathUtils.clamp(x, b.x0, b.x1), z - THREE.MathUtils.clamp(z, b.z0, b.z1)) >= BODY.radius + 0.02);
+  // Candidates: the spot itself, then sideways along the rim and further out, nearest first.
+  const cands = [];
+  for (let s = 0; s <= 1.2; s += 0.1) for (let o = 0; o <= 0.8; o += 0.1) for (const sg of s ? [1, -1] : [1]) {
+    const x = overX ? base.x + Math.sign(nx) * o : base.x + sg * s, z = overX ? base.z + sg * s : base.z + Math.sign(nz) * o;
+    cands.push([s + 2 * o, x, z]); // sideways along the rim before further out (no vaulting a headstone)
+  }
+  cands.sort((a, b) => a[0] - b[0]);
+  const hit = cands.find(([, x, z]) => clear(x, z));
+  if (!hit) return null;
+  return new THREE.Vector3(hit[1], groundHeight(hit[1], hit[2]), hit[2]);
+}
 function step(dt) {
   const p = player.pos, v = player.vel;
   if (player.downed) { // caught (#93): flat on the ground until you get back up
@@ -694,7 +836,7 @@ function step(dt) {
     const m = player.mantle; m.t += dt / 0.3;
     const k = Math.min(1, m.t);
     p.lerpVectors(m.from, m.to, k); p.y = m.from.y + (m.to.y - m.from.y) * Math.sin(k * Math.PI / 2);
-    if (k >= 1) { player.mantle = null; v.set(0, 0, 0); player.grounded = true; player.jumped = false; }
+    if (k >= 1) { player.mantle = null; v.set(0, 0, 0); player.grounded = true; player.jumped = false; player.holdSpace = true; }
     return;
   }
   let f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
@@ -709,21 +851,15 @@ function step(dt) {
   const dvx = wish.x - v.x, dvz = wish.z - v.z, dl = Math.hypot(dvx, dvz);
   if (dl > 0) { const s = Math.min(1, a / dl); v.x += dvx * s; v.z += dvz * s; }
 
-  if (player.grounded && keys.has('Space') && !player.noJump) { v.y = MOVE.jump; player.grounded = false; player.jumped = true; }
-  v.y -= MOVE.gravity * dt;
-
-  // Climb out: in the pit, off the floor after a jump, pushing into a wall.
-  if (player.jumped && p.y < -0.05 && p.y > -PIT.depth + 0.3 && wish.lengthSq() > 0.1) {
-    const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius, ahead = wish.clone().normalize().multiplyScalar(0.25);
-    const nx = p.x + ahead.x, nz = p.z + ahead.z;
-    if (Math.abs(nx - PIT.cx) > lx || Math.abs(nz - PIT.cz) > lz) {
-      const to = new THREE.Vector3(p.x, 0, p.z);
-      if (Math.abs(nx - PIT.cx) > lx) to.x = PIT.cx + Math.sign(nx - PIT.cx) * (PIT.hx + BODY.radius + 0.1);
-      if (Math.abs(nz - PIT.cz) > lz) to.z = PIT.cz + Math.sign(nz - PIT.cz) * (PIT.hz + BODY.radius + 0.1);
-      to.y = groundHeight(to.x, to.z);
-      player.mantle = { from: p.clone(), to, t: 0 }; return;
-    }
+  // Climb out (#112): down in the pit, Space while pushing into any wall climbs out, every time: from the
+  // floor or mid-jump, first person or over the shoulder. (A plain jump only reaches 0.73 m of the 1.45 m.)
+  if (keys.has('Space') && !player.noJump && p.y < -0.05 && wish.lengthSq() > 0.1) {
+    const to = climbTarget(p, wish);
+    if (to) { player.mantle = { from: p.clone(), to, t: 0 }; return; }
   }
+  if (player.holdSpace && !keys.has('Space')) player.holdSpace = false; // no hop on landing from a climb with Space still down
+  if (player.grounded && keys.has('Space') && !player.noJump && !player.holdSpace) { v.y = MOVE.jump; player.grounded = false; player.jumped = true; }
+  v.y -= MOVE.gravity * dt;
 
   p.x += v.x * dt; p.z += v.z * dt; p.y += v.y * dt;
   const bx = p.x, bz = p.z;
@@ -852,7 +988,7 @@ const deliveredEl = document.getElementById('delivered'), crossEl = document.get
 // back for another pass. The delivered count is kept. Grave and lid systems listen for
 // 'rg:reset-grave' on window and restore their own state.
 const digAgainEl = document.getElementById('digagain');
-digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); renderer.domElement.requestPointerLock?.(); });
+digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); lockMouse(); });
 function digAgain() {
   haul.resetPass();
   digView?.reset();
@@ -953,5 +1089,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { vr, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, mimic, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { vr, climbTarget, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, mimic, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
