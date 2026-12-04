@@ -38,14 +38,13 @@ const FEATURES := [
 ]
 
 var _env_res: Environment
-var _moon: DirectionalLight3D
 var _style_before := ""
 var _vsync_before := DisplayServer.VSYNC_ENABLED
 var _on := {}           # feature id -> bool
 var _cost := {}         # feature id -> ms (with it on minus off), or null
 var _rows := {}         # feature id -> {check, cost}
 
-var _stereo := false
+var _stereo_on := false
 var _eyes: Array[SubViewport] = []
 var _eye_cams: Array[Camera3D] = []
 var _stereo_layer: CanvasLayer
@@ -99,7 +98,7 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F6:
-			set_stereo(not _stereo)
+			set_stereo(not _stereo_on)
 			return
 		if event.keycode == KEY_M and not _busy:
 			measure_all()
@@ -194,7 +193,7 @@ func _make_eyes() -> void:
 
 
 func set_stereo(on: bool) -> void:
-	_stereo = on
+	_stereo_on = on
 	_stereo_layer.visible = on
 	get_viewport().disable_3d = on # the headset pays for the two eyes, not a third flat view
 	for e in _eyes:
@@ -204,7 +203,7 @@ func set_stereo(on: bool) -> void:
 
 
 func is_stereo() -> bool:
-	return _stereo
+	return _stereo_on
 
 
 func _follow_eyes() -> void:
@@ -222,7 +221,7 @@ func _follow_eyes() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if _stereo:
+	if _stereo_on:
 		_follow_eyes()
 	# Wall-clock time between frames: `delta` is capped (8 physics steps) on very slow frames.
 	var now := Time.get_ticks_usec()
@@ -237,7 +236,7 @@ func _process(delta: float) -> void:
 
 func _gpu_ms() -> float:
 	var t := 0.0
-	if _stereo:
+	if _stereo_on:
 		for e in _eyes:
 			t += RenderingServer.viewport_get_measured_render_time_gpu(e.get_viewport_rid())
 	else:
@@ -281,7 +280,7 @@ func _update_ui() -> void:
 	if _stats == null:
 		return
 	var s := stats()
-	var res := "%dx%d x2 eyes (stereo sim)" % [EYE_SIZE.x, EYE_SIZE.y] if _stereo else "%dx%d (flat)" % [get_viewport().size.x, get_viewport().size.y]
+	var res := "%dx%d x2 eyes (stereo sim)" % [EYE_SIZE.x, EYE_SIZE.y] if _stereo_on else "%dx%d (flat)" % [get_viewport().size.x, get_viewport().size.y]
 	var gpu := "%.2f ms" % s["gpu_ms"] if s["gpu_ms"] > 0.0 else "n/a on this driver"
 	_stats.text = "FPS %d   ·   frame %.2f ms\n3D render (GPU) %s\ndraw calls %d   ·   primitives %s\nobjects %d   ·   visible lights %d\n%s" % [
 		s["fps"], s["ms"], gpu, s["draw_calls"], _thousands(s["primitives"]), s["objects"], s["lights"], res]

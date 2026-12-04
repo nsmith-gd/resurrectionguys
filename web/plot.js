@@ -827,7 +827,7 @@ function eyeRay() {
   const dir = new THREE.Vector3(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
   const head = new THREE.Vector3(p.x, p.y + BODY.eye, p.z);
   const origin = camera.position.clone().addScaledVector(dir, Math.max(0, head.sub(camera.position).dot(dir)));
-  return { origin, dir, vel: player.vel };
+  return { origin, dir, vel: player.vel, feet: player.pos, yaw: player.yaw };
 }
 const deliveredEl = document.getElementById('delivered'), crossEl = document.getElementById('cross');
 // R or the "Dig again" button (shown once the body is in the wagon): put the grave, lid and body
@@ -915,5 +915,5 @@ requestAnimationFrame(frame);
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digTiming, digClick, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
