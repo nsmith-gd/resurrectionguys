@@ -17,10 +17,10 @@ dig.wheel.p = P;       // one shared table, so a slider change shows on the whee
 // Charms (#110) and curses (#108): the toggles and the curse counter tilt the wheel the same way a player's loadout and
 // the night's punishments do. The curses are the wheel's own (dig.wheel.state.curses): a punishment landed here adds one.
 const CURSE_KINDS = ['chaser', 'clinger', 'mimic', 'empty'];
-const on = new Set(), C = () => dig.wheel.state.curses;
+const on = new Set(), CU = () => dig.wheel.state.curses;
 const mods = () => charmMods([...on]);
 /** The slices the next spin gets: base + curses + charms. */
-const weights = () => wheelWeights(P.weights, C(), P.curseAdd, mods(), dig.wheel.state.pendingCurse);
+const weights = () => wheelWeights(P.weights, CU(), P.curseAdd, mods(), dig.wheel.state.pendingCurse);
 dig.modsFor = mods;
 
 // ---------- scene: an empty grave in the turf, seen from its foot ----------
@@ -82,11 +82,11 @@ const kbox = $('curses');
 for (const k of CURSE_KINDS) {
   kbox.insertAdjacentHTML('beforeend', `<div class="curse"><i style="background:${OUTCOME_INFO[k].colour}"></i>${OUTCOME_INFO[k].label} <button data-k="${k}" data-d="-1">-</button><b id="k-${k}">0</b><button data-k="${k}" data-d="1">+</button></div>`);
 }
-kbox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setCurse(b.dataset.k, C()[b.dataset.k] + +b.dataset.d); });
+kbox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setCurse(b.dataset.k, CU()[b.dataset.k] + +b.dataset.d); });
 function setCurse(k, n) { const s = dig.wheel.state; s.curses[k] = Math.max(0, n | 0); s.curseCount = Object.values(s.curses).reduce((a, b) => a + b, 0); changed(); }
 function showCurses() {
-  const total = Object.values(C()).reduce((a, b) => a + b, 0), salt = Math.min(total, mods().salt);
-  for (const k of CURSE_KINDS) { const el = $('k-' + k); if (el.textContent !== String(C()[k])) el.textContent = C()[k]; }
+  const total = Object.values(CU()).reduce((a, b) => a + b, 0), salt = Math.min(total, mods().salt);
+  for (const k of CURSE_KINDS) { const el = $('k-' + k); if (el.textContent !== String(CU()[k])) el.textContent = CU()[k]; }
   const t = `Curses: ${total}` + (salt ? ` (${total - salt} after Salt)` : '');
   if ($('cursecount').textContent !== t) $('cursecount').textContent = t;
 }
@@ -127,7 +127,7 @@ function spin() {
 function spin100() {
   const w = new DigWheel(P);
   w.p = P; w.mods = mods();
-  const curses0 = { ...C() }; // the same curses every spin (a landing here would curse w as it goes)
+  const curses0 = { ...CU() }; // the same curses every spin (a landing here would curse w as it goes)
   for (let i = 0; i < 100; i++) { Object.assign(w.state, { curses: { ...curses0 }, pendingCurse: null }); w.spin(P.spin); let r = null; while (!r) r = w.step(1 / 30); record(r); }
   renderLast(); renderTally();
 }
@@ -158,4 +158,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 window.gym = { dig, P, spin, spin100, resetGrave, get last() { return [...last]; }, get tally() { return { ...tally }; }, segments: () => segments(weights()), weights,
-  setCharm, setCurse, get curses() { return { ...C() }; }, get charms() { return [...on]; }, mods };
+  setCharm, setCurse, get curses() { return { ...CU() }; }, get charms() { return [...on]; }, mods };
