@@ -10,6 +10,8 @@
 window.RG_WHATSNEW = [
   { ticket: 117, change: 'Look-dev gym with the VR budget, in the browser build: open gyms/lookdev.html next to the game. It shows fps, frame time against the 90 fps line (scene drawn twice, once per eye), draw calls and triangles, with Desktop / VR-light, terrain / trees / monster switches, the layout picker and lantern and moon sliders.',
     note: 'I couldn\'t find the VR budget view.' },
+  { ticket: 114, change: 'The night churchyard (index.html?night) is no longer a flat board: the ground rises gently toward the church, banks up under the wall, and the turf is lumpy. A worn dirt path runs from the wagon side to the foot of the grave, and bare, gnarled trees and a dark yew stand against the moonlit sky. You walk up and down the slope; the grave, stones and wagon stay level.',
+    note: 'Gentle terrain and a few trees in the night plot.' },
   { ticket: 108, change: 'Punishments strike the moment the wheel stops: a Chaser, Clinger or Mimic bursts out before you touch the lid, and the body is still in the coffin underneath if you dare go in for it. Each punishment also curses the wheel for the rest of the night: its slice grows and gets a skull, and the HUD counts Curses: N. Empty adds a smaller curse.',
     note: 'I got Mimic, why would I ever open the lid? Losing should hurt at once and make the rest of the run harder.' },
   { ticket: 123, change: 'The churchyard sounds like a place now: sounds come from where they are all round you (best on headphones), get duller the further off they are, and ring off the church and the walls with a soft outdoor echo. M shows the reverb at your spot. The audio gym has an Old pass / New pass switch to compare.',
