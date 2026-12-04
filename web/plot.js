@@ -662,7 +662,7 @@ if (!NIGHT && dig && !params.has('mute')) {
   const { setupNightMix } = await import('./game/nightMix.js');
   nightMix = setupNightMix({
     camera, panel: document.getElementById('mixer'),
-    pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz] },
+    pos: { grave: [GRAVE.cx, 0, GRAVE.cz], coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], tower: [0, 9, -PLOT.d / 2 - 6], wagon: [WAGON.cx, 1.2, WAGON.cz], gate: [0, 1.6, PLOT.d / 2] },
     game: () => ({ digging: haul.isDigging(), strokes: dig.state.strokes, auto: dig.held.size > 0, prying: haul.isPrying(), lid: dig.state.lid, lidOn: dig.state.lidOn }),
   });
 }
@@ -749,6 +749,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat) digAgain();
   if (e.code === 'KeyF' && !e.repeat) swingShovel();
   if (e.code === 'KeyM' && !e.repeat && nightMix) { nightMix.toggle(); audioBtn.classList.toggle('on', nightMix.shown); }
+  if (e.code === 'Digit5' && !e.repeat && nightMix?.shown) { nightMix.graveOpened(); return; } // #122: the night's next phase
   const n = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
   if (n && !e.repeat) {
     // Churchyard: 1-4 are debug triggers only while the audio debug table is open (1 lid off, 2 spotted, 3 go down,
