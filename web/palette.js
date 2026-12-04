@@ -9,6 +9,8 @@ export const PALETTE = {
   WOOD:    { hex: '#83502c', name: 'Coffin wood',  use: 'Coffins, lantern post, cart, wagon' },
   STONE:   { hex: '#a3a8b0', name: 'Headstone',    use: 'Headstones, church, boundary wall' },
   CLOTH:   { hex: '#e2d9c2', name: 'Shroud linen', use: 'Shrouds, sacks, crew shirts' },
+  // The one accent (#115): only the ghost uses it, for its pale body and faint cold glow.
+  GHOST:   { hex: '#c4ece0', name: 'Ghost glow',   use: 'Accent: the ghost\'s pale veil and its faint cold glow (nothing else)', accent: true },
 };
 // Materials that must read apart in value: DIRT, WOOD, STONE, CLOTH (dark → light).
 export const MATERIALS = ['DIRT', 'WOOD', 'STONE', 'CLOTH'];
