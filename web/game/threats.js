@@ -169,9 +169,8 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     events.on('lid:open', ({ outcome, kind }) => {
       if (outcome !== 'creature') return;
       clearTimeout(pendingChaser);
-      // The dig wheel's punishments (#96): a Clinger grabs you as the lid comes off (down for 8 s); a Mimic lies there
-      // like a fresh body, then gets up and hunts you; a Chaser (or a restless grave dug without the wheel) climbs out.
-      if (kind === 'clinger') { goDown(); return; }
+      // The dig wheel's punishments (#96): a Mimic lies there like a fresh body, then gets up and hunts you; a Chaser (or a
+      // restless grave dug without the wheel) climbs out. (The Clinger is web/game/clinger.js, #100: lid:open outcome 'clinger'.)
       if (kind === 'mimic') {
         pendingChaser = setTimeout(() => { onMimic?.(); spawnChaser(); flash('The body gets up. It was a Mimic!', 2.5); }, STAND_IN.mimicDelay * 1000);
         return;
@@ -211,7 +210,7 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
   };
 
   return {
-    tick, swing, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
+    tick, swing, flash, trigger: (n) => { triggers[n]?.(); return !!triggers[n]; }, STAND_IN, PATROL,
     /** A monster is up and about (the swing prompt shows). */
     get monsterUp() { const c = st.chaser; return !!c && !c.sink && clock() - c.born >= STAND_IN.climb * 0.5; },
     get swingReady() { return clock() - lastSwing >= STAND_IN.swingCooldown; },
