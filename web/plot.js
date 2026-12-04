@@ -14,6 +14,7 @@ import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
 import { LAYOUT, buildLayout, terrainHeight, distances } from './layouts.js';
+import { setupVR } from './xr.js';
 
 const params = new URLSearchParams(location.search);
 export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || !!LAYOUT || (params.has('audio') && !params.has('restless')) || globalThis.RG_SCENE === 'night';
@@ -666,11 +667,23 @@ renderer.domElement.addEventListener('mousedown', (e) => {
 });
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 let playing = false; // the night (and its stand-in threats) starts on the first click into the game
-renderer.domElement.addEventListener('click', () => { playing = true; renderer.domElement.requestPointerLock?.(); audio?.start(); nightMix?.start(); });
+// Mouse look (#112). Click locks the pointer (Esc frees it, click again resumes). The first move after a lock is
+// dropped and big jumps are capped: some browsers report the whole cursor travel there, which spun the view.
+// If the browser won't lock the pointer (an embedding page that doesn't allow it, or a re-click too soon after
+// Esc), dragging with a mouse button held still turns the view.
+const lockMouse = () => {
+  try { const r = renderer.domElement.requestPointerLock?.(); r?.catch?.(() => {}); } catch { /* pointerlockerror reports it */ }
+};
+let skipMoves = 0;
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === renderer.domElement) skipMoves = 1; });
+renderer.domElement.addEventListener('click', () => { playing = true; lockMouse(); audio?.start(); nightMix?.start(); });
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== renderer.domElement) return;
-  player.yaw -= e.movementX * 0.0022;
-  player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0022, -1.45, 1.35);
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (!locked && !(playing && e.buttons && e.target === renderer.domElement)) return;
+  if (locked && skipMoves > 0) { skipMoves--; return; }
+  const cap = (n) => THREE.MathUtils.clamp(n || 0, -250, 250);
+  player.yaw -= cap(e.movementX) * 0.0022;
+  player.pitch = THREE.MathUtils.clamp(player.pitch - cap(e.movementY) * 0.0022, -1.45, 1.35);
 });
 function setCam(m) {
   camMode = m;
@@ -682,6 +695,30 @@ if (!NIGHT) document.getElementById('stillHint')?.remove(); // the still presets
 
 // ---------- simulation ----------
 const tmp = new THREE.Vector3();
+// Where a climb out of the pit lands: just over the wall you push into (the nearer one when pushing into a
+// corner). If that spot is in a headstone, the nearest clear spot along the rim. null if not pushing into a wall.
+function climbTarget(p, wish) {
+  const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius, d = wish.clone().normalize();
+  const nx = p.x + d.x * 0.35 - PIT.cx, nz = p.z + d.z * 0.35 - PIT.cz;
+  const outX = Math.abs(nx) > lx && Math.abs(d.x) > 0.2, outZ = Math.abs(nz) > lz && Math.abs(d.z) > 0.2;
+  if (!outX && !outZ) return null;
+  const gapX = lx - Math.abs(p.x - PIT.cx), gapZ = lz - Math.abs(p.z - PIT.cz);
+  const overX = outX && (!outZ || gapX <= gapZ); // over the end wall, else the long side
+  const out = BODY.radius + 0.15, base = new THREE.Vector3(p.x, 0, p.z);
+  if (overX) base.x = PIT.cx + Math.sign(nx) * (PIT.hx + out); else base.z = PIT.cz + Math.sign(nz) * (PIT.hz + out);
+  const clear = (x, z) => Math.abs(x) < HX - BODY.radius && Math.abs(z) < HZ - BODY.radius &&
+    blockers.every((b) => b.top <= 0.3 || Math.hypot(x - THREE.MathUtils.clamp(x, b.x0, b.x1), z - THREE.MathUtils.clamp(z, b.z0, b.z1)) >= BODY.radius + 0.02);
+  // Candidates: the spot itself, then sideways along the rim and further out, nearest first.
+  const cands = [];
+  for (let s = 0; s <= 1.2; s += 0.1) for (let o = 0; o <= 0.8; o += 0.1) for (const sg of s ? [1, -1] : [1]) {
+    const x = overX ? base.x + Math.sign(nx) * o : base.x + sg * s, z = overX ? base.z + sg * s : base.z + Math.sign(nz) * o;
+    cands.push([s + 2 * o, x, z]); // sideways along the rim before further out (no vaulting a headstone)
+  }
+  cands.sort((a, b) => a[0] - b[0]);
+  const hit = cands.find(([, x, z]) => clear(x, z));
+  if (!hit) return null;
+  return new THREE.Vector3(hit[1], groundHeight(hit[1], hit[2]), hit[2]);
+}
 function step(dt) {
   const p = player.pos, v = player.vel;
   if (player.downed) { // caught (#93): flat on the ground until you get back up
@@ -693,11 +730,12 @@ function step(dt) {
     const m = player.mantle; m.t += dt / 0.3;
     const k = Math.min(1, m.t);
     p.lerpVectors(m.from, m.to, k); p.y = m.from.y + (m.to.y - m.from.y) * Math.sin(k * Math.PI / 2);
-    if (k >= 1) { player.mantle = null; v.set(0, 0, 0); player.grounded = true; player.jumped = false; }
+    if (k >= 1) { player.mantle = null; v.set(0, 0, 0); player.grounded = true; player.jumped = false; player.holdSpace = true; }
     return;
   }
-  const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-  const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  let f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  let r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  if (player.stick) { f += player.stick.f; r += player.stick.r; } // VR thumbstick (web/xr.js), head-relative via player.yaw
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const fwd = tmp.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const wish = new THREE.Vector3(fwd.x * f + -fwd.z * r, 0, fwd.z * f + fwd.x * r);
@@ -707,21 +745,15 @@ function step(dt) {
   const dvx = wish.x - v.x, dvz = wish.z - v.z, dl = Math.hypot(dvx, dvz);
   if (dl > 0) { const s = Math.min(1, a / dl); v.x += dvx * s; v.z += dvz * s; }
 
-  if (player.grounded && keys.has('Space') && !player.noJump) { v.y = MOVE.jump; player.grounded = false; player.jumped = true; }
-  v.y -= MOVE.gravity * dt;
-
-  // Climb out: in the pit, off the floor after a jump, pushing into a wall.
-  if (player.jumped && p.y < -0.05 && p.y > -PIT.depth + 0.3 && wish.lengthSq() > 0.1) {
-    const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius, ahead = wish.clone().normalize().multiplyScalar(0.25);
-    const nx = p.x + ahead.x, nz = p.z + ahead.z;
-    if (Math.abs(nx - PIT.cx) > lx || Math.abs(nz - PIT.cz) > lz) {
-      const to = new THREE.Vector3(p.x, 0, p.z);
-      if (Math.abs(nx - PIT.cx) > lx) to.x = PIT.cx + Math.sign(nx - PIT.cx) * (PIT.hx + BODY.radius + 0.1);
-      if (Math.abs(nz - PIT.cz) > lz) to.z = PIT.cz + Math.sign(nz - PIT.cz) * (PIT.hz + BODY.radius + 0.1);
-      to.y = groundHeight(to.x, to.z);
-      player.mantle = { from: p.clone(), to, t: 0 }; return;
-    }
+  // Climb out (#112): down in the pit, Space while pushing into any wall climbs out, every time: from the
+  // floor or mid-jump, first person or over the shoulder. (A plain jump only reaches 0.73 m of the 1.45 m.)
+  if (keys.has('Space') && !player.noJump && p.y < -0.05 && wish.lengthSq() > 0.1) {
+    const to = climbTarget(p, wish);
+    if (to) { player.mantle = { from: p.clone(), to, t: 0 }; return; }
   }
+  if (player.holdSpace && !keys.has('Space')) player.holdSpace = false; // no hop on landing from a climb with Space still down
+  if (player.grounded && keys.has('Space') && !player.noJump && !player.holdSpace) { v.y = MOVE.jump; player.grounded = false; player.jumped = true; }
+  v.y -= MOVE.gravity * dt;
 
   p.x += v.x * dt; p.z += v.z * dt; p.y += v.y * dt;
   const bx = p.x, bz = p.z;
@@ -857,7 +889,7 @@ const deliveredEl = document.getElementById('delivered'), crossEl = document.get
 // back for another pass. The delivered count is kept. Grave and lid systems listen for
 // 'rg:reset-grave' on window and restore their own state.
 const digAgainEl = document.getElementById('digagain');
-digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); renderer.domElement.requestPointerLock?.(); });
+digAgainEl?.addEventListener('click', (e) => { e.stopPropagation(); digAgain(); lockMouse(); });
 function digAgain() {
   haul.resetPass();
   digView?.reset();
@@ -921,7 +953,9 @@ function digEvents() {
 function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   const frameDt = dt;
+  vr?.beforeStep(now);
   while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
+  vr?.afterStep();
   if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
@@ -934,9 +968,11 @@ function frame(now) {
   nightMix?.tick(frameDt);
   updateAudioLine();
   render();
-  requestAnimationFrame(frame);
+  if (!vr?.presenting) requestAnimationFrame(frame); // in VR the headset paces frames (renderer.setAnimationLoop)
 }
 function render() {
+  if (vr?.presenting) { renderer.setRenderTarget(null); renderer.render(scene, vr.head); return; } // straight to the headset
+  if (vr?.sim && VIEW !== 'top') { vr.renderSim(); return; }
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
     renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
@@ -948,7 +984,7 @@ function render() {
 if (NIGHT && !viewCam && !STILLS[STILL_PARAM]) {
   const bar = document.createElement('div');
   bar.id = 'layouts';
-  bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:13;display:flex;gap:6px;align-items:center;font:13px system-ui,sans-serif;color:#e2d9c2';
+  bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:13;display:flex;flex-direction:column;gap:6px;align-items:flex-start;font:13px system-ui,sans-serif;color:#e2d9c2';
   const cur = LAYOUT ? LAYOUT.id : 'plot';
   for (const [k, label] of [['plot', 'Night plot'], ['a', 'A: rows round the church'], ['b', 'B: old yard on a slope'], ['c', 'C: walled square, lychgate']]) {
     const b = document.createElement('button');
@@ -959,15 +995,22 @@ if (NIGHT && !viewCam && !STILLS[STILL_PARAM]) {
   }
   if (LAYOUT) {
     const d = distances(LAYOUT), t = document.createElement('span');
-    t.style.cssText = 'margin-left:6px;padding:4px 8px;background:rgba(11,16,38,.7);border-radius:4px';
+    t.style.cssText = 'padding:4px 8px;background:rgba(11,16,38,.7);border-radius:4px';
     t.textContent = `gate → grave ${d.gateToGrave.toFixed(1)} m · grave → wagon ${d.graveToWagon.toFixed(1)} m`;
     bar.append(t);
   }
   document.body.append(bar);
 }
+// VR (night plot only): Enter VR button, crew-eye rig, sticks, wrist readout; ?vrsim for a stereo mirror without a headset.
+const vr = NIGHT ? setupVR({ renderer, scene, camera, player, eyeHeight: BODY.eye, sim: params.has('vrsim') }) : null;
+if (vr) {
+  vr.onEnter = () => renderer.setAnimationLoop(frame);
+  vr.onExit = () => { renderer.setAnimationLoop(null); last = performance.now(); requestAnimationFrame(frame); };
+}
 requestAnimationFrame(frame);
+globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to the other one
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { vr, climbTarget, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };
