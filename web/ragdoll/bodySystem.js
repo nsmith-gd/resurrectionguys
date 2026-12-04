@@ -25,6 +25,8 @@ export const CARRY_PARAMS = {
   engage: 1.4,           // m: a grab switches to carrying once its anchor is this close to the carry point
   anchor: 'torso',       // the part the body hangs from while carried
   anchorUp: 0.1,         // m above that part's centre (upper chest)
+  spring: 1600,          // N/m: the chest's spring to the hold point while carried
+  damping: 280,          // N·s/m: ...and its damping (more than a drag, so it settles after a stop; limbs still swing)
   lift: 0.55,            // share of the body's weight lifted straight up at the anchor, so the chest doesn't sag
   wallGap: 0.4,          // m: the carry point stops this far short of a wall or fence in front of you (never pushed into it)
   turnRate: 5.0,         // rad/s: when you turn, the carry point swings round your side at most this fast (never through you)
@@ -160,8 +162,8 @@ export class BodySystem {
       if (g.stretch > (g.carrying ? this.carry.breakDistance : this.grab.breakDistance)) { this.release(g.playerId); continue; }
       // Explicit spring: keep it stable for the effective mass being pulled (a limb drags the rest).
       const m = Math.max(g.part.mass || 1, 0.3 * g.ragdoll.params.mass);
-      const k = Math.min(this.grab.spring, 0.25 * m / (dt * dt));
-      const c = Math.min(this.grab.damping, 0.8 * m / dt);
+      const k = Math.min(g.carrying ? this.carry.spring : this.grab.spring, 0.25 * m / (dt * dt));
+      const c = Math.min(g.carrying ? this.carry.damping : this.grab.damping, 0.8 * m / dt);
       _f.multiplyScalar(k);
       _f.addScaledVector(_v.sub(g.handVel), -c);
       const fl = _f.length();

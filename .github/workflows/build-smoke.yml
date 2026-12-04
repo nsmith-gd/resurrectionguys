@@ -171,6 +171,7 @@ jobs:
         run: |
           node tests/wagon-delivery.test.cjs
           node tests/haul-passes.test.cjs
+          node tests/carry.test.cjs
       - name: First night sounds (index.html) - dig and lid cues, night bed, who's winning at 1:30 and 4:45
         run: node tests/night-mix.test.cjs
       - name: Audio line (index.html) - sound on by default, running with every file, red when something fails, debug toggle
