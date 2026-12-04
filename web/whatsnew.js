@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 117, change: 'Look-dev gym with the VR budget, in the browser build: open gyms/lookdev.html next to the game. It shows fps, frame time against the 90 fps line (scene drawn twice, once per eye), draw calls and triangles, with Desktop / VR-light, terrain / trees / monster switches, the layout picker and lantern and moon sliders.',
+    note: 'I couldn\'t find the VR budget view.' },
   { ticket: 114, change: 'The night churchyard (index.html?night) is no longer a flat board: the ground rises gently toward the church, banks up under the wall, and the turf is lumpy. A worn dirt path runs from the wagon side to the foot of the grave, and bare, gnarled trees and a dark yew stand against the moonlit sky. You walk up and down the slope; the grave, stones and wagon stay level.',
     note: 'Gentle terrain and a few trees in the night plot.' },
   { ticket: 108, change: 'Punishments strike the moment the wheel stops: a Chaser, Clinger or Mimic bursts out before you touch the lid, and the body is still in the coffin underneath if you dare go in for it. Each punishment also curses the wheel for the rest of the night: its slice grows and gets a skull, and the HUD counts Curses: N. Empty adds a smaller curse.',
