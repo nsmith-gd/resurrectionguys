@@ -52,19 +52,19 @@ const server = http.createServer((req, res) => {
     await g.click('#c-rabbit');
     await g.click('#c-coin');
     let s = await segs();
-    const w = await g.evaluate(() => gym.mods().weights);
+    const w = await g.evaluate(() => gym.weights());
     check(w.loot === 30 && w.chaser === 18, `Gambler's Coin: Loot ${w.loot} (x2), Chaser ${w.chaser} (+50%)`);
     await g.click('#c-coin');
     await g.click('#c-horseshoe');
-    check((await g.evaluate(() => gym.mods().weights.empty)) === 7.5, "Lucky Horseshoe: Empty halved");
+    check((await g.evaluate(() => gym.weights().empty)) === 7.5, "Lucky Horseshoe: Empty halved");
     await g.click('#c-horseshoe');
-    // Curses: + twice on Chaser grows it; Salt Pouch cancels one.
+    // Curses (#108, on the wheel, +6 each): + twice on Chaser grows it; Salt Pouch cancels one.
     await g.click('#curses button[data-k="chaser"][data-d="1"]'); await g.click('#curses button[data-k="chaser"][data-d="1"]');
-    const cur = await g.evaluate(() => ({ w: gym.mods().weights.chaser, label: document.getElementById('cursecount').textContent }));
-    check(cur.w === 28 && /Curses: 2/.test(cur.label), `two curses on Chaser: its weight is ${cur.w} ("${cur.label}")`);
+    const cur = await g.evaluate(() => ({ w: gym.weights().chaser, label: document.getElementById('cursecount').textContent }));
+    check(cur.w === 24 && /Curses: 2/.test(cur.label), `two curses on Chaser: its weight is ${cur.w} ("${cur.label}")`);
     await g.click('#c-salt');
-    const salt = await g.evaluate(() => ({ w: gym.mods().weights.chaser, label: document.getElementById('cursecount').textContent }));
-    check(salt.w === 20 && /after Salt/.test(salt.label), `Salt Pouch cancels one: Chaser ${salt.w} ("${salt.label}")`);
+    const salt = await g.evaluate(() => ({ w: gym.weights().chaser, label: document.getElementById('cursecount').textContent }));
+    check(salt.w === 18 && /after Salt/.test(salt.label), `Salt Pouch cancels one: Chaser ${salt.w} ("${salt.label}")`);
     await shot(g, 'gym-2-curses-and-salt.png');
     await g.click('#c-salt'); await g.evaluate(() => gym.setCurse('chaser', 0));
     // Iron Shovel: 5 nudges a spin.

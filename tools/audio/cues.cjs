@@ -8,7 +8,7 @@
 module.exports = [
   { rank: 1, cue: 'Creature hunting', tier: 1, carry: '30 m (faster within 10 m)',
     files: ['tier1/creature_hunting_loop.ogg'],
-    hear: 'At the boss\'s grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel), hold E on the coffin. 2 s after the lid comes off the creature (green post) climbs out and trots at you carrying the loop.',
+    hear: 'At the boss\'s grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel). The moment the wheel stops the creature (green post) bursts out of the grave and trots at you carrying the loop; no need to touch the lid.',
     link: 'dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35', gym: 'rank=1',
     licence: 'CC0 1.0 (Fission9, DigPro120, Mediasaur, qubodup on Freesound). No credit required.' },
   { rank: 2, cue: 'Spotted alarm', tier: 2, carry: '60 m (whole churchyard)',
@@ -18,7 +18,7 @@ module.exports = [
     licence: 'CC0 1.0 (JarredGibb, iccleste on Freesound). No credit required.' },
   { rank: 3, cue: 'Creature rising', tier: 1, carry: '40 m',
     files: ['tier1/creature_rising.ogg'],
-    hear: 'At the boss\'s grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel), then hold E on the coffin until the lid comes off. With the M table open, key 1 does the pry for you once it\'s dug.',
+    hear: 'At the boss\'s grave (the wheel lands on Chaser on this link), dig it out (click once to spin the dig wheel). It plays the moment the wheel stops, as the creature bursts out (#108), before the lid. Dug without the wheel (M table, key 1 once it\'s dug), it plays as the lid comes off.',
     link: 'dig=fast&wheel=chaser&pos=1.6,-3&yaw=1.5708&pitch=-0.35', gym: 'rank=3',
     licence: 'CC0 1.0 (peridactyloptrix, John_Dagaz, NeoSpica, walthamstow_walker, qubodup, Mediasaur on Freesound). No credit required.' },
   { rank: 4, cue: 'Coffin stirring', tier: 1, carry: '8 m',

@@ -95,14 +95,15 @@ const server = http.createServer((req, res) => {
       const { makeStrip } = await import('./web/game/slotMachine.js');
       const count = (w, id) => { let n = 0; for (let i = 0; i < 50; i++) n += makeStrip(w, 24).filter((x) => x === id).length; return n / 50; };
       const base = rg.dig.p.wheel.weights;
-      const rabbit = rg.dig.modsFor('local').weights;
-      rg.loadout.addCurse('chaser', 3);
-      const cursed = rg.dig.modsFor('local').weights;
+      const W = rg.dig.wheel; W.mods = rg.dig.modsFor('local');
+      const rabbit = W.weights;
+      for (let i = 0; i < 3; i++) W.curse('chaser'); W.state.pendingCurse = null; // three Chaser curses in force (#108)
+      const cursed = W.weights;
       rg.digClick(); const strip = rg.dig.state.wheel.strips[0];
-      return { body0: count(base, 'body'), body1: count(rabbit, 'body'), ch0: count(rabbit, 'chaser'), ch1: count(cursed, 'chaser'), onReel: strip.filter((x) => x === 'chaser').length, hud: document.getElementById('charms').textContent };
+      return { body0: count(base, 'body'), body1: count(rabbit, 'body'), ch0: count(rabbit, 'chaser'), ch1: count(cursed, 'chaser'), onReel: strip.filter((x) => x === 'chaser').length, hud: (rg.updateHaulHud(), document.getElementById('curses').textContent) };
     });
     check(strips.body1 > strips.body0 + 1, `Rabbit's Foot: more Body symbols on a reel (${strips.body0.toFixed(1)} -> ${strips.body1.toFixed(1)} of 24)`);
-    check(strips.ch1 > strips.ch0 + 2 && strips.onReel >= 5, `3 curses on Chaser: more Chaser symbols (${strips.ch0.toFixed(1)} -> ${strips.ch1.toFixed(1)}; ${strips.onReel} on the pulled reel; HUD "${strips.hud}")`);
+    check(strips.ch1 > strips.ch0 + 2 && strips.onReel >= 5, `3 curses on Chaser: more Chaser symbols (${strips.ch0.toFixed(1)} -> ${strips.ch1.toFixed(1)}; ${strips.onReel} on the pulled reel; curses HUD "${strips.hud}")`);
     await sleep(1500); await shot(r, '3-cursed-reels.png');
     await r.close();
 

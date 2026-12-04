@@ -1054,7 +1054,8 @@ const digBarEl = document.getElementById('dig'), digFillEl = document.getElement
 // The wheel's canvas is made here, after the game's own canvas, so "the first canvas on the page" stays the game's.
 const wheelEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digwheel', width: 240, height: 250, hidden: true }) : null;
 if (wheelEl) document.body.append(wheelEl);
-const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner');
+const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner'), cursesEl = document.getElementById('curses');
+if (cursesEl) cursesEl.hidden = !dig;
 const miniEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digmini', width: 320, height: 140, hidden: true }) : null; // the timing minigames (#69)
 if (miniEl) document.body.append(miniEl);
 const miniCtx = miniEl?.getContext('2d');
@@ -1106,13 +1107,14 @@ function updateHaulHud() {
     if (!w.spinning && !dig.done && dig.modsFor) dig.wheel.mods = dig.modsFor('local');
     const dowse = w.spinning && dig.wheel.mods?.dowse ? dig.wheel.landing : null;
     if (showWheel && dig.variant === 'slots') drawSlots(wheelCtx, { state: w, result: dig.state.outcome, spinning: w.spinning, jackpot: w.jackpot });
-    else if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.wheel.weights, result: dig.state.outcome, spinning: w.spinning, glow: dowse });
+    else if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.wheel.weights, result: dig.state.outcome, spinning: w.spinning, curses: w.curses, glow: dowse });
   }
+  if (cursesEl && dig) { const n = dig.state.wheel.curseCount; if (cursesEl.dataset.n !== String(n)) { cursesEl.dataset.n = n; cursesEl.textContent = `Curses: ${n}`; cursesEl.className = n ? 'cursed' : ''; } }
 }
 // ---------- wheel charms (#110): pick 1 of 3 at the start of the night (keys 1/2/3), another for banked loot ----------
-// The host keeps each player's charms (loadout); the wheel's slices come from base weights + curses + charms.
+// The host keeps each player's charms (loadout); the wheel's slices come from base weights + curses (#108) + charms.
 const loadout = dig ? new CharmLoadout() : null;
-if (dig) dig.modsFor = (id) => loadout.mods(id, dig.p.wheel.weights);
+if (dig) dig.modsFor = (id) => loadout.mods(id);
 const charmPickEl = document.getElementById('charmpick'), charmHudEl = document.getElementById('charms');
 let charmOffer = null; // the ids on offer while the pick is up
 for (const id of CHARMS_PARAM || []) loadout?.give('local', id);
@@ -1136,17 +1138,15 @@ function pickCharm(i) {
 }
 function renderCharms() {
   if (!charmHudEl || !loadout) return;
-  const c = loadout.curses, curses = Object.entries(c).filter(([, n]) => n > 0).map(([k, n]) => `${OUTCOME_INFO[k].label} x${n}`);
   charmHudEl.innerHTML = loadout.charms('local').map((id) => { const ch = CHARMS[id];
-    return `<span class="charm" data-id="${id}" title="${ch.text}"><i style="background:${ch.colour}">${ch.icon}</i>${ch.name}</span>`; }).join('')
-    + (curses.length ? `<span class="curse">Curses: ${curses.join(', ')}</span>` : '');
+    return `<span class="charm" data-id="${id}" title="${ch.text}"><i style="background:${ch.colour}">${ch.icon}</i>${ch.name}</span>`; }).join(''); // (the night's curses have their own line: #curses, #108)
   charmHudEl.hidden = !charmHudEl.innerHTML;
 }
 if (loadout) { loadout.onChange = renderCharms; renderCharms(); }
 
 // The boss's grave's dig and lid, as game events for the night audio (#84): knocking past halfway on a
 // creature grave (restless by default, ?calm for a body), Creature rising when its lid comes off.
-let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false;
+let lastDigP = dig ? dig.state.progress : 0, lastLid = dig ? dig.state.lidOn : false, burst = null;
 function digEvents() {
   if (!dig) return;
   const s = dig.state;
@@ -1156,7 +1156,16 @@ function digEvents() {
   const creature = OUTCOME_INFO[kind]?.kind === 'creature';
   if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature }); }
   // outcome: what the listeners know (body, loot, empty, creature = something climbs out, clinger = the Clinger, #100).
-  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', { grave: 'boss', kind, outcome: kind === 'chaser' ? 'creature' : kind }); // mimic: web/game/mimic.js (#101)
+  // A punishment (#108): the moment the wheel stops on Chaser or Clinger the creature bursts out, before the lid. (Not the
+  // Mimic, #101: its kind isn't 'creature', it lies in the coffin passing for a body, web/game/mimic.js.)
+  // The body is still in the coffin underneath, so the lid, when it comes off, gives a body.
+  if (!s.outcome) burst = null;
+  else if (burst === null) {
+    burst = creature && s.lidOn ? s.outcome : false;
+    if (burst) gameEvents.emit('grave:burst', { grave: 'boss', kind: s.outcome, outcome: s.outcome === 'clinger' ? 'clinger' : 'creature', pos: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz] });
+  }
+  if (lastLid && !s.lidOn) gameEvents.emit('lid:open', burst ? { grave: 'boss', kind, outcome: 'body', burst: true }
+    : { grave: 'boss', kind, outcome: kind === 'chaser' ? 'creature' : kind });
   lastLid = s.lidOn;
 }
 function frame(now) {

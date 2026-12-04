@@ -8,10 +8,11 @@
 // Same interface as DigWheel (spin / nudge / step / reset / landing / weights / mods / state.{spinning, nudges, left,
 // progress, result}), so GraveDig, the host outcome, the curses and the charms (#110) work unchanged: the reel strips
 // are made from the same weights (base + curses + charms), so a curse puts more creature symbols on the reels and
-// Rabbit's Foot more Body ones.
-import { OUTCOMES, OUTCOME_INFO } from './digWheel.js';
+// Rabbit's Foot more Body ones. Like the wheel (#108), a punishment it pays curses it for the rest of the night.
+import { OUTCOMES, OUTCOME_INFO, WHEEL_DEFAULTS, wheelWeights } from './digWheel.js';
 
 export const CREATURES = ['chaser', 'clinger', 'mimic'];
+const noCurses = () => Object.fromEntries(OUTCOMES.map((id) => [id, 0]));
 export const SLOT_DEFAULTS = {
   strip: 24,                 // symbols on each reel strip
   stops: [0.55, 0.78, 1],    // when each reel stops, as a share of the spin time
@@ -43,11 +44,21 @@ export class SlotMachine {
     this.p = p; this.s = { ...SLOT_DEFAULTS, ...(p.slots || {}) };
     this.rng = rng; this.force = force && (OUTCOMES.includes(force) || force === 'jackpot') ? force : null;
     this.mods = null;
+    this.curseAdd = { ...WHEEL_DEFAULTS.curseAdd, ...(p.curseAdd || {}) };
     this.state = { spinning: false, result: null, jackpot: false, nudges: 0, t: 0, left: 0, progress: 0, angle: 0,
-      strips: [0, 1, 2].map(() => makeStrip(this.weights, this.s.strip, rng)), pos: [0, 0, 0], stopped: [true, true, true],
-      targets: [0, 0, 0], stopAt: [0, 0, 0], symbols: [null, null, null] };
+      curses: noCurses(), curseCount: 0, pendingCurse: null,
+      strips: [], pos: [0, 0, 0], stopped: [true, true, true], targets: [0, 0, 0], stopAt: [0, 0, 0], symbols: [null, null, null] };
+    this.state.strips = [0, 1, 2].map(() => makeStrip(this.weights, this.s.strip, rng));
   }
-  get weights() { return this.mods?.weights || this.p.weights; }
+  /** Symbol shares: base + the night's curses (#108) + the spinner's charms (#110), as the wheel's slices. */
+  get weights() { return wheelWeights(this.p.weights, this.state.curses, this.curseAdd, this.mods, this.state.pendingCurse); }
+  /** Curse it for the night with this outcome (host, #108): more of that symbol on the reels from the next pull. */
+  curse(id) {
+    if (!this.curseAdd[id]) return false;
+    const s = this.state; s.curses[id]++; s.curseCount++; s.pendingCurse = id;
+    return true;
+  }
+  clearCurses() { Object.assign(this.state, { curses: noCurses(), curseCount: 0, pendingCurse: null }); }
   get maxNudges() { return 3; } // one per reel
   /** What it will pay (the host's prediction). */
   get landing() { return slotResult(this.state.targets.map((t, i) => this.state.strips[i][t])).outcome; }
@@ -56,6 +67,7 @@ export class SlotMachine {
   spin(spinTime = this.p.spin) {
     const s = this.state;
     if (s.spinning) return false;
+    s.pendingCurse = null; // the last pull's curse is in force from this one
     s.strips = [0, 1, 2].map(() => makeStrip(this.weights, this.s.strip, this.rng));
     const want = this._forced();
     s.targets = s.strips.map((strip, i) => {
@@ -104,11 +116,12 @@ export class SlotMachine {
     if (s.stopped.every(Boolean)) {
       const r = slotResult(s.symbols);
       Object.assign(s, { spinning: false, progress: 1, left: 0, result: r.outcome, jackpot: r.jackpot });
+      this.curse(r.outcome);
       return r.outcome;
     }
     return null;
   }
-  reset() { Object.assign(this.state, { spinning: false, result: null, jackpot: false, nudges: 0, t: 0, left: 0, progress: 0, stopped: [true, true, true] }); }
+  reset() { Object.assign(this.state, { spinning: false, result: null, jackpot: false, nudges: 0, t: 0, left: 0, progress: 0, stopped: [true, true, true], pendingCurse: null }); }
 }
 
 /** Draw the machine into a 2D canvas: three reels in a cabinet, the pay line across the middle. */
