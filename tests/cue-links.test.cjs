@@ -30,7 +30,7 @@ const PLAYS = {
   5: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'watch' && r.inRange), 30),
   6: async (p) => { for (let i = 0; i < 8; i++) { await p.keyboard.press('Digit3'); if (await until(p, () => rg.nightMix.state.downed > 0, 1)) return true; } return false; },
   7: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.state.winner === 7, 3),
-  8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 20); // the first in-time stroke can take a while on a slow CI runner await clicker(p, false); return ok; },
+  8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 20); await clicker(p, false); return ok; }, // the first in-time stroke can take a while on a slow CI runner
   10: async (p) => until(p, () => rg.nightMix.state.started && rg.nightMix.state.winner === 10, 6),
 };
 
