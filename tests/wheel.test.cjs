@@ -1,0 +1,114 @@
+// #96 check, headless, in index.html: the roulette dig wheel at the marked grave.
+//   - a click at the grave spins the wheel; the dirt drops on its own in steps while it spins; the grave is dug when it stops;
+//   - the result shows big ('JACKPOT: Loot!', 'Punishment: Clinger!') and the pry gives what the wheel landed on:
+//     Body (a body to carry), Loot (a body; +1 bonus on the counter line at the wagon), Empty (no body),
+//     Chaser (a creature climbs out after you), Clinger (it grabs you: you're down), Mimic (the body gets up and hunts you);
+//   - ?wheel=<outcome> forces the landing; segment sizes follow the weights; zero weight leaves a segment out.
+// Frames are pumped by hand at 60 fps. Run: node tests/wheel.test.cjs [--shots <dir>]
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.wasm': 'application/wasm' };
+let fails = 0;
+const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); if (!ok) fails++; };
+const si = process.argv.indexOf('--shots'), shots = si > 0 ? process.argv[si + 1] : null;
+if (shots) fs.mkdirSync(shots, { recursive: true });
+
+const server = http.createServer((req, res) => {
+  const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+}).listen(0, async () => {
+  const base = `http://localhost:${server.address().port}`;
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });
+  const open = async (q) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      let q = [], t = performance.now();
+      window.requestAnimationFrame = (cb) => { q.push(cb); return q.length; };
+      window.__pump = (n = 1) => { for (let i = 0; i < n; i++) { t += 1000 / 60; const c = q; q = []; c.forEach((f) => f(t)); } };
+    });
+    await page.goto(`${base}/index.html${q}`);
+    await page.waitForFunction(() => window.rg && window.rg.dig, null, { timeout: 40000, polling: 100 });
+    await page.evaluate(async () => {
+      document.getElementById('boot').hidden = true;
+      const { gameEvents } = await import('/web/game/events.js');
+      window.__lid = null; gameEvents.on('lid:open', (d) => { window.__lid = d; });
+      const P = rg.player, L = rg.layout.PIT; P.pos.set(L.cx, 0, L.cz + L.hz + 0.6); P.vel.set(0, 0, 0); P.yaw = 0; P.pitch = -0.6; window.__pump(3);
+    });
+    return { page, errors };
+  };
+
+  // ---- the segments follow the weights ----
+  {
+    const { page, errors } = await open('?mute&nowatch');
+    const segs = await page.evaluate(async () => {
+      const W = await import('/web/game/digWheel.js'); const w = rg.dig.p.wheel.weights, tot = Object.values(w).reduce((a, b) => a + b, 0);
+      const s = W.segments(w).map((g) => ({ id: g.id, share: (g.a1 - g.a0) / (2 * Math.PI), want: w[g.id] / tot }));
+      const noChaser = W.segments({ ...w, chaser: 0 }).map((g) => g.id);
+      return { s, noChaser };
+    });
+    check(segs.s.length === 6 && segs.s.every((g) => Math.abs(g.share - g.want) < 1e-9), `six segments sized by their weights (${segs.s.map((g) => `${g.id} ${(g.share * 100).toFixed(0)}%`).join(', ')})`);
+    check(segs.noChaser.length === 5 && !segs.noChaser.includes('chaser'), 'a weight of 0 leaves that segment off the wheel');
+    // An unforced spin: 6-8 s, the dirt in steps, the coffin bare when it stops, and the pry matches the landing.
+    const r = await page.evaluate(() => {
+      const c = rg.digClick(); const levels = []; let t = 0, last = 0;
+      while (!rg.dig.done && t < 12 * 60) { window.__pump(1); t++; if (rg.dig.state.level !== last) { levels.push(+(t / 60).toFixed(1)); last = rg.dig.state.level; } }
+      return { c, secs: t / 60, levels, outcome: rg.dig.state.outcome, banner: document.getElementById('wheelbanner').textContent, lidOn: rg.dig.state.lidOn };
+    });
+    check(r.c === 'spin' && r.secs >= 6 && r.secs <= 8, `one click spins it; the spin digs the whole grave in ${r.secs.toFixed(1)} s`);
+    check(r.levels.length >= 6, `the dirt drops in ${r.levels.length} steps on its own (at ${r.levels.join(', ')} s)`);
+    check(!!r.outcome && r.lidOn, `it stopped on ${r.outcome} with the closed coffin bare ("${r.banner}")`);
+    if (shots) await page.screenshot({ path: path.join(shots, '01-wheel-landed.png') });
+    const p = await page.evaluate(() => { rg.dig.setPry('t', true); window.__pump(150); rg.dig.setPry('t', false); window.__pump(5); return { lid: window.__lid, outcome: rg.dig.state.outcome }; });
+    check(p.lid && p.lid.kind === p.outcome, `the pry gives what the wheel landed on (lid:open ${JSON.stringify(p.lid)})`);
+    check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
+    await page.close();
+  }
+
+  // ---- each outcome, forced with ?wheel= ----
+  const BANNER = { body: 'Fresh: Body!', loot: 'JACKPOT: Loot!', empty: 'Bust: Empty!', chaser: 'Punishment: Chaser!', clinger: 'Punishment: Clinger!', mimic: 'Punishment: Mimic!' };
+  for (const kind of ['body', 'loot', 'empty', 'chaser', 'clinger', 'mimic']) {
+    const { page, errors } = await open(`?mute&nowatch&wheel=${kind}`);
+    const r = await page.evaluate(() => {
+      rg.digClick(); window.__pump(90); const nudged = rg.digClick();
+      let t = 0; while (!rg.dig.done && t < 12 * 60) { window.__pump(1); t++; }
+      const banner = document.getElementById('wheelbanner'), shown = !banner.hidden, text = banner.textContent;
+      const wheel = rg.dig.wheel; const under = wheel.landing;
+      return { nudged, outcome: rg.dig.state.outcome, under, shown, text };
+    });
+    check(r.outcome === kind && r.under === kind && r.shown && r.text === BANNER[kind], `?wheel=${kind}: lands on ${r.under} even after a nudge (${r.nudged}), shows "${r.text}"`);
+    if (shots && ['loot', 'clinger'].includes(kind)) await page.screenshot({ path: path.join(shots, `02-${kind}-banner.png`) });
+    await page.evaluate(() => { rg.dig.setPry('t', true); window.__pump(150); rg.dig.setPry('t', false); window.__pump(5); });
+    const lid = await page.evaluate(() => ({ lid: window.__lid, body: !rg.haul.body.locked, down: !!rg.player.downed }));
+    check(lid.lid?.kind === kind, `?wheel=${kind}: the lid opens on ${lid.lid?.kind} (outcome ${lid.lid?.outcome})`);
+    if (kind === 'body' || kind === 'loot') check(lid.body, `${kind}: a body lies in the coffin to carry`);
+    if (kind === 'empty') check(!lid.body, 'empty: nothing in the coffin (a dead loss)');
+    if (kind === 'clinger') check(lid.down, 'clinger: it grabs you as the lid comes off: you are down');
+    if (kind === 'chaser') { await page.waitForTimeout(3500); check(!!(await page.evaluate(() => { window.__pump(2); return rg.threats.state.chaser; })), 'chaser: a creature climbs out after you'); }
+    if (kind === 'mimic') {
+      check(lid.body, 'mimic: looks like a fresh body at first');
+      await page.waitForTimeout(5000);
+      const m = await page.evaluate(() => { window.__pump(2); return { chaser: !!rg.threats.state.chaser, body: !rg.haul.body.locked }; });
+      check(m.chaser && !m.body, 'mimic: a few seconds later the body gets up and hunts you');
+    }
+    if (kind === 'loot') { // carry it to the wagon: +1 bonus on the counter line
+      const b = await page.evaluate(() => {
+        const H = rg.haul, W = rg.layout.WAGON; H.body.reset({ x: W.cx, y: H.delivery.state ? 1.6 : 1.6, z: W.cz }, H.spawn.rot); H.body.unlock();
+        for (let i = 0; i < 240; i++) window.__pump(1);
+        return document.getElementById('delivered').textContent;
+      });
+      check(/Bodies delivered: 1/.test(b) && /Loot bonus: \+1/.test(b), `loot: banked at the wagon, the counter line reads "${b}"`);
+    }
+    check(errors.length === 0, `?wheel=${kind}: no page errors (${errors.join(' | ')})`);
+    await page.close();
+  }
+  await browser.close(); server.close();
+  console.log(fails ? `WHEEL FAIL (${fails})` : 'WHEEL PASS');
+  process.exit(fails ? 1 : 0);
+});

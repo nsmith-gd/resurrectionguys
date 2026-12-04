@@ -16,8 +16,8 @@ const check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); 
 // What "doing what the doc says" means for each rank, and how we know the cue is playing.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (page, fn, secs, arg) => { for (let t = 0; t < secs * 10; t++) { if (await page.evaluate(fn, arg)) return true; await sleep(100); } return false; };
-// Dig as a player does since #67: click when the timing marker is in the gold zone.
-const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { if (!rg.digTiming.locked && rg.digTiming.judge() !== 'miss') rg.digClick(); }, 16); }, on);
+// Dig as a player does since #96: click to spin the dig wheel (again whenever it has stopped and the grave isn't dug).
+const clicker = (page, on) => page.evaluate((v) => { clearInterval(window.__clk); if (v) window.__clk = setInterval(() => { if (!rg.dig.spinning) rg.digClick(); }, 16); }, on);
 const digTo = async (page, frac) => { await clicker(page, true); const ok = await until(page, (f) => f >= 1 ? rg.dig.done : rg.dig.state.progress > f, 30, frac); await clicker(page, false); return ok; };
 const digOut = (page) => digTo(page, 1);
 const pry = async (page) => { await page.keyboard.down('KeyE'); const ok = await until(page, () => !rg.dig.state.lidOn, 15); await page.keyboard.up('KeyE'); return ok; }; // hold E, as the player does
@@ -30,7 +30,7 @@ const PLAYS = {
   5: async (p) => until(p, () => rg.nightMix.rows().some((r) => r.id === 'watch' && r.inRange), 30),
   6: async (p) => { for (let i = 0; i < 8; i++) { await p.keyboard.press('Digit3'); if (await until(p, () => rg.nightMix.state.downed > 0, 1)) return true; } return false; },
   7: async (p) => (await digOut(p)) && (await pry(p)) && until(p, () => rg.nightMix.state.winner === 7, 3),
-  8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 20); await clicker(p, false); return ok; }, // the first in-time stroke can take a while on a slow CI runner
+  8: async (p) => { await clicker(p, true); const ok = await until(p, () => rg.nightMix.state.winner === 8, 20); await clicker(p, false); return ok; }, // the first stroke can take a while on a slow CI runner
   10: async (p) => until(p, () => rg.nightMix.state.started && rg.nightMix.state.winner === 10, 6),
 };
 
