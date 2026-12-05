@@ -750,7 +750,7 @@ if (!NIGHT && dig && !params.has('mute')) {
 let threats = null;
 if (!NIGHT && dig) {
   const { setupThreats } = await import('./game/threats.js');
-  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch'), onMimic: () => haul.hideBody(),
+  threats = setupThreats({ scene, player, dig, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, lantern: M.marker, watchman: !params.has('nowatch'),
     occluders: blockers, safeLight: { x: WAGON.cx, z: WAGON.cz } }); // #99: headstones/wall/wagon hide you; the wagon's ring of light is safe
   threats.STAND_IN.chaserSpeed = MOVE.sprint - 0.5; // just under your sprint: running works, but only just
 }
@@ -776,7 +776,7 @@ function swingShovel() {
 }
 function updateShovel(dt) {
   if (swingPromptEl) {
-    const up = !!threats && (threats.monsterUp || clinger?.state?.phase === 'on') && !player.downed; // a Clinger on your back too (#100)
+    const up = !!threats && (threats.monsterUp || clinger?.state?.phase === 'on' || ['chase', 'grab'].includes(mimic?.state?.phase)) && !player.downed; // a Clinger on your back too (#100)
     swingPromptEl.hidden = !up;
     if (up) swingPromptEl.classList.toggle('cool', !threats.swingReady);
   }
@@ -798,6 +798,12 @@ if (threats) {
   CLINGER.wagonLight = threats.STAND_IN.lightRadius; // one wagon light (#99's ring on the ground) for every monster
   clinger = setupClinger({ scene, player, coffin: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz], groundHeight, wagon: [WAGON.cx, 0, WAGON.cz], dom: renderer.domElement, haul,
     goDown: threats._debug.goDown, isDown: () => !!threats.state.down, firstPerson: () => camMode === 'fp', flash: threats.flash });
+}
+// The Mimic (#101): the boss's grave holds what looks like a body (?wheel=mimic) that wakes when you carry it.
+let mimic = null;
+if (threats) {
+  const { setupMimic } = await import('./game/mimic.js');
+  mimic = setupMimic({ scene, player, haul, groundHeight, wagon: [WAGON.cx, 0, WAGON.cz], goDown: threats._debug.goDown, isDown: () => !!threats.state.down, flash: threats.flash });
 }
 // The audio state, impossible to miss (#92): an always-on line in the HUD (running · n/n files loaded, red with the
 // file named if the browser holds the sound back or a file failed), an on-screen "Audio debug (M)" toggle for the
@@ -1167,7 +1173,8 @@ function digEvents() {
   const creature = OUTCOME_INFO[kind]?.kind === 'creature';
   if (s.progress !== lastDigP) { lastDigP = s.progress; gameEvents.emit('dig:progress', { grave: 'boss', frac: s.progress, creature }); }
   // outcome: what the listeners know (body, loot, empty, creature = something climbs out, clinger = the Clinger, #100).
-  // A punishment (#108): the moment the wheel stops on Chaser, Clinger or Mimic the creature bursts out, before the lid.
+  // A punishment (#108): the moment the wheel stops on Chaser or Clinger the creature bursts out, before the lid. (Not the
+  // Mimic, #101: its kind isn't 'creature', it lies in the coffin passing for a body, web/game/mimic.js.)
   // The body is still in the coffin underneath, so the lid, when it comes off, gives a body.
   if (!s.outcome) burst = null;
   else if (burst === null) {
@@ -1175,7 +1182,7 @@ function digEvents() {
     if (burst) gameEvents.emit('grave:burst', { grave: 'boss', kind: s.outcome, outcome: s.outcome === 'clinger' ? 'clinger' : 'creature', pos: [GRAVE.cx, -GRAVE.depth + 0.4, GRAVE.cz] });
   }
   if (lastLid && !s.lidOn) gameEvents.emit('lid:open', burst ? { grave: 'boss', kind, outcome: 'body', burst: true }
-    : { grave: 'boss', kind, outcome: kind === 'chaser' || kind === 'mimic' ? 'creature' : kind });
+    : { grave: 'boss', kind, outcome: kind === 'chaser' ? 'creature' : kind });
   lastLid = s.lidOn;
 }
 function frame(now) {
@@ -1192,7 +1199,7 @@ function frame(now) {
   haul.setPry(keys.has('KeyE') && !player.downed);
   if (!paused) haul.tick(frameDt, eyeRay()); digView?.update(frameDt); if (!paused) digMini?.update(frameDt); updateHaulHud();
   digEvents();
-  if (playing && !paused) { threats?.tick(frameDt); clinger?.tick(frameDt); }
+  if (playing && !paused) { threats?.tick(frameDt); clinger?.tick(frameDt); mimic?.tick(frameDt); }
   updateShovel(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
@@ -1271,5 +1278,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { RENDER, setQuality, renderer, scene, get moon() { return moon; }, get lantern() { return lantern; }, terrain, trees, lineup, goLineup, camera, vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBanked() { return haul.state.lootDelivered; }, charms, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { RENDER, setQuality, renderer, scene, get moon() { return moon; }, get lantern() { return lantern; }, terrain, trees, lineup, goLineup, camera, vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBanked() { return haul.state.lootDelivered; }, charms, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, mimic, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   blockers, MOVE, layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

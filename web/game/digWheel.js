@@ -19,7 +19,7 @@ export const OUTCOME_INFO = {
   empty:   { label: 'Empty',   colour: '#6d6a66', banner: 'Bust: Empty!',         kind: 'bust' },
   chaser:  { label: 'Chaser',  colour: '#a3332c', banner: 'Punishment: Chaser!',  kind: 'creature' },
   clinger: { label: 'Clinger', colour: '#7a3f8c', banner: 'Punishment: Clinger!', kind: 'creature' },
-  mimic:   { label: 'Mimic',   colour: '#2f6d86', banner: 'Punishment: Mimic!',   kind: 'creature' },
+  mimic:   { label: 'Body?',   colour: '#2f6d86', banner: 'Body?',                kind: 'mimic' }, // #101: it passes for a body (the banner wobbles)
 };
 
 export const WHEEL_DEFAULTS = {

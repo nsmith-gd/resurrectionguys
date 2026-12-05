@@ -25,13 +25,12 @@ export const STAND_IN = { chaserSpeed: 5.3, chaserDelay: 2.4, climb: 1.5, giveUp
   spotCooldown: 10, downFor: 8, watchSpeed: 1.4,
   loseAfter: 4, creepSpeed: 0.8, searchFor: 5, searchSpeed: 2.2, wanderSpeed: 1.4, reacquire: 3, sightTop: 0.9,
   lightRadius: 4, lightGiveUp: 6,
-  swingCooldown: 1.0, swingReach: 2.3, swingHalf: Math.PI * 0.33, knockback: 3.0, knockTime: 0.25, stun: 3.0, hitsToBanish: 3, sinkTime: 1.2, mimicDelay: 4 };
+  swingCooldown: 1.0, swingReach: 2.3, swingHalf: Math.PI * 0.33, knockback: 3.0, knockTime: 0.25, stun: 3.0, hitsToBanish: 3, sinkTime: 1.2 };
 // His beat: a loop clockwise from the south-west corner seen from above: east along the path in front of the gate,
 // north up the east side, west behind the back row, south down the west side.
 export const PATROL = [[-12, 6], [12, 6], [12, -13], [-12, -13]];
 
-export function setupThreats({ scene, player, coffin, groundHeight, lantern, watchman = true, events = gameEvents, dig = null, onMimic = null,
-  occluders = [], safeLight = null }) {
+export function setupThreats({ scene, player, coffin, groundHeight, lantern, watchman = true, events = gameEvents, dig = null, occluders = [], safeLight = null }) {
   const post = (color, h) => {
     const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color, flatShading: true });
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.35), m); b.position.y = h / 2; b.castShadow = true; g.add(b);
@@ -271,12 +270,8 @@ export function setupThreats({ scene, player, coffin, groundHeight, lantern, wat
     events.on('lid:open', ({ outcome, kind }) => {
       if (outcome !== 'creature') return;
       clearTimeout(pendingChaser);
-      // The dig wheel's punishments (#96): a Mimic lies there like a fresh body, then gets up and hunts you; a Chaser (or a
-      // restless grave dug without the wheel) climbs out. (The Clinger is web/game/clinger.js, #100: lid:open outcome 'clinger'.)
-      if (kind === 'mimic') {
-        pendingChaser = setTimeout(() => { onMimic?.(); spawnChaser(); flash('The body gets up. It was a Mimic!', 2.5); }, STAND_IN.mimicDelay * 1000);
-        return;
-      }
+      // A Chaser off the dig wheel (#96), or a restless grave dug without the wheel, climbs out. (The Clinger is
+      // web/game/clinger.js, #100, and the Mimic web/game/mimic.js, #101: lid:open outcomes 'clinger' and 'mimic'.)
       pendingChaser = setTimeout(spawnChaser, STAND_IN.chaserDelay * 1000);
     }),
   ];

@@ -3,16 +3,17 @@
 // a stand-in watchman on the patrol route, a stand-in chaser out of the restless grave, going down.
 //
 //   dig:progress   { grave, frac 0..1, pos:[x,y,z] coffin, creature }  digging; knocking starts past frac 0.5 on a creature grave
-//   lid:open       { grave, outcome: 'body'|'loot'|'empty'|'creature'|'clinger', kind, burst, pos }  the lid comes off
+//   lid:open       { grave, outcome: 'body'|'loot'|'empty'|'creature'|'clinger'|'mimic', kind, burst, pos }  the lid comes off
 //                  (after a burst the body is still underneath: outcome 'body', burst true)
-//   grave:burst    { grave, kind: 'chaser'|'clinger'|'mimic', outcome: 'creature'|'clinger', pos }  the dig wheel stopped
-//                  on a punishment (#108): the creature bursts out at once, before the lid
-//   chaser:spawn   { id, getPos: () => [x,y,z] }   a creature starts hunting (carries Creature hunting)
+//   grave:burst    { grave, kind: 'chaser'|'clinger', outcome: 'creature'|'clinger', pos }  the dig wheel stopped
+//                  on a punishment (#108): the creature bursts out at once, before the lid (not the Mimic, #101: it passes for a body)
+//   chaser:spawn   { id, kind?, getPos: () => [x,y,z] }  a creature starts hunting (carries Creature hunting); kind 'clinger' (#100), 'mimic' (#101)
 //   chaser:gone    { id }
 //   watchman:spawn { getPos: () => [x,y,z] }       the real watchman takes over from the stand-in
 //   watchman:spotted { local, pos? }               a player stepped into his lantern cone (local = it's me)
 //   crew:down      { id, local, getPos }            a crew member goes down (thud, groan at the body, organ sting)
 //   crew:up        { id }
+//   mimic:twitch   { pos }                        a carried Mimic twitches (#101): a crewmate could spot it from outside
 const subs = new Map();
 export const gameEvents = {
   on(name, fn) { if (!subs.has(name)) subs.set(name, new Set()); subs.get(name).add(fn); return () => subs.get(name).delete(fn); },

@@ -76,8 +76,10 @@ const server = http.createServer((req, res) => {
     const sp = await page.evaluate(async () => { rg.player.yaw = Math.PI / 2; rg.keys.add('KeyW'); await new Promise((r) => setTimeout(r, 1000)); const v = Math.hypot(rg.player.vel.x, rg.player.vel.z); rg.keys.delete('KeyW'); return v; });
     check(sp > 1.3 && sp < 1.9, `walking with it on: ${sp.toFixed(2)} m/s (walk is 3.2 m/s; half is 1.6)`);
     // Steering drifts: yaw wanders with no mouse input.
-    const sw = await page.evaluate(() => new Promise((res) => { const y = []; const t0 = performance.now(); const f = () => { y.push(rg.player.yaw); if (performance.now() - t0 < 2500) requestAnimationFrame(f); else res(Math.max(...y) - Math.min(...y)); }; f(); }));
-    check(sw > 0.05, `your steering drifts on its own (yaw wandered ${sw.toFixed(2)} rad in 2.5 s with no mouse)`);
+    // 2.5 s of game time (it drains as it clings), not wall time: a slow runner steps the game slower than the clock.
+    const sw = await page.evaluate(() => new Promise((res) => { const y = []; const d0 = rg.clinger.state.drained, t0 = performance.now();
+      const f = () => { y.push(rg.player.yaw); const s = rg.clinger.state; if (s?.phase === 'on' && s.drained - d0 < 2.5 && performance.now() - t0 < 20000) requestAnimationFrame(f); else res(Math.max(...y) - Math.min(...y)); }; f(); }));
+    check(sw > 0.05, `your steering drifts on its own (yaw wandered ${sw.toFixed(2)} rad in 2.5 s of game time with no mouse)`);
     await shot(page, '3-on-your-back.png');
 
     // 1. Mash Space.

@@ -1,5 +1,5 @@
 // #108 check, headless, in index.html?wheel=mimic: punishments strike on landing and curse the wheel for the night.
-//   - the Mimic is out the moment the wheel stops, before anything is pressed, lid still on;
+//   - landing on the Mimic curses the wheel at once, though the Mimic itself doesn't burst (#101: it passes for a body);
 //   - the HUD reads 'Curses: 1' and the Mimic slice carries a skull; on the next grave the Mimic slice is bigger (+6);
 //   - curses stack, and the lid of a punishment grave still gives a body;
 //   - Empty (a bust, no creature) adds a smaller curse (+3); Body and Loot add none.
@@ -65,8 +65,9 @@ const server = http.createServer((req, res) => {
     const hud0 = await page.evaluate(() => ({ t: document.getElementById('curses').textContent, shown: !document.getElementById('curses').hidden }));
     check(hud0.shown && hud0.t === 'Curses: 0', `the HUD shows "${hud0.t}" from the start`);
     const g1 = await page.evaluate(() => window.__grave());
-    check(g1.outcome === 'mimic' && g1.lidOn && g1.chaser && g1.ev.includes('grave:burst') && !g1.ev.includes('lid:open'),
-      `the Mimic is out the moment the wheel stops, lid still on, nothing pressed (events: ${g1.ev.join(', ')})`);
+    // (Chaser and Clinger burst out on landing: tests/wheel.test.cjs. The Mimic, #101, doesn't: it passes for a body.)
+    check(g1.outcome === 'mimic' && g1.lidOn && !g1.chaser && !g1.ev.includes('grave:burst') && !g1.ev.includes('lid:open'),
+      `the Mimic doesn't burst out: it waits in the coffin, lid still on (events: ${g1.ev.join(', ') || 'none'})`);
     check(g1.hud === 'Curses: 1' && g1.count === 1 && g1.curses.mimic === 1, `the wheel is cursed: HUD "${g1.hud}", a skull on the Mimic slice`);
     check(Math.abs(g1.after.mimic - g1.before.mimic) < 1e-9, `the slice doesn't jump under the pointer as it stops (${(g1.before.mimic * 100).toFixed(1)}% still)`);
     if (out) { // the night running (as after the first click), seen over the shoulder a moment after the stop
@@ -79,7 +80,7 @@ const server = http.createServer((req, res) => {
     // the lid of this grave still gives a body
     const lid = await page.evaluate(() => { rg.dig.setPry('t', true); for (let i = 0; i < 300 && rg.dig.state.lidOn; i++) window.__pump(1); rg.dig.setPry('t', false); window.__pump(2);
       return { lid: window.__ev.find((e) => e[0] === 'lid:open')?.[1], body: !rg.haul.body.locked }; });
-    check(lid.lid?.outcome === 'body' && lid.body, `prying it open after: a body underneath, nothing else climbs out (${JSON.stringify(lid.lid)})`);
+    check(lid.lid?.outcome === 'mimic' && lid.body, `prying it open after: what looks like a body ("Body?") lies there (${JSON.stringify(lid.lid)})`);
 
     // the next grave: the Mimic slice is bigger
     await page.evaluate(() => window.__next());

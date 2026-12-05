@@ -18,6 +18,9 @@ export class WagonDelivery {
     this.state = { bodiesDelivered: 0, lootDelivered: 0 }; // loot: sacks banked (#109), counted apart from bodies
     this.loaded = 0; // everything in the bed (slots)
     this.onDeliver = null; // (ragdoll, count) => void
+    // A gate before a body counts (#101: a live Mimic is a bust). canDeliver(body) false: not counted, onRefuse(body).
+    this.canDeliver = null;
+    this.onRefuse = null; // (ragdoll) => void
   }
 
   isHeld(body) {
@@ -37,6 +40,7 @@ export class WagonDelivery {
     for (const body of this.system.bodies) {
       if (body.delivered || body.locked || this.isHeld(body)) continue;
       if (!body.parts.some((p) => this.partInBed(p))) continue;
+      if (this.canDeliver && !this.canDeliver(body)) { this.onRefuse?.(body); continue; }
       this.deliver(body);
     }
   }
