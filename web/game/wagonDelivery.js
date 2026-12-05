@@ -15,7 +15,8 @@ export class WagonDelivery {
   constructor(system, bed) {
     this.system = system;
     this.bed = bed;
-    this.state = { bodiesDelivered: 0 };
+    this.state = { bodiesDelivered: 0, lootDelivered: 0 }; // loot: sacks banked (#109), counted apart from bodies
+    this.loaded = 0; // everything in the bed (slots)
     this.onDeliver = null; // (ragdoll, count) => void
     // A gate before a body counts (#101: a live Mimic is a bust). canDeliver(body) false: not counted, onRefuse(body).
     this.canDeliver = null;
@@ -52,15 +53,16 @@ export class WagonDelivery {
 
   deliver(body) {
     body.delivered = true;
-    const n = this.state.bodiesDelivered++;
+    if (body.kind === 'loot') this.state.lootDelivered++; else this.state.bodiesDelivered++;
+    const n = this.loaded++;
     // Lay it on its back along the bed, side by side if more arrive, then lock it in place.
     const b = this.bed;
     const along = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2); // head toward -Z
     const slots = 2, w = (2 * b.hx) / slots;
     const x = b.cx - b.hx + w * (0.5 + (n % slots));
-    const y = b.floorY + 0.13 + Math.floor(n / slots) * 0.25;
+    const y = b.floorY + (body.kind === 'loot' ? 0.21 : 0.13) + Math.floor(n / slots) * 0.25; // a sack lies on its 40 cm side
     body.reset(new Vector3(x, y, b.cz + b.hz - 0.08), along); // feet by the headboard, head under the tarp
     body.lock();
-    this.onDeliver?.(body, this.state.bodiesDelivered);
+    this.onDeliver?.(body, body.kind === 'loot' ? this.state.lootDelivered : this.state.bodiesDelivered);
   }
 }
