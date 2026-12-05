@@ -34,6 +34,11 @@ export const JOINTS = [
   { a: 'thighR',    b: 'shinR',     at: [0.1, 0.47, 0],    hinge: [0, 2.4] },
 ];
 
+// A loot sack (#109): one heavy box, carried the same way as a body (its part is named 'torso', the carry anchor).
+export const SACK_PARTS = [
+  { name: 'torso', pos: [0, 0, 0], shape: { box: [0.24, 0.28, 0.2] }, mass: 1 }, // 48 x 56 x 40 cm, centred
+];
+
 export const DEFAULT_RAGDOLL_PARAMS = {
   mass: 60,          // kg, whole body
   jointStiffness: 20, // 1/s² pull back toward a straight pose (low = limp). Stable up to ~400.
@@ -59,6 +64,8 @@ export class Ragdoll {
     this.world = world;
     this.id = opts.id ?? 'body0';
     this.params = { ...DEFAULT_RAGDOLL_PARAMS, ...(opts.params || {}) };
+    this.partDefs = opts.parts || PARTS; this.jointDefs = opts.joints || JOINTS; // a sack: SACK_PARTS, no joints
+    this.kind = opts.kind || 'body';
     this.parts = [];
     this.byName = {};
     this.joints = [];
@@ -70,7 +77,7 @@ export class Ragdoll {
 
   _build(origin, rot) {
     const world = this.world;
-    for (const p of PARTS) {
+    for (const p of this.partDefs) {
       const wp = new Vector3(...p.pos).applyQuaternion(rot).add(origin);
       const rb = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
@@ -93,7 +100,7 @@ export class Ragdoll {
       this.byName[p.name] = part;
     }
     // Rest relative rotations are identity for this layout (all parts built axis-aligned).
-    for (const j of JOINTS) {
+    for (const j of this.jointDefs) {
       const A = this.byName[j.a], B = this.byName[j.b];
       const at = new Vector3(...j.at);
       const la = at.clone().sub(new Vector3(...A.def.pos));
@@ -164,7 +171,7 @@ export class Ragdoll {
   }
 
   centre(out = new Vector3()) {
-    const t = this.byName.pelvis.rb.translation();
+    const t = (this.byName.pelvis || this.parts[0]).rb.translation();
     return out.set(t.x, t.y, t.z);
   }
 

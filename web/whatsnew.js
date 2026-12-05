@@ -8,6 +8,8 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
+  { ticket: 109, change: 'Loot is a real thing now: when the wheel lands on Loot, a gold sack lies in the coffin instead of a body. Grab it and haul it to the wagon like a body; it counts on its own line, "Loot banked", under "Bodies delivered". Banking it pauses the night and offers three charms in the middle of the screen: press 1, 2 or 3 to take one (the charms are placeholders for now, with no effect yet).',
+    note: 'Loot is a real sack you haul to the wagon, and it wins a charm.' },
   { ticket: 115, change: 'Monster look-dev: open index.html?night&lineup to see the ghoul (hunched, long arms, low), the zombie (upright in ragged burial linen, crew height) and the ghost (pale, see-through, a faint cold glow) standing in a row beside a crewman by the open grave. They are still statues for now. Press 6, 7 or 8 to look at each one.',
     note: 'Monster look-dev line-up: ghoul, zombie, ghost next to the crew.' },
   { ticket: 117, change: 'Look-dev gym with the VR budget, in the browser build: open gyms/lookdev.html next to the game. It shows fps, frame time against the 90 fps line (scene drawn twice, once per eye), draw calls and triangles, with Desktop / VR-light, terrain / trees / monster switches, the layout picker and lantern and moon sliders.',
@@ -32,7 +34,7 @@ window.RG_WHATSNEW = [
     note: 'The mouse didn\'t work in look-dev; getting out of the grave.' },
   { ticket: 105, change: 'The look-dev night plot is in this same Play build: the start screen has a "Look-dev: night plot (with Enter VR)" button (and one back to Play). In the night plot, the Enter VR button at the bottom puts you in a VR headset at the crew\'s eye height: left stick walks where you look, right stick snap-turns, and fps shows on your left wrist. No headset: the button and a message say so, and the flat plot works as usual.',
     note: 'Put the night plot and Enter VR in the browser game, all in the same place.' },
-  { ticket: 96, change: 'Digging is a roulette wheel: click at the marked grave to spin it, and the dirt comes out while it spins (about 7 s). Where it stops is what\'s in the coffin: Body, Loot (+1 bonus), Empty, or a punishment (Chaser, Clinger, Mimic). Click again while it spins to nudge it to a stop sooner.',
+  { ticket: 96, change: 'Digging is a roulette wheel: click at the marked grave to spin it, and the dirt comes out while it spins (about 7 s). Where it stops is what\'s in the coffin: Body, Loot, Empty, or a punishment (Chaser, Clinger, Mimic). Click again while it spins to nudge it to a stop sooner.',
     note: 'Roulette dig wheel: the spin digs the grave and its landing decides the coffin.' },
   { ticket: 100, change: 'New monster, the Clinger: a grave can hold a small hunched thing that leaps onto your back. While it clings you walk at half speed, your steering drifts, you drop any body and it drains you (20 s and you\'re down). Mash Space, swing the shovel (right-click or F), or back hard into a headstone or wall to get it off; it comes back after 8 s unless you\'re in the wagon light. See it with ?wheel=clinger.',
     note: 'A social monster: alone you shake it off, with a mate they just pull it off you.' },

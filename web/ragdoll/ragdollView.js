@@ -10,7 +10,7 @@ export class RagdollView {
     this.meshes = [];
     const mat = opts.material || new THREE.MeshStandardMaterial({ color: opts.color ?? 0xb9a58a, roughness: 0.9 });
     const headMat = opts.headMaterial || new THREE.MeshStandardMaterial({ color: 0xd8c8b0, roughness: 0.9 });
-    for (const p of PARTS) {
+    for (const p of opts.parts || PARTS) {
       let geo;
       if (p.shape.box) geo = new THREE.BoxGeometry(p.shape.box[0] * 2, p.shape.box[1] * 2, p.shape.box[2] * 2);
       else if (p.shape.capsule) geo = new THREE.CapsuleGeometry(p.shape.capsule[1], p.shape.capsule[0] * 2, 4, 10);
