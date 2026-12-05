@@ -17,6 +17,7 @@ import { bareTree, yewTree } from './night/trees.js';
 import { ghoul, zombie, ghost } from './night/monsters.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
 import { CHARMS, CharmLoadout, setupCharms } from './game/charms.js';
+import { drawSlots } from './game/slotMachine.js';
 import { LAYOUT, buildLayout, terrainHeight, distances } from './layouts.js';
 import { makeMinigame } from './game/digMinigames.js';
 import { GRAVE_TYPES, GRAVE_ORDER } from './game/graveDig.js';
@@ -28,12 +29,14 @@ export const NIGHT = ['night', 'still', 'grey'].some((k) => params.has(k)) || !!
 // ?dig=fast digs it in about 3 s. The night plot's grave is simply open.
 const DUG = !NIGHT && params.has('dug');
 // ?wheel=clinger (or body, loot, empty, chaser, mimic) forces where the dig wheel lands (#96); ?calm forces a plain body.
-const WHEEL_FORCE = (() => { const w = (params.get('wheel') || '').toLowerCase(); return w && OUTCOMES.includes(w) ? w : params.has('calm') ? 'body' : null; })();
+const WHEEL_FORCE = (() => { const w = (params.get('wheel') || '').toLowerCase(); return w && (OUTCOMES.includes(w) || w === 'jackpot') ? w : params.has('calm') ? 'body' : null; })();
+// ?dig=slots digs with the slot machine (#111) instead of the wheel; ?dig=fast shortens the dig; ?dig=slots,fast both.
+const DIG_MODES = (params.get('dig') || '').toLowerCase().split(',');
 // ?charms=rabbit,coin starts the night holding those charms (#110) with no pick; ?charms=none skips the pick.
 const CHARMS_PARAM = params.has('charms') ? (params.get('charms') || '').toLowerCase().split(',').map((c) => c.trim()).filter((c) => c in CHARMS) : null;
 // ?grave=fresh (or plain, pauper) picks the kind of grave the marked one starts as (#69); Dig again moves on to the next.
 const GRAVE_TYPE = GRAVE_TYPES[params.get('grave')] ? params.get('grave') : 'plain';
-const DIG_SECONDS = params.get('dig') === 'fast' ? 3 : 20;
+const DIG_SECONDS = DIG_MODES.includes('fast') ? 3 : 20;
 
 // ---------- tunables ----------
 const BODY = { radius: 0.28, height: 1.8, eye: 1.64, shoulder: 1.45 };
@@ -513,7 +516,7 @@ const haul = await setupBodies({
   scene, layout: { PIT, MOUND, WAGON, terrain: terrain && { trimesh: terrain.trimesh, cut: terrain.cut } }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
-  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast', force: WHEEL_FORCE, type: GRAVE_TYPE },
+  dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: DIG_MODES.includes('fast'), force: WHEEL_FORCE, variant: DIG_MODES.includes('slots') ? 'slots' : 'wheel', type: GRAVE_TYPE },
   canDig: (eye) => canDig(eye),
   canPry: () => canPry(),
 });
@@ -1138,14 +1141,19 @@ function updateHaulHud() {
       digFillEl.style.width = `${(dig.state.progress * 100).toFixed(1)}%`;
       const pct = Math.floor(dig.state.progress * 100), w = dig.state.wheel, clue = GRAVE_TYPES[dig.type];
       if (digMini) digLabelEl.textContent = `${clue.name} (${clue.clue.toLowerCase()}) · ${digMini.label(pct)}`;
-      else digLabelEl.textContent = w.spinning ? (w.nudges < dig.wheel.maxNudges ? `Digging ${pct}% · click to nudge the wheel (${dig.wheel.maxNudges - w.nudges} left)` : `Digging ${pct}%`)
-        : 'Click: spin the wheel and dig';
+      else {
+        const maxN = dig.wheel.maxNudges, slots = dig.variant === 'slots';
+        digLabelEl.textContent = w.spinning ? (w.nudges < maxN && (!slots || w.stopped.includes(false)) ? `Digging ${pct}% · click to ${slots ? 'stop the next reel' : 'nudge the wheel'} (${maxN - w.nudges} left)` : `Digging ${pct}%`)
+          : slots ? 'Click: pull the lever and dig' : 'Click: spin the wheel and dig';
+      }
     }
   }
   // The result, big, for 2 s: 'JACKPOT: Loot!', 'Punishment: Clinger!'
   if (dig && dig.state.outcome && dig.state.outcome !== lastOutcome) {
     const info = OUTCOME_INFO[dig.state.outcome];
     bannerEl.textContent = info.banner; bannerEl.className = info.kind; bannerUntil = performance.now() + 2000;
+    // Slot jackpot (#111): three Loot pays the loot and a free charm, picked now.
+    if (dig.state.wheel.jackpot) { bannerEl.textContent = 'JACKPOT: Loot + a free charm!'; bannerUntil += 1000; offerCharm({ head: 'JACKPOT: take a free charm' }); }
   }
   lastOutcome = dig?.state.outcome ?? null;
   if (bannerEl) bannerEl.hidden = performance.now() > bannerUntil;
@@ -1159,7 +1167,8 @@ function updateHaulHud() {
     // Not spinning yet: show the wheel this player would spin (their charms and the night's curses, #110).
     if (!w.spinning && !dig.done && dig.modsFor) dig.wheel.mods = dig.modsFor('local');
     const dowse = w.spinning && dig.wheel.mods?.dowse ? dig.wheel.landing : null;
-    if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.wheel.weights, result: dig.state.outcome, spinning: w.spinning, curses: w.curses, glow: dowse });
+    if (showWheel && dig.variant === 'slots') drawSlots(wheelCtx, { state: w, result: dig.state.outcome, spinning: w.spinning, jackpot: w.jackpot });
+    else if (showWheel) drawWheel(wheelCtx, { angle: w.angle, weights: dig.wheel.weights, result: dig.state.outcome, spinning: w.spinning, curses: w.curses, glow: dowse });
   }
   if (cursesEl && dig) { const n = dig.state.wheel.curseCount; if (cursesEl.dataset.n !== String(n)) { cursesEl.dataset.n = n; cursesEl.textContent = `Curses: ${n}`; cursesEl.className = n ? 'cursed' : ''; } }
 }

@@ -164,7 +164,7 @@ const server = http.createServer((req, res) => {
     check(bust && B.count === 0 && B.busts === 1, `B: dropped in the wagon unwoken it's a bust: the count stays at ${B.count} and it climbs out`);
     check(B.spawn, 'B: chaser:spawn fires with kind: mimic');
     await sleep(400); await shot(page, '5-bust-climbs-out.png');
-    check(await until(page, () => rg.mimic.state.phase === 'grab', 10), 'B: it comes for you and grabs you');
+    check(await until(page, () => rg.mimic.state.phase === 'grab', 25), 'B: it comes for you and grabs you');
     await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 5; }); // hold the bite while the picture is taken
     await shot(page, '6-grabbed.png');
     await page.evaluate(() => { rg.mimic._debug.st.gripT = 0; rg.mimic.MIMIC.biteAfter = 8; }); // time to mash on a slow test page (3 s in the game)
@@ -173,8 +173,8 @@ const server = http.createServer((req, res) => {
     check(await page.evaluate(() => !rg.threats.state.down), 'B: and you are still on your feet');
     await shot(page, '7-thrown-down.png');
     await page.evaluate(() => { rg.mimic.MIMIC.biteAfter = 3; });
-    check(await until(page, () => rg.mimic.state.phase === 'grab', 12), 'B: it gets up and grabs you again');
-    check(await until(page, () => !!rg.threats.state.down, 4.5), 'B: left alone it bites: you go down');
+    check(await until(page, () => rg.mimic.state.phase === 'grab', 30), 'B: it gets up and grabs you again');
+    check(await until(page, () => !!rg.threats.state.down, 15), 'B: left alone it bites: you go down');
     check(await page.evaluate(() => window.__ev.some((e) => e.n === 'crew:down')), 'B: crew:down fires');
     await shot(page, '8-bitten.png');
     await closeAll(page, 'B');

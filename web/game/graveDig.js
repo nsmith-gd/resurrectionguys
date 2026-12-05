@@ -8,6 +8,7 @@
 import { addStaticBox, STATIC_GROUPS } from '../physics/rapier.js';
 
 import { DigWheel, WHEEL_DEFAULTS } from './digWheel.js';
+import { SlotMachine } from './slotMachine.js';
 
 // Kinds of grave (#69): each one's clue, and which dig minigame it gets (web/game/digMinigames.js). Dig again moves
 // the marked grave on to the next kind, so passes vary; ?grave=fresh (or plain, pauper) picks one.
@@ -36,7 +37,8 @@ export class GraveDig {
    * @param world Rapier world   @param RAPIER the Rapier module
    * @param pit { cx, cz, hx, hz, depth } the hole in the ground (half-extents), floor at -depth
    * @param opts { seconds, steps, done, fast, wheel, force, rng } done: start fully dug (lid off); fast: ?dig=fast;
-   *   force: an outcome the wheel always lands on (?wheel=clinger); rng: random source for the wheel
+   *   force: an outcome the wheel always lands on (?wheel=clinger); rng: random source for the wheel;
+   *   variant: 'slots' digs with the slot machine (#111, ?dig=slots) instead of the wheel
    */
   constructor(world, RAPIER, pit, opts = {}) {
     this.world = world; this.RAPIER = RAPIER; this.pit = pit;
@@ -46,7 +48,9 @@ export class GraveDig {
     this.heap = { cx: pit.cx, cz: pit.cz - pit.hz - 0.95, rx: 1.25, rz: 0.75 }; // far (north) side: the approach from the gate stays clear
     this.mound = { cx: pit.cx, cz: pit.cz, rx: pit.hx + 0.25, rz: pit.hz + 0.2 };
     this.p.wheel = { ...DIG_DEFAULTS.wheel, ...(opts.wheel || {}), weights: { ...DIG_DEFAULTS.wheel.weights, ...(opts.wheel?.weights || {}) } };
-    this.wheel = new DigWheel(this.p.wheel, { rng: opts.rng, force: opts.force });
+    // The gambling minigame: the roulette wheel (#96), or the slot machine (#111, variant 'slots'). Same interface.
+    this.variant = opts.variant === 'slots' ? 'slots' : 'wheel';
+    this.wheel = new (this.variant === 'slots' ? SlotMachine : DigWheel)(this.p.wheel, { rng: opts.rng, force: opts.force });
     this.type = GRAVE_TYPES[opts.type] ? opts.type : 'plain';
     this.state = { type: this.type, progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false, strokes: 0,
       wheel: this.wheel.state, outcome: null };
