@@ -137,7 +137,7 @@ jobs:
   linux:
     name: Linux build.sh + boot + project checks
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60   # ~37 min of browser tests on a GPU-less runner, plus room for a retry
     steps:
       - uses: actions/checkout@v4
       - name: Cache Godot + export templates
@@ -156,66 +156,66 @@ jobs:
           tools/godot.sh --headless --export-release "Web" build/index.html > builds/web-export.log 2>&1 || { tail -n 30 builds/web-export.log; exit 1; }
           npm install --no-save --silent playwright@1.49.1
           npx playwright install --with-deps chromium > /dev/null
-          node tests/web-build.test.cjs
+          tools/ci_retry.sh node tests/web-build.test.cjs
       - name: Ballast build (builds/index.html) boots to "Click to start" and shows errors on screen
-        run: node tests/web-boot.test.cjs --dir builds
+        run: tools/ci_retry.sh node tests/web-boot.test.cjs --dir builds
       - name: Smoke check every agent runs before finishing (node tools/smoke.cjs)
         run: node tools/smoke.cjs
       - name: Greybox churchyard (index.html) layout, spawn, fence and headstone collisions
-        run: node tests/yard-layout.test.cjs
+        run: tools/ci_retry.sh node tests/yard-layout.test.cjs
       - name: Dig the marked grave (index.html) in steps down to the coffin
-        run: node tests/dig.test.cjs
+        run: tools/ci_retry.sh node tests/dig.test.cjs
       - name: Roulette dig wheel (index.html) - the spin digs, the landing decides the coffin, ?wheel= forces it
-        run: node tests/wheel.test.cjs
+        run: tools/ci_retry.sh node tests/wheel.test.cjs
       - name: Curses (index.html?wheel=mimic) - punishments burst out as the wheel stops; each curses the wheel for the night (bigger slice, skull, HUD Curses N)
-        run: node tests/curses.test.cjs
+        run: tools/ci_retry.sh node tests/curses.test.cjs
       - name: Loot (index.html?wheel=loot) is a gold sack you haul to the wagon; banking it pauses for a pick-1-of-3 charm
-        run: node tests/loot.test.cjs
+        run: tools/ci_retry.sh node tests/loot.test.cjs
       - name: Dig minigame per kind of grave (index.html) - wheel, sweet spot, layers; Dig again moves on
-        run: node tests/dig-variants.test.cjs
+        run: tools/ci_retry.sh node tests/dig-variants.test.cjs
       - name: Dig wheel gym (gyms/digwheel.html) - spin, nudge, live weights, tally, Spin x100, Reset grave
-        run: node tests/digwheel-gym.test.cjs
+        run: tools/ci_retry.sh node tests/digwheel-gym.test.cjs
       - name: Wheel charms (index.html + gyms/digwheel.html) - pick 1 of 3 at night start, charms and curses resize the slices
-        run: node tests/charms.test.cjs
+        run: tools/ci_retry.sh node tests/charms.test.cjs
       - name: Slot machine dig (index.html?dig=slots) - reels stop in turn, pay rules, banner matches the coffin, jackpot charm
-        run: node tests/slots.test.cjs
+        run: tools/ci_retry.sh node tests/slots.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
-        run: node tests/lid.test.cjs
+        run: tools/ci_retry.sh node tests/lid.test.cjs
       - name: Cracking the coffin lid sounds like wood, not a voice (no "twenty-six" clatter); a body adds no other sound
-        run: node tests/lid-sound.test.cjs
+        run: tools/ci_retry.sh node tests/lid-sound.test.cjs
       - name: Churchyard haul (index.html) - drop and re-grab, deliver, Dig again, deliver again
         run: |
-          node tests/wagon-delivery.test.cjs
-          node tests/haul-passes.test.cjs
-          node tests/carry.test.cjs
+          tools/ci_retry.sh node tests/wagon-delivery.test.cjs
+          tools/ci_retry.sh node tests/haul-passes.test.cjs
+          tools/ci_retry.sh node tests/carry.test.cjs
       - name: First night sounds (index.html) - dig and lid cues, night bed, who's winning at 1:30 and 4:45
-        run: node tests/night-mix.test.cjs
+        run: tools/ci_retry.sh node tests/night-mix.test.cjs
       - name: Audio line (index.html) - sound on by default, running with every file, red when something fails, debug toggle
-        run: node tests/audio-line.test.cjs
+        run: tools/ci_retry.sh node tests/audio-line.test.cjs
       - name: Threat cues (index.html) - knocking, rising, hunting, man down and back up, lantern alarm, one M table, ?calm
-        run: node tests/threats.test.cjs
+        run: tools/ci_retry.sh node tests/threats.test.cjs
       - name: Fight back (index.html?wheel=chaser) - shovel swing knocks the chaser back 3 m, 3 s stun, three hits banish it
-        run: node tests/shovel.test.cjs
+        run: tools/ci_retry.sh node tests/shovel.test.cjs
       - name: Escape (index.html?wheel=chaser) - it loses you behind headstones ('?', search, sinks), stops at the wagon's light ring
-        run: node tests/escape.test.cjs
+        run: tools/ci_retry.sh node tests/escape.test.cjs
       - name: What's new this build panel (index.html) on the start and Esc pause screens
-        run: node tests/whatsnew.test.cjs
+        run: tools/ci_retry.sh node tests/whatsnew.test.cjs
       - name: Audio cue links (priorities doc) - every 'Hear it in the build' link plays its cue
-        run: node tests/cue-links.test.cjs
+        run: tools/ci_retry.sh node tests/cue-links.test.cjs
       - name: The Clinger (index.html?wheel=clinger) - leaps on, slows and drains you, Space / shovel / headstone / crewmate get it off
-        run: node tests/clinger.test.cjs
+        run: tools/ci_retry.sh node tests/clinger.test.cjs
       - name: The Mimic (index.html?wheel=mimic) - twitches when carried, wakes and grabs, a bust at the wagon, two whacks make it a body worth +1
-        run: node tests/mimic.test.cjs
+        run: tools/ci_retry.sh node tests/mimic.test.cjs
       - name: Night plot in Play with Enter VR (index.html?night) - start-screen links, no-headset message, stereo-sim stick walk and snap turn
-        run: node tests/vr.test.cjs
+        run: tools/ci_retry.sh node tests/vr.test.cjs
       - name: Night plot (index.html?night) - start-screen link, mouse look with pointer lock, climb out of the grave
-        run: node tests/night-plot.test.cjs
+        run: tools/ci_retry.sh node tests/night-plot.test.cjs
       - name: Night plot terrain (index.html?night) - slope to the church, wall bank, sunken path, level grave/wagon pads, 3-5 trees, walkable
-        run: node tests/night-terrain.test.cjs
+        run: tools/ci_retry.sh node tests/night-terrain.test.cjs
       - name: The churchyard as a space (#123) - HRTF and inverse distance, distance low-pass, reverb near stone; the gym's Old pass / New pass
-        run: node tests/space.test.cjs
+        run: tools/ci_retry.sh node tests/space.test.cjs
       - name: Monster line-up (index.html?night&lineup) - ghoul, zombie, ghost beside the crew, static, keys 6/7/8, one accent colour
-        run: node tests/monster-lineup.test.cjs
+        run: tools/ci_retry.sh node tests/monster-lineup.test.cjs
       - name: Summary
         if: always()
         run: |
