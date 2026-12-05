@@ -49,7 +49,7 @@
 
 <h2>Palette changes this cycle</h2>
 <table><thead><tr><th>Colour</th><th>Old</th><th>New</th></tr></thead><tbody id="changes"></tbody></table>
-<p class="note">No values changed: the lighting pass (#86) has not landed yet, so none of the eight needed a tweak.</p>
+<p class="note">No values changed. One accent was added for the monster line-up (#115): the ghost's pale glow, used by nothing else.</p>
 
 <script type="module">
 import * as THREE from 'three';
@@ -89,7 +89,9 @@ for (const [k, name, pk] of MATS) {
   tbody.appendChild(tr);
 }
 const ch = document.getElementById('changes');
-for (const k of keys) ch.insertAdjacentHTML('beforeend', `<tr><td>${PALETTE[k].name}</td><td><code>${PALETTE[k].hex}</code></td><td><code>${PALETTE[k].hex}</code> (unchanged)</td></tr>`);
+for (const k of keys) ch.insertAdjacentHTML('beforeend', PALETTE[k].accent
+  ? `<tr><td>${PALETTE[k].name}</td><td>(none)</td><td><code>${PALETTE[k].hex}</code> new accent (#115): ${PALETTE[k].use}</td></tr>`
+  : `<tr><td>${PALETTE[k].name}</td><td><code>${PALETTE[k].hex}</code></td><td><code>${PALETTE[k].hex}</code> (unchanged)</td></tr>`);
 
 // ---- greyscale toggle (button, G key, or ?grey=1) ----
 const btn = document.getElementById('grey');

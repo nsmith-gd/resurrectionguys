@@ -12,8 +12,11 @@ import * as THREE from 'three';
 import { hex } from './palette.js';
 import { setupBodies } from './game/plotBodies.js';
 import { gameEvents, graveOutcome } from './game/events.js';
+import { buildTerrain } from './night/terrain.js';
+import { bareTree, yewTree } from './night/trees.js';
+import { ghoul, zombie, ghost } from './night/monsters.js';
 import { OUTCOMES, OUTCOME_INFO, drawWheel } from './game/digWheel.js';
-import { CHARMS, CharmLoadout, offerCharms } from './game/charms.js';
+import { CHARMS, CharmLoadout, setupCharms } from './game/charms.js';
 import { LAYOUT, buildLayout, terrainHeight, distances } from './layouts.js';
 import { makeMinigame } from './game/digMinigames.js';
 import { GRAVE_TYPES, GRAVE_ORDER } from './game/graveDig.js';
@@ -171,25 +174,37 @@ const G = NIGHT ? 240 : 40, T = 1; // night: the turf runs out to the backdrop
 const HX = PLOT.w / 2, HZ = PLOT.d / 2;
 const px0 = PIT.cx - PIT.hx, px1 = PIT.cx + PIT.hx, pz0 = PIT.cz - PIT.hz, pz1 = PIT.cz + PIT.hz;
 function slab(x0, x1, z0, z1, m) { box(x1 - x0, T, z1 - z0, m, (x0 + x1) / 2, -T / 2, (z0 + z1) / 2, 0, { cast: false }); }
-if (!LAYOUT) { // the ground, with the grave's hole cut out (the yard's hole is filled by the dig sim's dirt)
-  const m = NIGHT ? M.turf : M.plot; // night (#113): churchyard turf; the trodden dirt is laid on top below
+// Night plot (#114): gentle terrain instead of a flat board: a slope up toward the church, a bank under the wall,
+// a worn path in from the south edge to the grave's foot, uneven turf, and level pads under the graves and the wagon.
+let terrain = null;
+const trees = []; // night plot (#114)
+if (NIGHT && !LAYOUT) { // (not in a #116 layout: those bring their own ground)
+  const wallZ = -HZ + 0.25;
+  const pads = [
+    { r: [px0 - 0.75, px1 + 0.35, pz0 - 0.55, MOUND.cz + MOUND.rz * 1.3 + 0.1], level: 0 }, // the open grave, its heap and headstone
+    { r: [WAGON.cx - WAGON.bedW / 2 - 0.5, WAGON.cx + WAGON.bedW / 2 + 0.5, WAGON.cz - WAGON.bedL / 2 - 0.4, WAGON.cz + WAGON.bedL / 2 + 2.5], level: 0 }, // wagon + shafts
+    { r: [-5.0, -2.2, -3.05, -2.15] },  // settled grave and its cross
+    { r: [-6.5, -5.5, -4.0, -3.0] },    // obelisk
+    { r: [-0.9, 1.6, 2.25, 3.15] },     // settled grave and its leaning slab
+  ];
+  terrain = buildTerrain({ pads, hole: [px0, px1, pz0, pz1], wallZ, tex: TEX.turf && { map: TEX.turf, tile: TILE.turf }, dirtTex: TEX.dirt && { map: TEX.dirt },
+    colors: { turf: shade('TURF', 1), dirt: shade('DIRT', 1.12) } });
+  add(terrain.mesh, { collide: true, cast: false });
+  // The grave's own pad round the hole: level trodden-dirt slabs (#113's apron), the terrain's dirt apron runs on round it.
+  const [cx0, cx1, cz0, cz1] = terrain.cut, worn = M.dirt;
+  slab(cx0, px0, cz0, cz1, worn); slab(px1, cx1, cz0, cz1, worn); slab(px0, px1, cz0, pz0, worn); slab(px0, px1, pz1, cz1, worn);
+  // turf beyond the terrain (#113's far field), flat at 0 where the terrain has eased down to meet it
+  const far = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
+    t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, -0.01, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
+  const S = terrain.span;
+  far(-G / 2, G / 2, -G / 2, -S); far(-G / 2, G / 2, S, G / 2); far(-G / 2, -S, -S, S); far(S, G / 2, -S, S);
+} else if (!LAYOUT) { // the yard's ground, with the grave's hole cut out (the hole is filled by the dig sim's dirt)
+  const m = M.plot;
   slab(-HX, px0, -HZ, HZ, m); slab(px1, HX, -HZ, HZ, m); slab(px0, px1, -HZ, pz0, m); slab(px0, px1, pz1, HZ, m);
 }
 if (!NIGHT) { // faint 2 m grid on the yard floor, for judging distance in the greybox
   const grid = new THREE.GridHelper(PLOT.w, PLOT.w / 2, 0x6c6c6c, 0x6c6c6c);
   grid.position.y = 0.005; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
-}
-if (NIGHT && !LAYOUT) { // trodden dirt (#113): an apron round the open grave and a worn path from its foot to the wagon (just above the turf)
-  const patch = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.dirt);
-    t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, 0.004, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
-  patch(px0 - 0.9, px0, PIT.cz - 1.2, PIT.cz + 1.9); patch(px1, px1 + 1.2, PIT.cz - 1.2, PIT.cz + 1.9);   // ends
-  patch(px0, px1, pz0 - 1.0, pz0); patch(px0, px1, pz1, PIT.cz + 1.9);                                  // sides (spoil heap side wider)
-  patch(px1 + 1.2, WAGON.cx - WAGON.bedW / 2, WAGON.cz - 0.55, WAGON.cz + 0.55);                       // the path to the wagon
-}
-if (NIGHT && !LAYOUT) { // turf beyond the plot, just below it so the plot edge reads as a trodden patch (four strips, none over the hole)
-  const turf = (x0, x1, z0, z1) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), M.turf);
-    t.rotation.x = -Math.PI / 2; t.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); add(t, { collide: false, cast: false }); };
-  turf(-G / 2, G / 2, -G / 2, -HZ); turf(-G / 2, G / 2, HZ, G / 2); turf(-G / 2, -HX, -HZ, HZ); turf(HX, G / 2, -HZ, HZ);
 }
 
 // ---------- the grave hole ----------
@@ -254,7 +269,7 @@ if (LAYOUT) layoutWorld = buildLayout(LAYOUT, { scene, M, mat, tmat, shade, box,
 else if (NIGHT) {
 // ---------- headstones: four, mixed shapes ----------
 function stoneGroup(x, z, ry = 0, lean = 0) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.set(0, ry, 0);
+  const g = new THREE.Group(); g.position.set(x, terrain.levelAt(x, z), z); g.rotation.set(0, ry, 0); // on its level pad (#114)
   const inner = new THREE.Group(); inner.rotation.x = lean; g.add(inner); scene.add(g); return inner;
 }
 { // 1. Round-topped slab at the head (west end) of the open grave, facing east.
@@ -263,39 +278,48 @@ function stoneGroup(x, z, ry = 0, lean = 0) {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.14, 12, 1, false, Math.PI / 2, Math.PI), M.stone);
   top.rotation.x = Math.PI / 2; top.position.y = 0.75; add(top, {}, g);
   box(0.85, 0.12, 0.3, M.stone, 0, 0.06, 0, 0, { collide: false }, g);
-  block(x - 0.15, x + 0.15, z - 0.43, z + 0.43, 1.1);
+  block(x - 0.15, x + 0.15, z - 0.43, z + 0.43, 1.1 + terrain.levelAt(x, z));
 }
 { // 2. Cross on the settled grave to the north.
   const x = -4.45, z = -2.6, g = stoneGroup(x, z, Math.PI / 2);
   box(0.16, 1.25, 0.14, M.stone, 0, 0.625, 0, 0, {}, g);
   box(0.62, 0.15, 0.14, M.stone, 0, 0.95, 0, 0, {}, g);
   box(0.4, 0.2, 0.3, M.stone, 0, 0.1, 0, 0, { collide: false }, g);
-  block(x - 0.15, x + 0.15, z - 0.31, z + 0.31, 1.25);
+  block(x - 0.15, x + 0.15, z - 0.31, z + 0.31, 1.25 + terrain.levelAt(x, z));
 }
 { // 3. Squat obelisk in the corner by the wall.
   const x = -6.0, z = -3.5, g = stoneGroup(x, z, Math.PI / 4);
   box(0.6, 0.3, 0.6, M.stone, 0, 0.15, 0, 0, {}, g);
   cyl(0.12 * Math.SQRT2, 0.26 * Math.SQRT2, 1.5, M.stone, 0, 1.05, 0, 4, {}, g);
   cyl(0, 0.17 * Math.SQRT2, 0.25, M.stone, 0, 1.92, 0, 4, {}, g);
-  block(x - 0.42, x + 0.42, z - 0.42, z + 0.42, 2.0);
+  block(x - 0.42, x + 0.42, z - 0.42, z + 0.42, 2.0 + terrain.levelAt(x, z));
 }
 { // 4. Thin slab on the settled grave to the south-east, leaning back.
   const x = -0.55, z = 2.7, g = stoneGroup(x, z, Math.PI / 2, -0.21);
   box(0.6, 0.95, 0.1, M.stone, 0, 0.45, 0, 0, {}, g);
-  block(x - 0.25, x + 0.1, z - 0.32, z + 0.32, 0.95);
+  block(x - 0.25, x + 0.1, z - 0.32, z + 0.32, 0.95 + terrain.levelAt(x, z));
 }
 // Two old, settled graves as low mounds so the open one reads as one of a row.
-for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 0.04, z, 0, { collide: false, cast: false });
+for (const [x, z] of [[-3.2, -2.6], [0.6, 2.7]]) box(1.8, 0.1, 0.75, M.dirt, x, 0.04 + terrain.levelAt(x, z), z, 0, { collide: false, cast: false });
 
-{ // churchyard wall along the north edge
-  const z = -HZ + 0.25;
-  box(PLOT.w, 1.2, 0.5, M.wall, 0, 0.6, z);
-  box(PLOT.w, 0.12, 0.62, M.stone, 0, 1.26, z, 0, { collide: false });
+{ // churchyard wall along the north edge, standing on its bank (#114), in the wall texture (#113): footed a little into the turf
+  const z = -HZ + 0.25, y = terrain.heightAt(0, z) - 0.1;
+  box(PLOT.w, 1.2, 0.5, M.wall, 0, y + 0.6, z);
+  box(PLOT.w, 0.12, 0.62, M.stone, 0, y + 1.26, z, 0, { collide: false });
   for (const x of [-4.5, 2.5]) {
-    box(0.6, 1.6, 0.7, M.wall, x, 0.8, z);
-    box(0.7, 0.1, 0.8, M.stone, x, 1.65, z, 0, { collide: false });
+    box(0.6, 1.6, 0.7, M.wall, x, y + 0.8, z);
+    box(0.7, 0.1, 0.8, M.stone, x, y + 1.65, z, 0, { collide: false });
   }
-  block(-HX, HX, -HZ, -HZ + 0.6, 1.7);
+  block(-HX, HX, -HZ, -HZ + 0.6, y + 1.7);
+}
+// Trees (#114): a yew by the church beyond the wall, two gnarled bare trees by the wall, one out past the wagon.
+{
+  const bark = mat('WOOD', {}, 0.32), needles = mat('TURF', {}, 0.5);
+  const plant = (t, x, z, ry = 0) => { t.position.set(x, terrain.heightAt(x, z), z); t.rotation.y = ry; t.name = 'tree'; scene.add(t); trees.push(t); return t; };
+  plant(yewTree({ height: 6.5, seed: 11, trunkMat: bark, crownMat: needles }), 1.2, -8.6);
+  plant(bareTree({ height: 5.2, lean: 0.22, seed: 5, mat: bark }), -6.3, -6.2, 0.4);
+  plant(bareTree({ height: 4.4, lean: -0.18, seed: 9, mat: bark }), 5.9, -6.0, 2.1);
+  plant(bareTree({ height: 4.8, lean: 0.12, seed: 23, mat: bark }), 9.0, 3.6, 1.0);
 }
 
 // ---------- backdrop (#113): the church past the plot's west edge, yews, and a far skyline against the haze ----------
@@ -486,7 +510,7 @@ applyLight();
 
 // ---------- the body in the grave + the wagon's load bed (host-simulated physics) ----------
 const haul = await setupBodies({
-  scene, layout: { PIT, MOUND, WAGON }, dom: renderer.domElement,
+  scene, layout: { PIT, MOUND, WAGON, terrain: terrain && { trimesh: terrain.trimesh, cut: terrain.cut } }, dom: renderer.domElement,
   blockers: blockers.filter((b) => !b.wagon).map((b) => ({ ...b, top: b.physTop ?? b.top })), // the wagon has its own colliders
   materials: { body: mat('CLOTH', {}, 0.85), head: mat('CLOTH', {}, 1.08) },
   dig: NIGHT ? null : { seconds: DIG_SECONDS, done: DUG, fast: params.get('dig') === 'fast', force: WHEEL_FORCE, type: GRAVE_TYPE },
@@ -628,6 +652,22 @@ if (NIGHT) { // a low-poly gravedigger (#113): boots, trousers, linen shirt, dar
 }
 scene.add(bodyGroup);
 
+// ---------- monster look-dev line-up (#115): index.html?night&lineup ----------
+// Static blockout figures, no AI: a copy of the crew body for scale, then the ghoul, the zombie and the ghost, in a row
+// on the turf just north of the open grave, inside the lantern's pool. Keys 6/7/8 put the camera on each monster.
+const LINEUP = NIGHT && !LAYOUT && params.has('lineup'); // the night plot's own (not a #116 layout)
+const lineup = [];
+if (LINEUP) {
+  const crew = bodyGroup.clone(); crew.name = 'crewStandIn'; crew.visible = true;
+  const row = [['crew', crew, Math.PI], ['ghoul', ghoul(), 0], ['zombie', zombie(), 0], ['ghost', ghost(), 0]];
+  row.forEach(([name, obj, ry], i) => {
+    const x = -3.4 + i * 1.15, z = pz0 - 1.55;
+    obj.position.set(x, terrain.heightAt(x, z), z); obj.rotation.y = ry; scene.add(obj);
+    if (name !== 'ghost') block(x - 0.3, x + 0.3, z - 0.3, z + 0.3, obj.position.y + 1.8); // you walk through the ghost
+    lineup.push({ name, x, z, obj });
+  });
+}
+
 const player = {
   pos: new THREE.Vector3(SPAWN[0], 0, SPAWN[1]), vel: new THREE.Vector3(), yaw: SPAWN[2], pitch: NIGHT ? -0.2 : -0.08,
   grounded: true, mantle: null,
@@ -636,7 +676,8 @@ const player = {
 // ---------- terrain & collision ----------
 const inPitXZ = (x, z, inset) => Math.abs(x - PIT.cx) < PIT.hx - inset && Math.abs(z - PIT.cz) < PIT.hz - inset;
 function groundHeight(x, z) {
-  let h = LAYOUT && !inPitXZ(x, z, BODY.radius * 0.9) ? terrainHeight(LAYOUT, x, z) : 0; // B's slope (#116)
+  let h = terrain ? terrain.heightAt(x, z) // night plot: the terrain (#114)
+    : LAYOUT && !inPitXZ(x, z, BODY.radius * 0.9) ? terrainHeight(LAYOUT, x, z) : 0; // B's slope (#116)
   if (inPitXZ(x, z, BODY.radius * 0.9)) h = dig ? dig.surfaceAt(x, z) : -PIT.depth; // the dig sim owns the yard grave's depth
   for (const m of dig ? dig.mounds() : [MOUND]) {
     const dx = (x - m.cx) / m.rx, dz = (z - m.cz) / m.rz, r2 = dx * dx + dz * dz;
@@ -646,7 +687,7 @@ function groundHeight(x, z) {
 }
 function collide(p) {
   // Inside the pit (below the rim): walls box you in.
-  if (p.y < -0.05) {
+  if (p.y < -0.05 && inPitXZ(p.x, p.z, -0.3)) { // (at the hole: the night plot's terrain dips below 0 elsewhere, #114)
     const lx = PIT.hx - BODY.radius, lz = PIT.hz - BODY.radius;
     p.x = THREE.MathUtils.clamp(p.x, PIT.cx - lx, PIT.cx + lx);
     p.z = THREE.MathUtils.clamp(p.z, PIT.cz - lz, PIT.cz + lz);
@@ -803,9 +844,10 @@ addEventListener('keydown', (e) => {
     // Churchyard: 1-4 are debug triggers only while the audio debug table is open (1 lid off, 2 spotted, 3 go down,
     // 4 dig past halfway). Night plot: ?audio 1-3 fire cues, otherwise the still presets.
     if (threats && nightMix?.shown) threats.trigger(n);
-    else if (charmOffer && n <= 3) pickCharm(n - 1); // the charm pick (#110): 1/2/3
     else if (audio && n <= 3) audio.trigger(n); else goStill(n);
   }
+  const L = { Digit6: 1, Digit7: 2, Digit8: 3 }[e.code];
+  if (L && !e.repeat && LINEUP) goLineup(L);
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -896,8 +938,8 @@ function step(dt) {
   if (dl > 0) { const s = Math.min(1, a / dl); v.x += dvx * s; v.z += dvz * s; }
 
   // Climb out (#112): down in the pit, Space while pushing into any wall climbs out, every time: from the
-  // floor or mid-jump, first person or over the shoulder. (A plain jump only reaches 0.73 m of the 1.45 m.)
-  if (keys.has('Space') && !player.noJump && p.y < -0.05 && wish.lengthSq() > 0.1) {
+  // floor or mid-jump, first person or over the shoulder. Only at the hole: the night terrain dips below 0 elsewhere (#114). (A plain jump only reaches 0.73 m of the 1.45 m.)
+  if (keys.has('Space') && !player.noJump && p.y < -0.05 && inPitXZ(p.x, p.z, -0.3) && wish.lengthSq() > 0.1) {
     const to = climbTarget(p, wish);
     if (to) { player.mantle = { from: p.clone(), to, t: 0 }; return; }
   }
@@ -981,11 +1023,28 @@ const STILLS = !NIGHT ? {} : LAYOUT ? { // a layout (#116): 1 inside the gate, 2
 let stillN = 0;
 function goStill(n) {
   const s = STILLS[n]; if (!s) return;
-  const [x, y0, z, yaw, pitch] = s.at, y = LAYOUT && y0 === 0 ? groundHeight(x, z) : y0;
+  // On the ground where it lies (the night terrain #114, a layout's slope #116), or down in the grave.
+  const [x, y0, z, yaw, pitch] = s.at, y = (LAYOUT || terrain) && y0 === 0 ? groundHeight(x, z) : y0;
   player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
   player.mantle = null; player.grounded = true; player.jumped = false;
   setCam(s.cam); stillN = n;
   updateCamera();
+}
+// Line-up cameras (#115): 0 the whole row from the south-east, past the spoil heap; 6/7/8 (1-3) over the shoulder on
+// one monster from 1.5 m off to the south-east, on the turf clear of the grave and its heap. The crew stands a little
+// more than the camera's shoulder offset left of the line to the monster, so the camera sees it just right of the crew.
+function goLineup(i) {
+  const f = lineup[i]; if (!LINEUP || (i && !f)) return;
+  let x, z, yaw, pitch, cam;
+  if (i === 0) { x = -1.2; z = MOUND.cz + MOUND.rz - 0.2; yaw = Math.atan2(x - (lineup[0].x + lineup[3].x) / 2, z - lineup[0].z); pitch = -0.18; cam = 'fp'; }
+  else {
+    yaw = Math.PI / 4; pitch = -0.14; cam = 'ots';
+    const D = 1.5, side = OTS.right + 0.35, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    x = f.x - fx * D - rx * side; z = f.z - fz * D - rz * side;
+  }
+  player.pos.set(x, groundHeight(x, z), z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch;
+  player.mantle = null; player.grounded = true; player.jumped = false;
+  setCam(cam); updateCamera();
 }
 // P: hide the debug text, render a clean frame from the gameplay camera, save it as a PNG.
 function photo() {
@@ -1006,6 +1065,7 @@ if (STILLS[STILL_PARAM]) {
   for (const id of ['hud', 'cross']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 }
 if (params.get('grey') === '1') applyLight({ valueCheck: true });
+if (LINEUP && !STILLS[STILL_PARAM]) goLineup(0);
 
 const readout = document.getElementById('readout');
 function updateReadout() {
@@ -1017,8 +1077,9 @@ function updateReadout() {
 }
 
 // ---------- loop ----------
+let lowResH = LOW_RES_HEIGHT;
 function resize() {
-  const h = Math.min(LOW_RES_HEIGHT, innerHeight), w = Math.round(h * innerWidth / innerHeight);
+  const h = Math.min(lowResH, innerHeight), w = Math.round(h * innerWidth / innerHeight);
   renderer.setSize(innerWidth, innerHeight, true);
   rt.setSize(w, h); blitMat.uniforms.res.value.set(w, h);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -1053,18 +1114,18 @@ const wheelEl = dig ? Object.assign(document.createElement('canvas'), { id: 'dig
 if (wheelEl) document.body.append(wheelEl);
 const wheelCtx = wheelEl?.getContext('2d'), bannerEl = document.getElementById('wheelbanner'), cursesEl = document.getElementById('curses');
 if (cursesEl) cursesEl.hidden = !dig;
+let lastLoot = 0, bannerUntil = 0, lastOutcome = null;
+// Loot (#109): a Loot grave holds a gold sack, carried like a body and banked at the wagon on its own line; each sack
+// banked opens a pick-1-of-3 charm offer (web/game/charms.js, the charms #110) and the night pauses until you take one.
+const lootEl = document.getElementById('loot');
 const miniEl = dig ? Object.assign(document.createElement('canvas'), { id: 'digmini', width: 320, height: 140, hidden: true }) : null; // the timing minigames (#69)
 if (miniEl) document.body.append(miniEl);
 const miniCtx = miniEl?.getContext('2d');
-let lootBonus = 0, lastDelivered = 0, bannerUntil = 0, lastOutcome = null;
 function updateHaulHud() {
-  // Loot (#96): a rich corpse from a Loot grave adds +1 bonus on the counter line when it reaches the wagon.
-  if (haul.state.bodiesDelivered > lastDelivered) {
-    if (dig?.state.outcome === 'loot') { lootBonus++; offerCharm(); } // banked loot buys another charm (#110)
-    lastDelivered = haul.state.bodiesDelivered;
-  }
-  if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}` + (lootBonus ? ` · Loot bonus: +${lootBonus}` : '');
-  if (digAgainEl) digAgainEl.hidden = !haul.body.delivered;
+  if (deliveredEl) deliveredEl.textContent = `Bodies delivered: ${haul.state.bodiesDelivered}`;
+  if (lootEl) lootEl.textContent = `Loot banked: ${haul.state.lootDelivered}`;
+  if (charms && haul.state.lootDelivered > lastLoot) { lastLoot = haul.state.lootDelivered; keys.clear(); offerCharm(); }
+  if (digAgainEl) digAgainEl.hidden = !(haul.body.delivered || haul.sack.delivered);
   const eye = eyeRay(), digNow = !!dig && !dig.done && canDig(eye);
   if (crossEl) crossEl.className = haul.isDragging() || haul.isDigging() ? 'hold' : haul.canGrab(eye) || digNow ? 'can' : '';
   const pryNow = !!dig && dig.canPry && canPry();
@@ -1106,27 +1167,17 @@ function updateHaulHud() {
 // The host keeps each player's charms (loadout); the wheel's slices come from base weights + curses (#108) + charms.
 const loadout = dig ? new CharmLoadout() : null;
 if (dig) dig.modsFor = (id) => loadout.mods(id);
-const charmPickEl = document.getElementById('charmpick'), charmHudEl = document.getElementById('charms');
-let charmOffer = null; // the ids on offer while the pick is up
+const charmHudEl = document.getElementById('charms');
+// The offer on screen is #109's (keys 1/2/3); a loot pick pauses the night, the start-of-night pick doesn't.
+const charms = dig ? setupCharms({ held: () => loadout.charms('local'), onPick: (c) => { keys.clear(); loadout.give('local', c.id); } }) : null;
 for (const id of CHARMS_PARAM || []) loadout?.give('local', id);
-function startNight() { if (loadout && !CHARMS_PARAM) offerCharm(); }
-/** Put up a pick of 3 charms the player doesn't hold (the first pick always has Rabbit's Foot). */
-function offerCharm() {
-  if (!loadout || !charmPickEl) return;
-  const held = loadout.charms('local');
-  const ids = offerCharms(held, { first: held.length ? null : 'rabbit' });
-  if (!ids.length) return;
-  charmOffer = ids;
-  charmPickEl.querySelector('.title').textContent = held.length ? 'Loot banked: pick another charm' : 'Pick a charm for the night';
-  charmPickEl.querySelector('.cards').innerHTML = ids.map((id, i) => { const c = CHARMS[id];
-    return `<div class="card" data-id="${id}"><b class="key">${i + 1}</b><i style="background:${c.colour}">${c.icon}</i><div class="name">${c.name}</div><div class="text">${c.text}</div></div>`; }).join('');
-  charmPickEl.hidden = false;
+function startNight() { if (loadout && !CHARMS_PARAM) offerCharm({ head: 'Pick a charm for the night', pause: false }); }
+/** Put up a pick of 3 charms the player doesn't hold (Rabbit's Foot is always in the first one). Loot's pick pauses. */
+function offerCharm({ head = 'The loot is banked. Take a charm', pause = true } = {}) {
+  if (!charms) return [];
+  return charms.offer({ head, pause, first: loadout.charms('local').length ? null : 'rabbit' });
 }
-function pickCharm(i) {
-  if (!charmOffer || !charmOffer[i]) return false;
-  loadout.give('local', charmOffer[i]); charmOffer = null; charmPickEl.hidden = true; renderCharms();
-  return true;
-}
+function pickCharm(i) { return !!charms?.pick(i); }
 function renderCharms() {
   if (!charmHudEl || !loadout) return;
   charmHudEl.innerHTML = loadout.charms('local').map((id) => { const ch = CHARMS[id];
@@ -1160,33 +1211,64 @@ function digEvents() {
   lastLid = s.lidOn;
 }
 function frame(now) {
+  const t0 = performance.now();
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   const frameDt = dt;
   vr?.beforeStep(now);
-  while (dt > 0) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
+  const paused = !!charms?.paused; // the loot charm offer (#109) holds the night still until you pick
+  while (dt > 0 && !paused) { const h = Math.min(dt, 1 / 120); step(h); dt -= h; }
   vr?.afterStep();
   if (lantern) flame.scale.y = 1 + Math.sin(now * 0.02) * 0.08;
   if (lantern) lantern.intensity = LIGHT.lanternIntensity * (1 + Math.sin(now * 0.013) * 0.025 + Math.sin(now * 0.037) * 0.015);
   updateCamera(); updateReadout();
   haul.setPry(keys.has('KeyE') && !player.downed);
-  haul.tick(frameDt, eyeRay()); digView?.update(frameDt); digMini?.update(frameDt); updateHaulHud();
+  if (!paused) haul.tick(frameDt, eyeRay()); digView?.update(frameDt); if (!paused) digMini?.update(frameDt); updateHaulHud();
   digEvents();
-  if (playing) { threats?.tick(frameDt); clinger?.tick(frameDt); mimic?.tick(frameDt); }
+  if (playing && !paused) { threats?.tick(frameDt); clinger?.tick(frameDt); mimic?.tick(frameDt); }
   updateShovel(frameDt);
   audio?.tick();
   nightMix?.tick(frameDt);
   updateAudioLine();
   render();
+  if (RENDER.measure) { const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PIXEL); RENDER.workMs = performance.now() - t0; } // reading a pixel back waits for the GPU
   if (!vr?.presenting) requestAnimationFrame(frame); // in VR the headset paces frames (renderer.setAnimationLoop)
 }
+// Render settings the look-dev gym (#117, gyms/lookdev.html) drives: stereo sim draws the scene twice, one eye per half
+// of the low-res target (6.4 cm apart), as a headset would; stats are the scene's draw calls and triangles per frame
+// (both eyes, without the final upscale); workMs is the frame's simulation + render time (GPU included while measure is on).
+const RENDER = { stereo: false, ipd: 0.064, quality: 'desktop', measure: false, workMs: 0, stats: { calls: 0, triangles: 0 } };
+renderer.info.autoReset = false;
+const eyeCam = new THREE.PerspectiveCamera(), eyeRight = new THREE.Vector3(), PIXEL = new Uint8Array(4);
 function render() {
+  renderer.info.reset();
   if (vr?.presenting) { renderer.setRenderTarget(null); renderer.render(scene, vr.head); return; } // straight to the headset
   if (vr?.sim && VIEW !== 'top') { vr.renderSim(); return; }
   if (VIEW === 'top') { renderer.setRenderTarget(null); renderer.render(scene, viewCam); }
   else {
-    renderer.setRenderTarget(rt); renderer.render(scene, viewCam || camera);
+    const cam = viewCam || camera;
+    if (RENDER.stereo) {
+      const w = Math.floor(rt.width / 2), h = rt.height;
+      eyeRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
+      rt.scissorTest = true;
+      for (const s of [-1, 1]) {
+        eyeCam.copy(cam); eyeCam.aspect = w / h; eyeCam.updateProjectionMatrix();
+        eyeCam.position.addScaledVector(eyeRight, s * RENDER.ipd / 2); eyeCam.updateMatrixWorld();
+        const x = s < 0 ? 0 : w; rt.viewport.set(x, 0, w, h); rt.scissor.set(x, 0, w, h);
+        renderer.setRenderTarget(rt); renderer.render(scene, eyeCam);
+      }
+      rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
+    } else { renderer.setRenderTarget(rt); renderer.render(scene, cam); }
+    RENDER.stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     renderer.setRenderTarget(null); renderer.render(blitScene, blitCam);
   }
+}
+/** Quality preset (#117): 'desktop' as baked, or 'vr' (VR-light): a smaller moon shadow map, no lantern shadow and a lower
+ * internal resolution. Lights, palette and exposure are untouched, so the moon/lantern contrast stays the same. */
+function setQuality(q) {
+  const vr = q === 'vr'; RENDER.quality = vr ? 'vr' : 'desktop';
+  if (moon) { moon.shadow.mapSize.setScalar(vr ? 1024 : LAYOUT ? 4096 : 2048); moon.shadow.map?.dispose(); moon.shadow.map = null; }
+  if (lantern) lantern.castShadow = !vr;
+  lowResH = vr ? 300 : LOW_RES_HEIGHT; resize();
 }
 // Layout picker (#116): on the night plot and the three churchyard layouts, buttons to switch between them, with the
 // two measured walks. Above the pause card, so Esc frees the mouse and you can click one.
@@ -1221,5 +1303,5 @@ globalThis.RG_NIGHT = NIGHT; // the start screen names the scene and links to th
 window.RGBoot?.ready(); // index.html: the scene is built, swap "Loading…" for "Click to start"
 
 // Hooks for automated captures / quick checks in the console.
-window.rg = { vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBonus() { return lootBonus; }, loadout, offerCharm, pickCharm, get charmOffer() { return charmOffer; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, mimic, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
+window.rg = { RENDER, setQuality, renderer, scene, get moon() { return moon; }, get lantern() { return lantern; }, terrain, trees, lineup, goLineup, camera, vr, climbTarget, get digMini() { return digMini; }, setGraveType, swingShovel, get swinging() { return swingT >= 0; }, shovelRig, holdSwing(t) { swingT = t; }, SWING_TIME, OTS, dig, digClick, get lootBanked() { return haul.state.lootDelivered; }, charms, loadout, offerCharm, pickCharm, get charmOffer() { return charms?.state.offer?.map((c) => c.id) ?? null; }, updateHaulHud, digAgain, digView, canDig, canPry, audio, nightMix, threats, clinger, mimic, STILLS, goStill, photo, LIGHT, LIGHT_DEFAULTS, applyLight, player, keys, setCam, haul, eyeRay, step, updateCamera, get camMode() { return camMode; }, groundHeight,
   blockers, MOVE, layout: { LAYOUT: LAYOUT && { ...LAYOUT, distances: distances(LAYOUT) }, NIGHT, DUG, PLOT, GRAVE, WAGON, WAGON_WALK, PIT, MOUND, GATE, SPAWN, GRAVES: YARD_GRAVES, LANT: LANT.toArray() } };

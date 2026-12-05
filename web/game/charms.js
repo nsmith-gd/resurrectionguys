@@ -46,3 +46,68 @@ export class CharmLoadout {
   mods(playerId) { return charmMods(this.charms(playerId)); }
   reset() { this.held.clear(); this.onChange?.(); }
 }
+
+// ---------- the offer on screen (#109): pick 1 of 3 with keys 1 / 2 / 3 ----------
+// Banking a loot sack at the wagon pauses the night and puts up three charms; the start-of-night pick (#110) uses the
+// same cards but doesn't pause (nothing's happening yet, and you can walk while you choose).
+export const CHARM_LIST = CHARM_IDS.map((id) => ({ id, ...CHARMS[id] }));
+
+/**
+ * @param opts.held () => ids the player holds already (left out of the offer)  @param opts.rng () => [0,1)
+ * @param opts.onPick (charm) => void
+ * @returns { open, paused, offer({ head, first, pause }), pick(i), state, el }
+ */
+export function setupCharms({ held = () => [], rng = Math.random, onPick = null } = {}) {
+  const state = { owned: [], offer: null, pause: false }; // offer: the three on the table while it's open
+  const el = document.createElement('div');
+  el.id = 'charmoffer'; el.hidden = true;
+  el.innerHTML = '<div class="head"></div><div class="row"></div><div class="foot">Press <b>1</b>, <b>2</b> or <b>3</b>. Charms tilt the dig wheel for the rest of the night.</div>';
+  document.body.append(el);
+  const style = document.createElement('style');
+  style.textContent = `
+  #charmoffer { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(8,6,4,.62); color: #f0e6d0; font: 15px system-ui, sans-serif; text-align: center; }
+  #charmoffer.nopause { background: rgba(8,6,4,.35); pointer-events: none; }
+  #charmoffer[hidden] { display: none; }
+  #charmoffer .head { font: 800 30px system-ui, sans-serif; color: #ffd27a; text-shadow: 0 2px 6px #000; margin-bottom: 18px; }
+  #charmoffer .row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+  #charmoffer .card { width: 200px; padding: 16px 14px; border: 2px solid #c9a227; border-radius: 10px; background: #231c14; }
+  #charmoffer .card .k { font: 800 26px system-ui; color: #ffd27a; }
+  #charmoffer .card i { display: inline-block; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; color: #111; font: 800 15px system-ui; font-style: normal; margin-top: 6px; }
+  #charmoffer .card .n { font: 700 18px system-ui; margin: 6px 0; }
+  #charmoffer .card .t { color: #cfc4ae; font-size: 14px; }
+  #charmoffer .foot { margin-top: 18px; color: #cfc4ae; } #charmoffer .foot b { color: #ffd27a; }`;
+  document.head.append(style);
+
+  /** Three charms the player doesn't hold (`first` always among them). Returns the three, or [] if none are left. */
+  function offer({ head = 'The loot is banked. Take a charm', first = null, pause = true } = {}) {
+    const ids = offerCharms(held(), { rng, first });
+    if (!ids.length) return [];
+    const three = ids.map((id) => CHARM_LIST.find((c) => c.id === id));
+    state.offer = three; state.pause = pause;
+    el.querySelector('.head').textContent = head;
+    el.querySelector('.row').innerHTML = three.map((c, i) =>
+      `<div class="card" data-id="${c.id}"><div class="k">${i + 1}</div><i style="background:${c.colour}">${c.icon}</i><div class="n">${c.name}</div><div class="t">${c.text}</div></div>`).join('');
+    el.classList.toggle('nopause', !pause);
+    el.hidden = false;
+    if (pause) document.exitPointerLock?.();
+    return three;
+  }
+  function pick(i) {
+    const c = state.offer?.[i];
+    if (!c) return null;
+    state.owned.push(c); state.offer = null; el.hidden = true;
+    onPick?.(c);
+    return c;
+  }
+  // Keys 1-3 take a charm while the offer is open; caught before the game's own keys (1-4 are stills/debug there).
+  // While it pauses the night nothing else reacts to a key.
+  addEventListener('keydown', (e) => {
+    if (!state.offer) return;
+    const i = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
+    if (i === undefined && !state.pause) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    if (i !== undefined && !e.repeat) pick(i);
+  }, true);
+  return { get open() { return !!state.offer; }, get paused() { return !!state.offer && state.pause; }, offer, pick, state, el };
+}

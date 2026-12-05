@@ -17,6 +17,12 @@ Lightness is CIE L\* on a 0 (black) to 100 (white) scale: **flat** is the colour
 | Coffin wood | `#83502c` | Coffins, wagon, lantern post, shovel shaft | 39 | 25 | 30 |
 | Headstone | `#a3a8b0` | Headstones; the boundary wall at a darker shade (×0.72) | 69 | 50 | 48 |
 | Shroud linen | `#e2d9c2` | Shrouds, sacks, crew shirts | 87 | 63 | 64 |
+| Ghost glow (accent, #115) | `#c4ece0` | The ghost only: its pale semi-transparent veil and faint cold glow | 90 | 66 | 63 |
+
+The monster line-up (#115, `index.html?night&lineup`) adds one accent and nothing else: the ghoul
+is turf lifted ×1.75 with grave-dirt rags, the zombie is grey skin (headstone ×0.62) in aged shroud
+linen (×0.72, windings ×0.5), and the ghost is the accent, half transparent, with a glow far weaker
+than the lantern.
 
 ## Materials: one flat colour plus a surface cue
 
