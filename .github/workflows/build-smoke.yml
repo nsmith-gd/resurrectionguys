@@ -175,6 +175,8 @@ jobs:
         run: node tests/dig-variants.test.cjs
       - name: Dig wheel gym (gyms/digwheel.html) - spin, nudge, live weights, tally, Spin x100, Reset grave
         run: node tests/digwheel-gym.test.cjs
+      - name: Wheel charms (index.html + gyms/digwheel.html) - pick 1 of 3 at night start, charms and curses resize the slices
+        run: node tests/charms.test.cjs
       - name: Crack the coffin lid (index.html) and find the body inside
         run: node tests/lid.test.cjs
       - name: Cracking the coffin lid sounds like wood, not a voice (no "twenty-six" clatter); a body adds no other sound

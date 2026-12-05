@@ -93,6 +93,9 @@
   #digmini[hidden] { display: none; }
   #wheelbanner { position: fixed; left: 50%; top: 26%; transform: translate(-50%,-50%); z-index: 10; font: 800 46px system-ui, sans-serif; letter-spacing: 1px; text-shadow: 0 3px 8px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
   #wheelbanner[hidden] { display: none; }
+  /* Wheel charms (#110): the held ones on the HUD (the pick itself is web/game/charms.js, #109) */
+  #charms i { display: inline-block; width: 22px; height: 22px; line-height: 22px; border-radius: 50%; font: 700 13px system-ui, sans-serif; font-style: normal; color: #111; text-align: center; margin: 0 6px; vertical-align: middle; }
+  #charms .charm { display: inline-block; margin-right: 10px; color: #fff; }
   #wheelbanner.win { color: #ffd27a; } #wheelbanner.bust { color: #c9c3ba; } #wheelbanner.creature { color: #ff5a4a; }
   #wheelbanner.mimic { color: #ffd27a; animation: mimicwobble .4s ease-in-out infinite alternate; } /* #101: "Body?" */
   @keyframes mimicwobble { from { transform: translate(-50%,-50%) rotate(-7deg) scale(1); } to { transform: translate(-50%,-50%) rotate(7deg) scale(1.08); } }

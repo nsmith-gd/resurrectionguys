@@ -8,7 +8,9 @@
 // Anything not in this list is not in the build. Lines waiting for their ticket are kept
 // commented out below; uncomment yours (and fix the wording) in the same PR as the change.
 window.RG_WHATSNEW = [
-  { ticket: 109, change: 'Loot is a real thing now: when the wheel lands on Loot, a gold sack lies in the coffin instead of a body. Grab it and haul it to the wagon like a body; it counts on its own line, "Loot banked", under "Bodies delivered". Banking it pauses the night and offers three charms in the middle of the screen: press 1, 2 or 3 to take one (the charms are placeholders for now, with no effect yet).',
+  { ticket: 110, change: 'Wheel charms: when the night starts you pick 1 of 3 charms with keys 1/2/3 (Rabbit\'s Foot is always offered), and banking a Loot sack at the wagon offers another (that one pauses the night). Charms show on the HUD and tilt the dig wheel: Rabbit\'s Foot (Body slice +50%), Salt Pouch (cancels a curse), Iron Shovel (+2 nudges), Dowsing Rod (the slice it will land on glows while it spins), Gambler\'s Coin (Loot x2, Chaser +50%), Lucky Horseshoe (Empty halved). ?charms=rabbit,coin starts with those.',
+    note: 'A roguelike loadout that changes the odds on the wheel.' },
+  { ticket: 109, change: 'Loot is a real thing now: when the wheel lands on Loot, a gold sack lies in the coffin instead of a body. Grab it and haul it to the wagon like a body; it counts on its own line, "Loot banked", under "Bodies delivered". Banking it pauses the night and offers three charms in the middle of the screen: press 1, 2 or 3 to take one (the charms are #110\'s: they tilt the dig wheel).',
     note: 'Loot is a real sack you haul to the wagon, and it wins a charm.' },
   { ticket: 115, change: 'Monster look-dev: open index.html?night&lineup to see the ghoul (hunched, long arms, low), the zombie (upright in ragged burial linen, crew height) and the ghost (pale, see-through, a faint cold glow) standing in a row beside a crewman by the open grave. They are still statues for now. Press 6, 7 or 8 to look at each one.',
     note: 'Monster look-dev line-up: ghoul, zombie, ghost next to the crew.' },

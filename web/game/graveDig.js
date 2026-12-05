@@ -51,6 +51,7 @@ export class GraveDig {
     this.state = { type: this.type, progress: opts.done ? 1 : 0, level: 0, lidOn: !opts.done, digging: false, lid: opts.done ? 1 : 0, prying: false, strokes: 0,
       wheel: this.wheel.state, outcome: null };
     this.time = 0; this.lastStroke = -99;
+    this.modsFor = null;   // (playerId) => wheel mods (#110 charms + curses) for the player who spins, or null
     this.onResult = null;  // (outcome) => void: the wheel stopped on an outcome
     this.held = new Set();
     this.pry = new Set();
@@ -81,13 +82,14 @@ export class GraveDig {
     const before = this.state.progress;
     this.state.strokes++; this.lastStroke = this.time;
     this._advance(Math.max(0, Math.min(1, +add || 0)));
-    if (this.done) { const r = this.p.reveal; this.wheel.spin(r.spin / (this.p.fast ? this.p.fastFactor : 1), r.turns); }
+    if (this.done) { const r = this.p.reveal; if (this.modsFor) this.wheel.mods = this.modsFor(playerId) || null; this.wheel.spin(r.spin / (this.p.fast ? this.p.fastFactor : 1), r.turns); }
     return this.state.progress - before;
   }
   get spinTime() { return this.p.wheel.spin / (this.p.fast ? this.p.fastFactor : 1); }
   /** A click at the grave (host): start the wheel. Returns true if it started. */
   spin(playerId) {
     if (this.done || this.wheel.state.spinning || this.minigame !== 'wheel') return false;
+    if (this.modsFor) this.wheel.mods = this.modsFor(playerId) || null; // the spinner's charms tilt the wheel
     this.wheel.spin(this.spinTime); this.lastStroke = this.time; this.state.strokes++;
     return true;
   }
