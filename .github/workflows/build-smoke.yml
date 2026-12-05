@@ -169,6 +169,8 @@ jobs:
         run: node tests/wheel.test.cjs
       - name: Curses (index.html?wheel=mimic) - punishments burst out as the wheel stops; each curses the wheel for the night (bigger slice, skull, HUD Curses N)
         run: node tests/curses.test.cjs
+      - name: Loot (index.html?wheel=loot) is a gold sack you haul to the wagon; banking it pauses for a pick-1-of-3 charm
+        run: node tests/loot.test.cjs
       - name: Dig minigame per kind of grave (index.html) - wheel, sweet spot, layers; Dig again moves on
         run: node tests/dig-variants.test.cjs
       - name: Dig wheel gym (gyms/digwheel.html) - spin, nudge, live weights, tally, Spin x100, Reset grave
@@ -208,8 +210,12 @@ jobs:
         run: node tests/vr.test.cjs
       - name: Night plot (index.html?night) - start-screen link, mouse look with pointer lock, climb out of the grave
         run: node tests/night-plot.test.cjs
+      - name: Night plot terrain (index.html?night) - slope to the church, wall bank, sunken path, level grave/wagon pads, 3-5 trees, walkable
+        run: node tests/night-terrain.test.cjs
       - name: The churchyard as a space (#123) - HRTF and inverse distance, distance low-pass, reverb near stone; the gym's Old pass / New pass
         run: node tests/space.test.cjs
+      - name: Monster line-up (index.html?night&lineup) - ghoul, zombie, ghost beside the crew, static, keys 6/7/8, one accent colour
+        run: node tests/monster-lineup.test.cjs
       - name: Summary
         if: always()
         run: |

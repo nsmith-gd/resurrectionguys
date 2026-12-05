@@ -113,7 +113,7 @@ const server = http.createServer((req, res) => {
     await j.evaluate(() => rg.digClick());
     const jack = await until(j, () => rg.dig.done, 10);
     await sleep(200);
-    const jp = await j.evaluate(() => ({ syms: rg.dig.state.wheel.symbols, outcome: rg.dig.state.outcome, banner: document.getElementById('wheelbanner').textContent, pick: !document.getElementById('charmpick').hidden, offer: rg.charmOffer }));
+    const jp = await j.evaluate(() => ({ syms: rg.dig.state.wheel.symbols, outcome: rg.dig.state.outcome, banner: document.getElementById('wheelbanner').textContent, pick: !document.getElementById('charmoffer').hidden, offer: rg.charmOffer }));
     check(jack && jp.syms.join() === 'loot,loot,loot' && jp.outcome === 'loot' && /JACKPOT/.test(jp.banner), `three Loot: "${jp.banner}" (pays ${jp.outcome})`);
     check(jp.pick && jp.offer?.length === 3, `and a free charm pick goes up (${jp.offer})`);
     await shot(j, '4-jackpot.png');

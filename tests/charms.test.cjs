@@ -88,13 +88,13 @@ const server = http.createServer((req, res) => {
     // ---------- the Play page: pick at the start of the night ----------
     const p = await open('/index.html?nowatch&dig=fast&pos=1.6,-3&yaw=1.5708&pitch=-0.35');
     await p.waitForFunction(() => window.RGBoot && window.RGBoot.state === 'ready' && window.rg, null, { timeout: 40000, polling: 100 });
-    check(await p.evaluate(() => document.getElementById('charmpick').hidden), 'no pick before the night starts');
+    check(await p.evaluate(() => document.getElementById('charmoffer').hidden), 'no pick before the night starts');
     await p.click('#boot .card'); await sleep(500);
-    const offer = await p.evaluate(() => ({ shown: !document.getElementById('charmpick').hidden, ids: rg.charmOffer, names: [...document.querySelectorAll('#charmpick .name')].map((e) => e.textContent) }));
-    check(offer.shown && offer.ids?.length === 3 && offer.ids[0] === 'rabbit', `the night starts with a pick of 3: ${offer.names.join(', ')}`);
+    const offer = await p.evaluate(() => ({ paused: rg.charms.paused, shown: !document.getElementById('charmoffer').hidden, ids: rg.charmOffer, names: [...document.querySelectorAll('#charmoffer .card .n')].map((e) => e.textContent) }));
+    check(offer.shown && offer.ids?.length === 3 && offer.ids[0] === 'rabbit' && !offer.paused, `the night starts with a pick of 3 (the night not paused): ${offer.names.join(', ')}`);
     await shot(p, 'game-0-pick.png');
     await p.keyboard.press('Digit1'); await sleep(200);
-    const picked = await p.evaluate(() => ({ hidden: document.getElementById('charmpick').hidden, held: rg.loadout.charms('local'), hud: document.getElementById('charms').textContent, hudShown: !document.getElementById('charms').hidden }));
+    const picked = await p.evaluate(() => ({ hidden: document.getElementById('charmoffer').hidden, held: rg.loadout.charms('local'), hud: document.getElementById('charms').textContent, hudShown: !document.getElementById('charms').hidden }));
     check(picked.hidden && picked.held.join() === 'rabbit', `key 1 takes Rabbit's Foot (held: ${picked.held})`);
     check(picked.hudShown && picked.hud.includes("Rabbit's Foot"), `its badge shows on the HUD ("${picked.hud}")`);
     // At the grave: the wheel on screen has the bigger Body slice.
@@ -108,8 +108,8 @@ const server = http.createServer((req, res) => {
     check(spun.r === 'spin' && spun.body === 60, `spinning at the grave uses it (Body weight ${spun.body})`);
     await sleep(300); await shot(p, 'game-2-spinning.png');
     // Banked loot offers another charm (none you hold).
-    const more = await p.evaluate(() => { rg.offerCharm(); return { ids: rg.charmOffer, title: document.querySelector('#charmpick .title').textContent }; });
-    check(more.ids?.length === 3 && !more.ids.includes('rabbit') && /Loot banked/.test(more.title), `banked loot offers another pick: ${more.ids}`);
+    const more = await p.evaluate(() => { rg.offerCharm(); return { ids: rg.charmOffer, paused: rg.charms.paused, title: document.querySelector('#charmoffer .head').textContent }; });
+    check(more.ids?.length === 3 && !more.ids.includes('rabbit') && /loot is banked/.test(more.title) && more.paused, `banked loot offers another pick, the night paused (#109): ${more.ids}`);
     await p.keyboard.press('Digit2'); await sleep(200);
     check((await p.evaluate(() => rg.loadout.charms('local').length)) === 2, 'key 2 adds a second charm');
     await shot(p, 'game-3-two-charms.png');
@@ -119,7 +119,7 @@ const server = http.createServer((req, res) => {
     const q = await open('/index.html?nowatch&charms=shovel,dowsing');
     await q.waitForFunction(() => window.RGBoot && window.RGBoot.state === 'ready' && window.rg, null, { timeout: 40000, polling: 100 });
     await q.click('#boot .card'); await sleep(400);
-    const pre = await q.evaluate(() => ({ pick: !document.getElementById('charmpick').hidden, held: rg.loadout.charms('local'), max: (rg.dig.wheel.mods = rg.dig.modsFor('local'), rg.dig.wheel.maxNudges) }));
+    const pre = await q.evaluate(() => ({ pick: !document.getElementById('charmoffer').hidden, held: rg.loadout.charms('local'), max: (rg.dig.wheel.mods = rg.dig.modsFor('local'), rg.dig.wheel.maxNudges) }));
     check(!pre.pick && pre.held.join() === 'shovel,dowsing' && pre.max === 5, `?charms=shovel,dowsing: no pick, both held, ${pre.max} nudges`);
     await q.close();
   } catch (e) { check(false, 'threw: ' + (e.stack || e)); }
