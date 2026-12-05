@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(`${base}/index.html?${q}`);
     await p.waitForFunction(() => window.RGBoot && window.RGBoot.state === 'ready' && window.rg, null, { timeout: 40000, polling: 100 });
-    await p.evaluate(() => { window.__ev = []; import('./web/game/events.js').then(({ gameEvents }) => gameEvents.on('lid:open', (d) => window.__ev.push(d.kind))); });
+    await p.evaluate(() => { window.__ev = []; return import('./web/game/events.js').then(({ gameEvents }) => { gameEvents.on('lid:open', (d) => window.__ev.push(d.kind)); }); });
     await p.click('#boot .card'); await sleep(400); await aim(p);
     return p;
   };
@@ -71,9 +71,9 @@ const server = http.createServer((req, res) => {
       const w = rg.dig.state.wheel; return { syms: w.symbols, pay: slotResult(w.symbols).outcome, outcome: rg.dig.state.outcome, banner: document.getElementById('wheelbanner').textContent, want: OUTCOME_INFO[rg.dig.state.outcome].banner, shown: !document.getElementById('wheelbanner').hidden }; });
     check(res.outcome === res.pay && res.shown && (res.banner === res.want || /JACKPOT/.test(res.banner)), `the reels show ${res.syms.join(' | ')}, so it pays ${res.pay}: banner "${res.banner}"`);
     await shot(p, '1-reels-stopped.png');
-    await p.keyboard.down('KeyE'); const pried = await until(p, () => !rg.dig.state.lidOn, 15); await p.keyboard.up('KeyE');
+    await p.keyboard.down('KeyE'); const pried = await until(p, () => !rg.dig.state.lidOn, 30); await p.keyboard.up('KeyE');
     const ev = await p.evaluate(() => window.__ev);
-    check(pried && ev.includes(res.outcome), `the coffin holds the same (lid:open ${ev.join()})`);
+    check(pried && ev.includes(res.outcome), `the coffin holds the same (lid:open ${ev.join()}${pried ? '' : '; the lid never came off'})`);
     await p.close();
 
     // ---------- a click stops the next reel early ----------
@@ -82,7 +82,8 @@ const server = http.createServer((req, res) => {
     const early = await q.evaluate(async () => {
       rg.digClick(); await new Promise((r) => setTimeout(r, 500));
       const before = rg.dig.state.wheel.stopAt[0]; const c = rg.digClick(); const after = rg.dig.state.wheel.stopAt[0];
-      await new Promise((r) => setTimeout(r, 400));
+      // wait for reel 1 to stop by the game's clock, not a fixed 400 ms: CI's slow frames run the game clock slowly
+      for (let i = 0; i < 100 && !rg.dig.state.wheel.stopped[0]; i++) await new Promise((r) => setTimeout(r, 50));
       return { c, before, after, stopped: [...rg.dig.state.wheel.stopped], label: document.getElementById('diglabel').textContent };
     });
     check(early.c === 'nudge' && early.after < early.before - 1 && early.stopped[0] && !early.stopped[2], `a click while they spin stops reel 1 early (due at ${early.before.toFixed(1)} s, stopped at ${early.after.toFixed(1)} s; "${early.label}")`);
